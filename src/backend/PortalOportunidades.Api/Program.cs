@@ -22,6 +22,7 @@ builder.Services.AddAuthorization(options => {
     options.AddPolicy("Administrator", policy => policy.RequireRole("Administrator"));
 });
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddScoped<ICurrentActorAccessor, CurrentActorAccessor>();
 builder.Services.AddScoped<EventRecorder>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();

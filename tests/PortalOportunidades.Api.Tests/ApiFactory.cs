@@ -28,6 +28,34 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Database.EnsureCreated();
             db.Clients.Add(new Client { Id=1, TaxId="76.000.000-1", BusinessName="Cliente Prueba", IsActive=true, Contacts=[new Contact { Id=1, FullName="Contacto Prueba", IsActive=true }] });
+            db.Users.AddRange(
+                new AppUser
+                {
+                    Id = 1,
+                    EntraObjectId = "10000000-0000-0000-0000-000000000001",
+                    Email = "seller@example.test",
+                    DisplayName = "Vendedor Prueba",
+                    Role = UserRole.Seller,
+                    IsActive = true
+                },
+                new AppUser
+                {
+                    Id = 2,
+                    EntraObjectId = "10000000-0000-0000-0000-000000000002",
+                    Email = "manager@example.test",
+                    DisplayName = "Gerente Prueba",
+                    Role = UserRole.CommercialManager,
+                    IsActive = true
+                },
+                new AppUser
+                {
+                    Id = 99,
+                    EntraObjectId = "10000000-0000-0000-0000-000000000099",
+                    Email = "admin@example.test",
+                    DisplayName = "Administrador Prueba",
+                    Role = UserRole.Administrator,
+                    IsActive = true
+                });
             db.SaveChanges();
         });
     }
