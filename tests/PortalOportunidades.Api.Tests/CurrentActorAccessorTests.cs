@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Identity.Web;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
 using PortalOportunidades.Api.Security;
@@ -27,15 +28,17 @@ public sealed class CurrentActorAccessorTests
         Assert.Equal(new CurrentActor(2, "2", "Usuario de demostración", UserRole.CommercialManager), actor);
     }
 
-    [Fact]
-    public async Task Entra_actor_resolves_internal_user_by_object_id()
+    [Theory]
+    [InlineData(ClaimConstants.Oid, "sub")]
+    [InlineData(ClaimConstants.ObjectId, ClaimTypes.NameIdentifier)]
+    public async Task Entra_actor_resolves_internal_user_by_object_id(string objectIdClaimType, string subjectClaimType)
     {
         using var factory = new ApiFactory();
         await using var scope = factory.Services.CreateAsyncScope();
         const string objectId = "10000000-0000-0000-0000-000000000001";
         var accessor = scope.ServiceProvider.GetRequiredService<ICurrentActorAccessor>();
 
-        var actor = await accessor.GetAsync(EntraPrincipal(objectId));
+        var actor = await accessor.GetAsync(EntraPrincipal(objectId, objectIdClaimType, subjectClaimType));
 
         Assert.Equal(new CurrentActor(1, objectId, "Vendedor Prueba", UserRole.Seller), actor);
     }
@@ -54,14 +57,30 @@ public sealed class CurrentActorAccessorTests
 
         Assert.Null(await accessor.GetAsync(EntraPrincipal(seller.EntraObjectId)));
         Assert.Null(await accessor.GetAsync(EntraPrincipal("10000000-0000-0000-0000-000000000003")));
-        Assert.Null(await accessor.GetAsync(EntraPrincipal("2")));
     }
 
-    private static ClaimsPrincipal EntraPrincipal(string objectId)
+    [Fact]
+    public async Task Entra_actor_requires_an_object_id_claim()
+    {
+        using var factory = new ApiFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var accessor = scope.ServiceProvider.GetRequiredService<ICurrentActorAccessor>();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "10000000-0000-0000-0000-000000000001")],
+            JwtBearerDefaults.AuthenticationScheme));
+
+        Assert.Null(await accessor.GetAsync(principal));
+    }
+
+    private static ClaimsPrincipal EntraPrincipal(
+        string objectId,
+        string objectIdClaimType = ClaimConstants.ObjectId,
+        string subjectClaimType = ClaimTypes.NameIdentifier)
     {
         return new ClaimsPrincipal(new ClaimsIdentity(
             [
-                new Claim(ClaimTypes.NameIdentifier, objectId),
+                new Claim(subjectClaimType, "10000000-0000-0000-0000-000000000002"),
+                new Claim(objectIdClaimType, objectId),
                 new Claim(ClaimTypes.Name, "Nombre del token"),
                 new Claim(ClaimTypes.Role, "Administrator")
             ],
