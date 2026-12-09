@@ -98,17 +98,17 @@ visits.MapGet("/{id:long}", async (long id, AppDbContext db) => {
 });
 visits.MapPost("/", async (CreateVisitRequest request, AppDbContext db) => {
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
-    var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = request.SellerId, StartsAt = request.StartsAt, EndsAt = request.EndsAt, Location = request.Location, Objective = request.Objective, PlannedActivities = request.PlannedActivities };
-    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = request.SellerId, CreatedById = request.SellerId, DueAt = item.DueAt });
+    var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = request.SellerId, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location, Objective = request.Objective, PlannedActivities = request.PlannedActivities };
+    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = request.SellerId, CreatedById = request.SellerId, DueAt = item.DueAt?.ToUniversalTime() });
     db.Visits.Add(visit); await db.SaveChangesAsync(); return Results.Created($"/api/visitas/{visit.Id}", visit);
 });
 visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, AppDbContext db) => {
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("Solo se pueden editar borradores o visitas devueltas para corrección.");
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
-    visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.StartsAt=request.StartsAt; visit.EndsAt=request.EndsAt; visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
+    visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     db.VisitTasks.RemoveRange(visit.Tasks.Where(x => x.Origin == TaskOrigin.Seller));
-    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=request.SellerId, CreatedById=request.SellerId, DueAt=item.DueAt });
+    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=request.SellerId, CreatedById=request.SellerId, DueAt=item.DueAt?.ToUniversalTime() });
     await db.SaveChangesAsync(); return Results.Ok(visit);
 });
 visits.MapDelete("/{id:long}", async (long id, AppDbContext db) => {
@@ -124,7 +124,7 @@ visits.MapPost("/{id:long}/enviar", async (long id, System.Security.Claims.Claim
 visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, System.Security.Claims.ClaimsPrincipal actor, AppDbContext db, EventRecorder events) => {
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (visit.Status != VisitStatus.PendingApproval) return Results.Conflict("La visita no está pendiente de aprobación.");
-    foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = item.AssigneeId, CreatedById = request.ManagerId, Origin = TaskOrigin.Manager, DueAt = item.DueAt, IsRequired = true });
+    foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = item.AssigneeId, CreatedById = request.ManagerId, Origin = TaskOrigin.Manager, DueAt = item.DueAt?.ToUniversalTime(), IsRequired = true });
     visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = request.ManagerId; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(actor,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
 visits.MapPost("/{id:long}/solicitar-correccion", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal actor, AppDbContext db, EventRecorder events) => {

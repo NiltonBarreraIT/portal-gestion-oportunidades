@@ -47,4 +47,34 @@ public sealed class VisitFlowTests
         var response=await client.PostAsJsonAsync("/api/visitas",new{clientId=1,contactId=1,sellerId=1,startsAt=time,endsAt=time.AddMinutes(-30),location="Cliente",objective="Objetivo",plannedActivities="Actividad",tasks=Array.Empty<object>()});
         Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);
     }
+
+    [Fact]
+    public async Task Visit_accepts_chile_offset_and_persists_dates_as_utc()
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Demo-Role", "Seller");
+        var starts = new DateTimeOffset(2026, 12, 10, 9, 30, 0, TimeSpan.FromHours(-3));
+        var ends = starts.AddHours(1);
+
+        var response = await client.PostAsJsonAsync("/api/visitas", new
+        {
+            clientId = 1,
+            contactId = 1,
+            sellerId = 1,
+            startsAt = starts,
+            endsAt = ends,
+            location = "Cliente",
+            objective = "Objetivo",
+            plannedActivities = "Actividad",
+            tasks = new[] { new { title = "Preparar visita", dueAt = starts.AddDays(-1) } }
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var visit = await response.Content.ReadFromJsonAsync<Visit>();
+        Assert.NotNull(visit);
+        Assert.Equal(TimeSpan.Zero, visit.StartsAt.Offset);
+        Assert.Equal(starts.UtcDateTime, visit.StartsAt.UtcDateTime);
+        Assert.All(visit.Tasks, task => Assert.Equal(TimeSpan.Zero, task.DueAt?.Offset));
+    }
 }
