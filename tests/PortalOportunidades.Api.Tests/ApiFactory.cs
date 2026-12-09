@@ -8,18 +8,28 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
+using PortalOportunidades.Api.Security;
 
 namespace PortalOportunidades.Api.Tests;
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string databaseName = $"portal-tests-{Guid.NewGuid()}";
+    private readonly bool throwFromActorAccessor;
+
+    public ApiFactory(bool throwFromActorAccessor = false) => this.throwFromActorAccessor = throwFromActorAccessor;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string,string?> { ["Authentication:Mode"]="Development" }));
         builder.ConfigureServices(services =>
         {
+            if (throwFromActorAccessor)
+            {
+                services.RemoveAll<ICurrentActorAccessor>();
+                services.AddScoped<ICurrentActorAccessor, ApiErrorTests.ThrowingActorAccessor>();
+            }
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.RemoveAll<IDatabaseProvider>();

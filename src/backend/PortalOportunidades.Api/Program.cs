@@ -5,11 +5,27 @@ using System.Security.Claims;
 using System.Text.Json.Serialization;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
+using PortalOportunidades.Api.Errors;
 using PortalOportunidades.Api.Security;
 using PortalOportunidades.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    var (code, title) = context.ProblemDetails.Status switch
+    {
+        StatusCodes.Status400BadRequest => ("bad_request", "La solicitud no es válida."),
+        StatusCodes.Status401Unauthorized => ("unauthorized", "Debes iniciar sesión para continuar."),
+        StatusCodes.Status403Forbidden => ("forbidden", "No tienes permiso para realizar esta acción."),
+        StatusCodes.Status404NotFound => ("not_found", "No se encontró el recurso solicitado."),
+        StatusCodes.Status409Conflict => ("conflict", "La solicitud entra en conflicto con el estado actual."),
+        _ => ("internal_error", "Ocurrió un error interno al procesar la solicitud.")
+    };
+    context.ProblemDetails.Title ??= title;
+    if (!context.ProblemDetails.Extensions.ContainsKey("code"))
+        context.ProblemDetails.Extensions["code"] = code;
+});
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
 var developmentAuth = builder.Environment.IsDevelopment() && builder.Configuration["Authentication:Mode"] == "Development";
 if (developmentAuth)
@@ -32,6 +48,27 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
+{
+    api.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ApiProblem.Create(StatusCodes.Status500InternalServerError, "internal_error", "Ocurrió un error interno al procesar la solicitud.").ExecuteAsync(context);
+    }));
+    api.UseStatusCodePages(async context =>
+    {
+        var (code, title) = context.HttpContext.Response.StatusCode switch
+        {
+            StatusCodes.Status400BadRequest => ("bad_request", "La solicitud no es válida."),
+            StatusCodes.Status401Unauthorized => ("unauthorized", "Debes iniciar sesión para continuar."),
+            StatusCodes.Status403Forbidden => ("forbidden", "No tienes permiso para realizar esta acción."),
+            StatusCodes.Status404NotFound => ("not_found", "No se encontró el recurso solicitado."),
+            StatusCodes.Status409Conflict => ("conflict", "La solicitud entra en conflicto con el estado actual."),
+            _ => ("request_failed", "No fue posible completar la solicitud.")
+        };
+        await ApiProblem.Create(context.HttpContext.Response.StatusCode, code, title).ExecuteAsync(context.HttpContext);
+    });
+});
 app.UseCors();
 app.UseHttpsRedirection();
 app.UseAuthentication();
@@ -110,7 +147,7 @@ visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, System.S
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if(!VisitAccess.CanManageOwnVisit(actor,visit))return actor.Role==UserRole.CommercialManager?Results.Forbid():Results.NotFound();
-    if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("Solo se pueden editar borradores o visitas devueltas para corrección.");
+    if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_editable", "La visita no se puede editar en su estado actual.");
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     db.VisitTasks.RemoveRange(visit.Tasks.Where(x => x.Origin == TaskOrigin.Seller));
@@ -121,33 +158,33 @@ visits.MapDelete("/{id:long}", async (long id, System.Security.Claims.ClaimsPrin
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound();
     if(!VisitAccess.CanManageOwnVisit(actor,visit))return actor.Role==UserRole.CommercialManager?Results.Forbid():Results.NotFound();
-    if(visit.Status!=VisitStatus.Draft)return Results.Conflict("Solo se pueden eliminar borradores.");
+    if(visit.Status!=VisitStatus.Draft)return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_deletable", "Solo se pueden eliminar visitas en borrador.");
     db.Visits.Remove(visit); await db.SaveChangesAsync(); return Results.NoContent();
 });
 visits.MapPost("/{id:long}/enviar", async (long id, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.FindAsync(id); if (visit is null) return Results.NotFound();
     if(!VisitAccess.CanManageOwnVisit(actor,visit))return actor.Role==UserRole.CommercialManager?Results.Forbid():Results.NotFound();
-    if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("La visita no puede enviarse en su estado actual.");
+    if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_submittable", "La visita no se puede enviar en su estado actual.");
     visit.Status = VisitStatus.PendingApproval; visit.SubmittedAt = DateTimeOffset.UtcNow; events.Record(user,"visit.submitted","Visit",visit.Id,"Nueva visita pendiente",$"Se solicitó una visita para {visit.StartsAt:dd-MM-yyyy HH:mm}.","CommercialManager"); await db.SaveChangesAsync(); return Results.Ok(visit);
 });
 visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
-    if (visit.Status != VisitStatus.PendingApproval) return Results.Conflict("La visita no está pendiente de aprobación.");
+    if (visit.Status != VisitStatus.PendingApproval) return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_pending", "La visita no está pendiente de aprobación.");
     foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = visit.SellerId, CreatedById = actor.Id, Origin = TaskOrigin.Manager, DueAt = item.DueAt?.ToUniversalTime(), IsRequired = true });
     visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = actor.Id; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(user,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(user,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
 visits.MapPost("/{id:long}/solicitar-correccion", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     if(string.IsNullOrWhiteSpace(request.Reason))return Results.ValidationProblem(new Dictionary<string,string[]>{{"reason",["La observación es obligatoria."]}});
-    var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound(); if(visit.Status!=VisitStatus.PendingApproval)return Results.Conflict("La visita no está pendiente de aprobación.");
+    var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound(); if(visit.Status!=VisitStatus.PendingApproval)return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_pending", "La visita no está pendiente de aprobación.");
     visit.Status=VisitStatus.ChangesRequested; visit.DecisionNote=request.Reason.Trim(); visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(user,"visit.changes_requested","Visit",visit.Id,"Correcciones solicitadas",request.Reason.Trim(),"Seller",visit.SellerId); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
 visits.MapPost("/{id:long}/rechazar", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     if(string.IsNullOrWhiteSpace(request.Reason))return Results.ValidationProblem(new Dictionary<string,string[]>{{"reason",["El motivo de rechazo es obligatorio."]}});
-    var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound(); if(visit.Status!=VisitStatus.PendingApproval)return Results.Conflict("La visita no está pendiente de aprobación.");
+    var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound(); if(visit.Status!=VisitStatus.PendingApproval)return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_pending", "La visita no está pendiente de aprobación.");
     visit.Status=VisitStatus.Rejected; visit.DecisionNote=request.Reason.Trim(); visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(user,"visit.rejected","Visit",visit.Id,"Visita rechazada",request.Reason.Trim(),"Seller",visit.SellerId); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
 
