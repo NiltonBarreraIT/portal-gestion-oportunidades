@@ -39,8 +39,8 @@ app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "PortalOportunidades.Api" }));
 app.MapGet("/api/me", (System.Security.Claims.ClaimsPrincipal user) => Results.Ok(new { name=user.Identity?.Name, roles=user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(x=>x.Value) })).RequireAuthorization();
 var notifications=app.MapGroup("/api/notificaciones").RequireAuthorization();
-notifications.MapGet("/", async (System.Security.Claims.ClaimsPrincipal user, AppDbContext db) => { var roles=user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(x=>x.Value).ToArray(); long? userId=long.TryParse(user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier),out var parsed)?parsed:await db.Users.Where(x=>x.EntraObjectId==user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier)).Select(x=>(long?)x.Id).FirstOrDefaultAsync(); return await db.Notifications.AsNoTracking().Where(x=>(x.RecipientUserId==userId)||(x.RecipientUserId==null&&x.RecipientRole!=null&&roles.Contains(x.RecipientRole))).OrderByDescending(x=>x.CreatedAt).Take(50).ToListAsync(); });
-notifications.MapPost("/{id:long}/leer", async (long id, System.Security.Claims.ClaimsPrincipal user, AppDbContext db) => { var roles=user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(x=>x.Value).ToArray(); long? userId=long.TryParse(user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier),out var parsed)?parsed:await db.Users.Where(x=>x.EntraObjectId==user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier)).Select(x=>(long?)x.Id).FirstOrDefaultAsync(); var item=await db.Notifications.SingleOrDefaultAsync(x=>x.Id==id&&((x.RecipientUserId==userId)||(x.RecipientUserId==null&&x.RecipientRole!=null&&roles.Contains(x.RecipientRole)))); if(item is null)return Results.NotFound(); item.ReadAt=DateTimeOffset.UtcNow; await db.SaveChangesAsync(); return Results.NoContent(); });
+notifications.MapGet("/", async (System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => { var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized(); var roles=user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(x=>x.Value).ToArray(); return Results.Ok(await db.Notifications.AsNoTracking().Where(x=>(x.RecipientUserId==actor.Id)||(x.RecipientUserId==null&&x.RecipientRole!=null&&roles.Contains(x.RecipientRole))).OrderByDescending(x=>x.CreatedAt).Take(50).ToListAsync()); });
+notifications.MapPost("/{id:long}/leer", async (long id, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => { var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized(); var roles=user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(x=>x.Value).ToArray(); var item=await db.Notifications.SingleOrDefaultAsync(x=>x.Id==id&&((x.RecipientUserId==actor.Id)||(x.RecipientUserId==null&&x.RecipientRole!=null&&roles.Contains(x.RecipientRole)))); if(item is null)return Results.NotFound(); item.ReadAt=DateTimeOffset.UtcNow; await db.SaveChangesAsync(); return Results.NoContent(); });
 
 var clients = app.MapGroup("/api/clientes").RequireAuthorization("SellerOrManager");
 clients.MapGet("/", async (AppDbContext db, string? search) => {
@@ -97,19 +97,21 @@ visits.MapGet("/{id:long}", async (long id, AppDbContext db) => {
     var visit = await db.Visits.AsNoTracking().Include(x => x.Client).Include(x => x.Contact).Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
 });
-visits.MapPost("/", async (CreateVisitRequest request, AppDbContext db) => {
+visits.MapPost("/", async (CreateVisitRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
-    var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = request.SellerId, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location, Objective = request.Objective, PlannedActivities = request.PlannedActivities };
-    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = request.SellerId, CreatedById = request.SellerId, DueAt = item.DueAt?.ToUniversalTime() });
+    var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = actor.Id, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location, Objective = request.Objective, PlannedActivities = request.PlannedActivities };
+    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = actor.Id, CreatedById = actor.Id, DueAt = item.DueAt?.ToUniversalTime() });
     db.Visits.Add(visit); await db.SaveChangesAsync(); return Results.Created($"/api/visitas/{visit.Id}", visit);
 });
-visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, AppDbContext db) => {
+visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("Solo se pueden editar borradores o visitas devueltas para corrección.");
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     db.VisitTasks.RemoveRange(visit.Tasks.Where(x => x.Origin == TaskOrigin.Seller));
-    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=request.SellerId, CreatedById=request.SellerId, DueAt=item.DueAt?.ToUniversalTime() });
+    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=visit.SellerId, CreatedById=actor.Id, DueAt=item.DueAt?.ToUniversalTime() });
     await db.SaveChangesAsync(); return Results.Ok(visit);
 });
 visits.MapDelete("/{id:long}", async (long id, AppDbContext db) => {
@@ -122,21 +124,24 @@ visits.MapPost("/{id:long}/enviar", async (long id, System.Security.Claims.Claim
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("La visita no puede enviarse en su estado actual.");
     visit.Status = VisitStatus.PendingApproval; visit.SubmittedAt = DateTimeOffset.UtcNow; events.Record(actor,"visit.submitted","Visit",visit.Id,"Nueva visita pendiente",$"Se solicitó una visita para {visit.StartsAt:dd-MM-yyyy HH:mm}.","CommercialManager"); await db.SaveChangesAsync(); return Results.Ok(visit);
 });
-visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, System.Security.Claims.ClaimsPrincipal actor, AppDbContext db, EventRecorder events) => {
+visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (visit.Status != VisitStatus.PendingApproval) return Results.Conflict("La visita no está pendiente de aprobación.");
-    foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = item.AssigneeId, CreatedById = request.ManagerId, Origin = TaskOrigin.Manager, DueAt = item.DueAt?.ToUniversalTime(), IsRequired = true });
-    visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = request.ManagerId; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(actor,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false); await db.SaveChangesAsync(); return Results.Ok(visit);
+    foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = visit.SellerId, CreatedById = actor.Id, Origin = TaskOrigin.Manager, DueAt = item.DueAt?.ToUniversalTime(), IsRequired = true });
+    visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = actor.Id; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(user,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(user,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
-visits.MapPost("/{id:long}/solicitar-correccion", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal actor, AppDbContext db, EventRecorder events) => {
+visits.MapPost("/{id:long}/solicitar-correccion", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     if(string.IsNullOrWhiteSpace(request.Reason))return Results.ValidationProblem(new Dictionary<string,string[]>{{"reason",["La observación es obligatoria."]}});
     var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound(); if(visit.Status!=VisitStatus.PendingApproval)return Results.Conflict("La visita no está pendiente de aprobación.");
-    visit.Status=VisitStatus.ChangesRequested; visit.DecisionNote=request.Reason.Trim(); visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.changes_requested","Visit",visit.Id,"Correcciones solicitadas",request.Reason.Trim(),"Seller",visit.SellerId); await db.SaveChangesAsync(); return Results.Ok(visit);
+    visit.Status=VisitStatus.ChangesRequested; visit.DecisionNote=request.Reason.Trim(); visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(user,"visit.changes_requested","Visit",visit.Id,"Correcciones solicitadas",request.Reason.Trim(),"Seller",visit.SellerId); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
-visits.MapPost("/{id:long}/rechazar", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal actor, AppDbContext db, EventRecorder events) => {
+visits.MapPost("/{id:long}/rechazar", async (long id, DecisionRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     if(string.IsNullOrWhiteSpace(request.Reason))return Results.ValidationProblem(new Dictionary<string,string[]>{{"reason",["El motivo de rechazo es obligatorio."]}});
     var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound(); if(visit.Status!=VisitStatus.PendingApproval)return Results.Conflict("La visita no está pendiente de aprobación.");
-    visit.Status=VisitStatus.Rejected; visit.DecisionNote=request.Reason.Trim(); visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.rejected","Visit",visit.Id,"Visita rechazada",request.Reason.Trim(),"Seller",visit.SellerId); await db.SaveChangesAsync(); return Results.Ok(visit);
+    visit.Status=VisitStatus.Rejected; visit.DecisionNote=request.Reason.Trim(); visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(user,"visit.rejected","Visit",visit.Id,"Visita rechazada",request.Reason.Trim(),"Seller",visit.SellerId); await db.SaveChangesAsync(); return Results.Ok(visit);
 }).RequireAuthorization("Manager");
 
 static Dictionary<string, string[]> ValidateClient(ClientRequest request) {
@@ -163,11 +168,11 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
 }
 app.Run();
 
-record CreateVisitRequest(long ClientId, long? ContactId, long SellerId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks);
+record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks);
 record TaskRequest(string Title, DateTimeOffset? DueAt);
-record ApprovalTaskRequest(string Title, long AssigneeId, DateTimeOffset? DueAt);
-record ApprovalRequest(long ManagerId, List<ApprovalTaskRequest> AdditionalTasks);
-record DecisionRequest(long ManagerId, string Reason);
+record ApprovalTaskRequest(string Title, DateTimeOffset? DueAt);
+record ApprovalRequest(List<ApprovalTaskRequest> AdditionalTasks);
+record DecisionRequest(string Reason);
 record ClientRequest(string TaxId, string BusinessName, string? TradeName, string? Industry, string? Address, long? OwnerSellerId);
 record ContactRequest(string FullName, string? Position, string? Email, string? Phone);
 

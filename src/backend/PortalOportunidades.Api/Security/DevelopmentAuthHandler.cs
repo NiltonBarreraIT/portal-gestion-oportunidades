@@ -14,8 +14,15 @@ public sealed class DevelopmentAuthHandler(IOptionsMonitor<AuthenticationSchemeO
         var allowed = new[] { "Seller", "CommercialManager", "Board", "Administrator" };
         if (!allowed.Contains(role)) return Task.FromResult(AuthenticateResult.Fail("Rol de desarrollo inválido."));
         var demoId = role == "CommercialManager" ? "2" : role == "Administrator" ? "99" : "1";
-        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, demoId), new Claim(ClaimTypes.Name, "Usuario de demostración"), new Claim(ClaimTypes.Email, "demo@local"), new Claim(ClaimTypes.Role, role) };
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, AuthenticationScheme));
+        var externalId = Request.Headers["X-Demo-ObjectId"].FirstOrDefault() ?? demoId;
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, externalId), new(ClaimTypes.Name, "Usuario de demostración"), new(ClaimTypes.Email, "demo@local"), new(ClaimTypes.Role, role) };
+        var authenticationType = AuthenticationScheme;
+        if (Request.Headers.ContainsKey("X-Demo-ObjectId"))
+        {
+            claims.Add(new Claim("oid", externalId));
+            authenticationType = "Bearer";
+        }
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, AuthenticationScheme)));
     }
 }
