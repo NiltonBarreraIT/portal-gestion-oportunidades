@@ -88,13 +88,15 @@ clients.MapDelete("/{clientId:long}/contactos/{id:long}", async (long clientId, 
 });
 
 var visits = app.MapGroup("/api/visitas").RequireAuthorization("SellerOrManager");
-visits.MapGet("/", async (AppDbContext db, VisitStatus? status) => {
-    var query=db.Visits.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).AsQueryable();
+visits.MapGet("/", async (System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, VisitStatus? status) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
+    var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).AsQueryable();
     if(status.HasValue)query=query.Where(x=>x.Status==status.Value);
-    return await query.OrderBy(x=>x.StartsAt).ToListAsync();
+    return Results.Ok(await query.OrderBy(x=>x.StartsAt).ToListAsync());
 });
-visits.MapGet("/{id:long}", async (long id, AppDbContext db) => {
-    var visit = await db.Visits.AsNoTracking().Include(x => x.Client).Include(x => x.Contact).Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id);
+visits.MapGet("/{id:long}", async (long id, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
+    var visit = await db.Visits.AsNoTracking().ScopeToActor(actor).Include(x => x.Client).Include(x => x.Contact).Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
 });
 visits.MapPost("/", async (CreateVisitRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => {
@@ -107,6 +109,7 @@ visits.MapPost("/", async (CreateVisitRequest request, System.Security.Claims.Cl
 visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => {
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
+    if(!VisitAccess.CanManageOwnVisit(actor,visit))return actor.Role==UserRole.CommercialManager?Results.Forbid():Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("Solo se pueden editar borradores o visitas devueltas para corrección.");
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
@@ -114,15 +117,19 @@ visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, System.S
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=actor.Id, CreatedById=actor.Id, DueAt=item.DueAt?.ToUniversalTime() });
     await db.SaveChangesAsync(); return Results.Ok(visit);
 });
-visits.MapDelete("/{id:long}", async (long id, AppDbContext db) => {
+visits.MapDelete("/{id:long}", async (long id, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit=await db.Visits.FindAsync(id); if(visit is null)return Results.NotFound();
+    if(!VisitAccess.CanManageOwnVisit(actor,visit))return actor.Role==UserRole.CommercialManager?Results.Forbid():Results.NotFound();
     if(visit.Status!=VisitStatus.Draft)return Results.Conflict("Solo se pueden eliminar borradores.");
     db.Visits.Remove(visit); await db.SaveChangesAsync(); return Results.NoContent();
 });
-visits.MapPost("/{id:long}/enviar", async (long id, System.Security.Claims.ClaimsPrincipal actor, AppDbContext db, EventRecorder events) => {
+visits.MapPost("/{id:long}/enviar", async (long id, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
+    var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();
     var visit = await db.Visits.FindAsync(id); if (visit is null) return Results.NotFound();
+    if(!VisitAccess.CanManageOwnVisit(actor,visit))return actor.Role==UserRole.CommercialManager?Results.Forbid():Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return Results.Conflict("La visita no puede enviarse en su estado actual.");
-    visit.Status = VisitStatus.PendingApproval; visit.SubmittedAt = DateTimeOffset.UtcNow; events.Record(actor,"visit.submitted","Visit",visit.Id,"Nueva visita pendiente",$"Se solicitó una visita para {visit.StartsAt:dd-MM-yyyy HH:mm}.","CommercialManager"); await db.SaveChangesAsync(); return Results.Ok(visit);
+    visit.Status = VisitStatus.PendingApproval; visit.SubmittedAt = DateTimeOffset.UtcNow; events.Record(user,"visit.submitted","Visit",visit.Id,"Nueva visita pendiente",$"Se solicitó una visita para {visit.StartsAt:dd-MM-yyyy HH:mm}.","CommercialManager"); await db.SaveChangesAsync(); return Results.Ok(visit);
 });
 visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, System.Security.Claims.ClaimsPrincipal user, ICurrentActorAccessor actors, AppDbContext db, EventRecorder events) => {
     var actor=await actors.GetAsync(user); if(actor is null)return Results.Unauthorized();

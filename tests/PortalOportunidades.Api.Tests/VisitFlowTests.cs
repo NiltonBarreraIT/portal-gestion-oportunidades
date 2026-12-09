@@ -34,7 +34,7 @@ public sealed class VisitFlowTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var visit = new Visit { ClientId = 1, SellerId = 99, StartsAt = DateTimeOffset.UtcNow.AddDays(2), EndsAt = DateTimeOffset.UtcNow.AddDays(2).AddHours(1), Location = "Cliente", Objective = "Objetivo", PlannedActivities = "Actividad" };
+            var visit = new Visit { ClientId = 1, SellerId = 1, StartsAt = DateTimeOffset.UtcNow.AddDays(2), EndsAt = DateTimeOffset.UtcNow.AddDays(2).AddHours(1), Location = "Cliente", Objective = "Objetivo", PlannedActivities = "Actividad" };
             db.Visits.Add(visit);
             await db.SaveChangesAsync();
             visitId = visit.Id;
