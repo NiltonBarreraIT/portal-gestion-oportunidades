@@ -25,3 +25,14 @@ Checked the endpoint DTOs no longer expose actor identifiers, authenticated IDs 
 
 
 
+
+## Round 1/5 follow-up fix: edited seller task assignment
+
+- Regression added: `Edit_visit_assigns_seller_tasks_to_authenticated_actor`, with visit owner ID 99, authenticated seller ID 1, and spoofed payload `sellerId` 999.
+- RED command: `dotnet test tests/PortalOportunidades.Api.Tests/PortalOportunidades.Api.Tests.csproj --filter "Edit_visit_assigns_seller_tasks_to_authenticated_actor"`
+- RED output: failed as expected; `AssigneeId` expected 1, actual 99.
+- Fix: visit edit now sets seller task `AssigneeId=actor.Id` (and retains `CreatedById=actor.Id`).
+- GREEN command: `dotnet test tests/PortalOportunidades.Api.Tests/PortalOportunidades.Api.Tests.csproj --filter "Edit_visit_assigns_seller_tasks_to_authenticated_actor"`
+- GREEN output: passed, 1/1.
+- Full suite command: `dotnet test PortalOportunidades.sln --no-restore`
+- Full suite output: passed, 13/13.

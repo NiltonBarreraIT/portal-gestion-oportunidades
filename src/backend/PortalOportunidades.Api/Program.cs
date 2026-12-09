@@ -111,7 +111,7 @@ visits.MapPut("/{id:long}", async (long id, CreateVisitRequest request, System.S
     var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     db.VisitTasks.RemoveRange(visit.Tasks.Where(x => x.Origin == TaskOrigin.Seller));
-    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=visit.SellerId, CreatedById=actor.Id, DueAt=item.DueAt?.ToUniversalTime() });
+    foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=actor.Id, CreatedById=actor.Id, DueAt=item.DueAt?.ToUniversalTime() });
     await db.SaveChangesAsync(); return Results.Ok(visit);
 });
 visits.MapDelete("/{id:long}", async (long id, AppDbContext db) => {

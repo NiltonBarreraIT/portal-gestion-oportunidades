@@ -27,6 +27,34 @@ public sealed class VisitFlowTests
     }
 
     [Fact]
+    public async Task Edit_visit_assigns_seller_tasks_to_authenticated_actor()
+    {
+        await using var factory = new ApiFactory();
+        long visitId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var visit = new Visit { ClientId = 1, SellerId = 99, StartsAt = DateTimeOffset.UtcNow.AddDays(2), EndsAt = DateTimeOffset.UtcNow.AddDays(2).AddHours(1), Location = "Cliente", Objective = "Objetivo", PlannedActivities = "Actividad" };
+            db.Visits.Add(visit);
+            await db.SaveChangesAsync();
+            visitId = visit.Id;
+        }
+        var seller = factory.CreateClient();
+        seller.DefaultRequestHeaders.Add("X-Demo-Role", "Seller");
+        var starts = DateTimeOffset.UtcNow.AddDays(3);
+
+        var response = await seller.PutAsJsonAsync($"/api/visitas/{visitId}", new { clientId = 1, contactId = 1, sellerId = 999, startsAt = starts, endsAt = starts.AddHours(1), location = "Cliente", objective = "Objetivo", plannedActivities = "Actividad", tasks = new[] { new { title = "Nueva tarea" } } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var verifyScope = factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var saved = await verifyDb.Visits.Include(x => x.Tasks).SingleAsync(x => x.Id == visitId);
+        var sellerTask = Assert.Single(saved.Tasks, task => task.Origin == TaskOrigin.Seller);
+        Assert.Equal(1, sellerTask.AssigneeId);
+        Assert.Equal(1, sellerTask.CreatedById);
+    }
+
+    [Fact]
     public async Task Approve_visit_uses_authenticated_manager_and_assigns_tasks_to_seller()
     {
         await using var factory = new ApiFactory();
