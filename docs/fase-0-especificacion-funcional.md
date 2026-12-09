@@ -128,7 +128,7 @@ flowchart TD
 - El cierre contiene la acción `Crear oportunidad`.
 - Una visita puede originar varias oportunidades.
 - La oportunidad hereda cliente, contacto, vendedor, visita, descripción, adjuntos y tareas relacionadas.
-- Si la integración falla, los datos se conservan en `Pendiente de sincronización` y se reintenta el envío.
+- Las oportunidades se almacenan y gestionan dentro del Portal de Gestión de Oportunidades; no requieren sincronización con otro sistema.
 - Toda oportunidad abierta debe tener una próxima acción y fecha de seguimiento.
 - Al indicar que no hubo oportunidad, se registra el resultado de la visita.
 
@@ -136,6 +136,8 @@ flowchart TD
 
 - Una oportunidad lista para cotizar habilita `Solicitar cotización`.
 - La solicitud reutiliza los antecedentes existentes.
+- El vendedor puede seleccionar opcionalmente fotos y documentos útiles; si no selecciona archivos, recibe una advertencia que no bloquea el envío.
+- Los adjuntos seleccionados se copian al Portal de Cotizaciones y quedan como evidencia estable de la solicitud recibida.
 - El Portal de Cotizaciones devuelve un identificador, estado y posteriormente el número de cotización.
 - Un error de integración no elimina ni duplica la solicitud; queda pendiente de sincronización.
 
@@ -208,11 +210,11 @@ Estado técnico adicional: `Pendiente de sincronización`.
 
 ## 11. Integraciones previstas
 
-### 11.1 Creación de oportunidad
+### 11.1 Creación de oportunidad interna
 
-Operación lógica: `POST /api/oportunidades`
+Operación lógica interna: `POST /api/oportunidades`
 
-Debe aceptar una clave de idempotencia para evitar duplicados y devolver:
+Debe aceptar una clave de idempotencia para evitar duplicados. La oportunidad vive en este portal y devuelve:
 
 - Identificador de oportunidad.
 - Estado de recepción.
@@ -229,6 +231,8 @@ Debe devolver:
 - Número visible.
 - Estado.
 - Responsable, si está asignado.
+
+El Portal de Cotizaciones es la fuente maestra de clientes, contactos y carteras de vendedores. El Portal de Oportunidades mantiene una copia de lectura sincronizada y limita la planificación de visitas a la cartera del vendedor.
 
 ### 11.3 Actualización de estados
 
