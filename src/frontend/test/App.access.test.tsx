@@ -1,0 +1,118 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import App from "../src/App";
+import VisitModal from "../src/VisitModal";
+import { clientApi, notificationApi, visitApi } from "../src/api";
+import type { Client, Visit } from "../src/api";
+
+const client: Client = {
+  id: 8,
+  taxId: "",
+  businessName: "Cliente de prueba",
+  isActive: true,
+  contacts: [],
+};
+
+function visit(status: Visit["status"]): Visit {
+  return {
+    id: 15,
+    clientId: client.id,
+    sellerId: 1,
+    client,
+    startsAt: "2026-12-09T09:30:00-03:00",
+    endsAt: "2026-12-09T10:30:00-03:00",
+    location: "Santiago",
+    objective: "Revisar el proyecto",
+    plannedActivities: "",
+    status,
+    tasks: [],
+  };
+}
+
+function stubLists(visits: Visit[] = []) {
+  vi.spyOn(clientApi, "list").mockResolvedValue([client]);
+  vi.spyOn(notificationApi, "list").mockResolvedValue([]);
+  return vi.spyOn(visitApi, "list").mockResolvedValue(visits);
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("a seller never sees the approvals navigation or pending-review card", () => {
+  stubLists();
+  render(<App />);
+
+  expect(screen.queryByRole("button", { name: "Aprobaciones" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Revisar pendientes" })).not.toBeInTheDocument();
+});
+
+test("switching from manager to seller leaves approvals and closes the visit modal", async () => {
+  const list = stubLists([visit(1)]);
+  const user = userEvent.setup();
+  render(<App />);
+  const rolePicker = screen.getByRole("combobox");
+
+  await user.selectOptions(rolePicker, "CommercialManager");
+  await user.click(screen.getByRole("button", { name: "Revisar pendientes" }));
+  expect(screen.getByRole("heading", { name: "Aprobaciones" })).toBeVisible();
+  expect(list).toHaveBeenCalledWith(1);
+  await user.click(screen.getByRole("button", { name: "+ Nueva visita" }));
+  expect(screen.getByRole("dialog")).toBeVisible();
+
+  await user.selectOptions(rolePicker, "Seller");
+
+  expect(screen.getByRole("heading", { name: "Tu jornada comercial" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Aprobaciones" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Aprobar visita" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("a visit in a non-editable state shows a notice instead of opening the editor", async () => {
+  stubLists([visit(4)]);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
+  await user.click(await screen.findByText("Cliente de prueba"));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Esta visita ya no puede editarse. Consulta su detalle.",
+  );
+});
+
+test("changes requested opens the editor for the selected visit", async () => {
+  stubLists([visit(2)]);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
+  await user.click(await screen.findByText("Cliente de prueba"));
+
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(screen.getByLabelText("Objetivo de la visita")).toHaveValue("Revisar el proyecto");
+});
+
+test("the visit modal rejects saving or sending a visit in a non-editable state", async () => {
+  const approved = visit(4);
+  stubLists();
+  const update = vi.spyOn(visitApi, "update").mockResolvedValue(approved);
+  const send = vi.spyOn(visitApi, "send").mockResolvedValue(approved);
+  const onSaved = vi.fn();
+  const user = userEvent.setup();
+  render(<VisitModal visit={approved} onClose={vi.fn()} onSaved={onSaved} />);
+  const sendButton = screen.getByRole("button", { name: "Enviar para aprobación" });
+  const form = sendButton.closest("form")!;
+
+  fireEvent.submit(form);
+  await user.click(sendButton);
+
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Esta visita ya no puede editarse. Consulta su detalle.",
+  );
+  expect(update).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+  expect(onSaved).not.toHaveBeenCalled();
+});

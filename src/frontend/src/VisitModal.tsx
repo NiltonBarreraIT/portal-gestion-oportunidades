@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { clientApi, visitApi } from './api'
 import type { Client, Visit, VisitInput, VisitTaskInput } from './api'
+import { canEditVisit, visitNotEditableMessage } from './access'
 import { toChileFormParts } from './visitDateTime'
 
 const fallback:Client[]=[
@@ -16,7 +17,31 @@ export default function VisitModal({initialDate='',initialClient='',visit,onClos
  const selected=useMemo(()=>clients.find(c=>c.id===clientId),[clients,clientId])
  const addTask=()=>{if(!taskText.trim())return;setTasks(x=>[...x,{title:taskText.trim(),dueAt:date?`${date}T18:00:00-03:00`:null}]);setTaskText('')}
  const payload=():VisitInput=>({clientId,contactId:contactId||null,sellerId:1,startsAt:`${date}T${start}:00-03:00`,endsAt:`${date}T${end}:00-03:00`,location,objective,plannedActivities:activities,tasks})
- const persist=async(send:boolean)=>{setError('');if(!clientId||!date||!start||!end||!location.trim()||!objective.trim()){setError('Completa cliente, fecha, horario, lugar y objetivo.');return}setBusy(true);try{const saved=visit?await visitApi.update(visit.id,payload()):await visitApi.create(payload());if(send)await visitApi.send(saved.id);localStorage.removeItem('visit-recovery');onSaved(send?'Visita enviada para aprobación':'Borrador guardado')}catch(e){localStorage.setItem('visit-recovery',JSON.stringify(payload()));setError(e instanceof Error?`No se pudo guardar. Tus datos quedaron protegidos en este navegador. ${e.message}`:'No se pudo guardar la visita.')}finally{setBusy(false)}}
+ const persist = async (send: boolean) => {
+  if (visit && !canEditVisit(visit.status)) {
+   setError(visitNotEditableMessage)
+   return
+  }
+  setError('')
+  if (!clientId || !date || !start || !end || !location.trim() || !objective.trim()) {
+   setError('Completa cliente, fecha, horario, lugar y objetivo.')
+   return
+  }
+  setBusy(true)
+  try {
+   const saved = visit ? await visitApi.update(visit.id, payload()) : await visitApi.create(payload())
+   if (send) await visitApi.send(saved.id)
+   localStorage.removeItem('visit-recovery')
+   onSaved(send ? 'Visita enviada para aprobación' : 'Borrador guardado')
+  } catch (e) {
+   localStorage.setItem('visit-recovery', JSON.stringify(payload()))
+   setError(e instanceof Error
+    ? `No se pudo guardar. Tus datos quedaron protegidos en este navegador. ${e.message}`
+    : 'No se pudo guardar la visita.')
+  } finally {
+   setBusy(false)
+  }
+ }
  return <div className="backdrop" onMouseDown={onClose}><section className="modal visit-modal" role="dialog" aria-modal="true" onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><div><p>{visit?'Editar planificación':'Nueva planificación'}</p><h2>Solicitar visita</h2></div><button onClick={onClose}>×</button></div><form onSubmit={e=>{e.preventDefault();persist(false)}}>
   {error&&<div className="form-error" role="alert">{error}</div>}
   <div className="form-grid"><label>Cliente<select required value={clientId} onChange={e=>{setClientId(Number(e.target.value));setContactId(0)}}><option value={0} disabled>Selecciona un cliente</option>{clients.filter(c=>c.isActive).map(c=><option key={c.id} value={c.id}>{c.tradeName||c.businessName}</option>)}</select></label><label>Contacto<select value={contactId} onChange={e=>setContactId(Number(e.target.value))}><option value={0}>Sin contacto específico</option>{selected?.contacts.filter(c=>c.isActive).map(c=><option key={c.id} value={c.id}>{c.fullName} — {c.position}</option>)}</select></label></div>

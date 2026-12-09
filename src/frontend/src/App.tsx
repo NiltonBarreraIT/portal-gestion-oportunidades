@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import ClientsPage from "./ClientsPage";
 import CalendarPage from "./CalendarPage";
@@ -7,6 +7,15 @@ import ApprovalsPage from "./ApprovalsPage";
 import type { Visit } from "./api";
 import { AuthStatus } from "./auth";
 import NotificationsPanel from "./NotificationsPanel";
+import {
+  canAccessPage,
+  canCreateVisit,
+  canEditVisit,
+  isAppRole,
+  pagesForRole,
+  visitNotEditableMessage,
+} from "./access";
+import type { AppPage, AppRole } from "./access";
 
 const visits = [
   [
@@ -35,20 +44,69 @@ const visits = [
   ],
 ];
 
+type VisitEditor = { initialDate?: string; initialClient?: string; visit?: Visit };
+type Navigation = { role: AppRole | null; active: AppPage; editor: VisitEditor | null };
+
 function App() {
-  const [active, setActive] = useState("Inicio");
-  const [showVisit, setShowVisit] = useState(false);
+  const [{ role, active, editor }, setNavigation] = useState<Navigation>({
+    role: "Seller",
+    active: "Inicio",
+    editor: null,
+  });
   const [notice, setNotice] = useState("");
-  const [selectedClient, setSelectedClient] = useState("");
-  const [selectedDate, setSelectedDate] = useState("");
-  const [selectedVisit, setSelectedVisit] = useState<Visit | null>(null);
-  const [role, setRole] = useState("Seller");
-  const showNotice = (message: string) => {
-    setShowVisit(false);
-    setSelectedVisit(null);
-    setNotice(message);
-    window.setTimeout(() => setNotice(""), 3500);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 3500);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  const changeRole = useCallback((value: string) => {
+    const role = isAppRole(value) ? value : null;
+    setNavigation((current) => {
+      if (current.role === role) return current;
+      return {
+        role,
+        active: canAccessPage(role, current.active) ? current.active : "Inicio",
+        editor: null,
+      };
+    });
+  }, []);
+
+  const navigate = (page: AppPage) => {
+    setNavigation((current) =>
+      canAccessPage(current.role, page) ? { ...current, active: page } : current,
+    );
   };
+
+  const openNewVisit = (defaults: Omit<VisitEditor, "visit"> = {}) => {
+    setNavigation((current) =>
+      canCreateVisit(current.role) ? { ...current, editor: defaults } : current,
+    );
+  };
+
+  const openVisit = (visit: Visit) => {
+    if (!canEditVisit(visit.status)) {
+      setNotice(visitNotEditableMessage);
+      return;
+    }
+    setNavigation((current) =>
+      canAccessPage(current.role, "Calendario") ? { ...current, editor: { visit } } : current,
+    );
+  };
+
+  const closeVisit = (closingEditor: VisitEditor) => {
+    setNavigation((current) =>
+      current.editor === closingEditor ? { ...current, editor: null } : current,
+    );
+  };
+
+  const showNotice = (message: string) => {
+    setNotice(`✓ ${message}`);
+  };
+
+  const canReview = canAccessPage(role, "Aprobaciones");
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -60,19 +118,17 @@ function App() {
           </div>
         </div>
         <nav>
-          {["Inicio", "Calendario", "Clientes", ...(["CommercialManager", "Administrator"].includes(role) ? ["Aprobaciones"] : []), "Tareas", "Oportunidades"].map(
-            (x) => (
-              <button
-                key={x}
-                className={active === x ? "active" : ""}
-                onClick={() => setActive(x)}
-              >
-                {x}
-              </button>
-            ),
-          )}
+          {pagesForRole(role).map((page) => (
+            <button
+              key={page}
+              className={active === page ? "active" : ""}
+              onClick={() => navigate(page)}
+            >
+              {page}
+            </button>
+          ))}
         </nav>
-        <AuthStatus role={role} onRole={setRole} />
+        <AuthStatus role={role ?? ""} onRole={changeRole} />
       </aside>
       <main>
         <header>
@@ -80,27 +136,28 @@ function App() {
             <p>Martes, 8 de diciembre</p>
             <h1>{active === "Inicio" ? "Tu jornada comercial" : active}</h1>
           </div>
-          <div className="header-actions"><NotificationsPanel/><button className="primary" onClick={() => { setSelectedVisit(null); setSelectedClient(""); setSelectedDate(""); setShowVisit(true); }}>+ Nueva visita</button></div>
+          <div className="header-actions">
+            <NotificationsPanel key={role} />
+            {canCreateVisit(role) && (
+              <button className="primary" onClick={() => openNewVisit()}>
+                + Nueva visita
+              </button>
+            )}
+          </div>
         </header>
         {active === "Clientes" ? (
           <ClientsPage
-            onProgramVisit={(client) => {
-              setSelectedVisit(null);
-              setSelectedClient(client.tradeName || client.businessName);
-              setSelectedDate("");
-              setShowVisit(true);
-            }}
+            onProgramVisit={(client) =>
+              openNewVisit({ initialClient: client.tradeName || client.businessName })
+            }
           />
         ) : active === "Calendario" ? (
           <CalendarPage
-            onNewVisit={(date) => {
-              setSelectedVisit(null);
-              setSelectedDate(date);
-              setShowVisit(true);
-            }}
-            onEditVisit={(visit) => { setSelectedVisit(visit); setShowVisit(true); }}
+            key={role}
+            onNewVisit={(date) => openNewVisit({ initialDate: date })}
+            onOpenVisit={openVisit}
           />
-        ) : active === "Aprobaciones" ? (
+        ) : active === "Aprobaciones" && canReview ? (
           <ApprovalsPage onDone={showNotice} />
         ) : (
           <div className="work-grid">
@@ -110,12 +167,11 @@ function App() {
                   <h2>Próximas visitas</h2>
                   <p>Planifica el terreno antes de salir.</p>
                 </div>
-                <button
-                  className="link"
-                  onClick={() => setActive("Calendario")}
-                >
-                  Ver calendario
-                </button>
+                {canAccessPage(role, "Calendario") && (
+                  <button className="link" onClick={() => navigate("Calendario")}>
+                    Ver calendario
+                  </button>
+                )}
               </div>
               {visits.map((v) => (
                 <article className="visit" key={v[2]}>
@@ -133,17 +189,21 @@ function App() {
                 </article>
               ))}
             </section>
-            <aside className="approval">
-              <div>
-                <strong>2</strong>
-                <span>visitas esperan aprobación</span>
-              </div>
-              <p>
-                El gerente puede revisar la planificación y agregar tareas antes
-                de aprobar.
-              </p>
-              <button className="secondary" onClick={() => setActive("Aprobaciones")}>Revisar pendientes</button>
-            </aside>
+            {canReview && (
+              <aside className="approval">
+                <div>
+                  <strong>2</strong>
+                  <span>visitas esperan aprobación</span>
+                </div>
+                <p>
+                  El gerente puede revisar la planificación y agregar tareas antes
+                  de aprobar.
+                </p>
+                <button className="secondary" onClick={() => navigate("Aprobaciones")}>
+                  Revisar pendientes
+                </button>
+              </aside>
+            )}
             <section className="panel tasks">
               <div className="heading">
                 <div>
@@ -187,8 +247,17 @@ function App() {
           </div>
         )}
       </main>
-      {showVisit && <VisitModal initialDate={selectedDate} initialClient={selectedClient} visit={selectedVisit} onClose={() => { setShowVisit(false); setSelectedVisit(null); }} onSaved={showNotice} />}
-      {notice && <div className="toast">✓ {notice}</div>}
+      {editor && (
+        <VisitModal
+          {...editor}
+          onClose={() => closeVisit(editor)}
+          onSaved={(message) => {
+            closeVisit(editor);
+            showNotice(message);
+          }}
+        />
+      )}
+      {notice && <div className="toast" role="status">{notice}</div>}
     </div>
   );
 }

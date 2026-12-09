@@ -83,10 +83,10 @@ const dateKey = (value: string) => value.slice(0, 10);
 
 export default function CalendarPage({
   onNewVisit,
-  onEditVisit,
+  onOpenVisit,
 }: {
   onNewVisit: (date: string) => void;
-  onEditVisit: (visit: Visit) => void;
+  onOpenVisit: (visit: Visit) => void;
 }) {
   const [mode, setMode] = useState<"month" | "week">("month"),
     [items, setItems] = useState(sample),
@@ -180,7 +180,7 @@ export default function CalendarPage({
                             key={v.id}
                             onClick={(event) => {
                               event.stopPropagation();
-                              onEditVisit(v);
+                              onOpenVisit(v);
                             }}
                           >
                             <time>
@@ -245,7 +245,7 @@ export default function CalendarPage({
                         <button
                           className={`week-event ${tone(v.status)}`}
                           key={v.id}
-                          onClick={() => onEditVisit(v)}
+                          onClick={() => onOpenVisit(v)}
                         >
                           <b>{v.client?.tradeName || v.client?.businessName}</b>
                           <small>
