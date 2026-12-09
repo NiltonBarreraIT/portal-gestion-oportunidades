@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { clientApi, visitApi } from './api'
 import type { Client, Visit, VisitInput, VisitTaskInput } from './api'
+import { toChileFormParts } from './visitDateTime'
 
 const fallback:Client[]=[
  {id:1,taxId:'',businessName:'Andes Industrial',isActive:true,contacts:[{id:1,fullName:'María González',position:'Operaciones',isActive:true}]},
@@ -9,7 +10,8 @@ const fallback:Client[]=[
 ]
 type Props={initialDate?:string;initialClient?:string;visit?:Visit|null;onClose:()=>void;onSaved:(message:string)=>void}
 export default function VisitModal({initialDate='',initialClient='',visit,onClose,onSaved}:Props){
- const [clients,setClients]=useState<Client[]>(fallback),[clientId,setClientId]=useState(visit?.clientId||visit?.client?.id||0),[contactId,setContactId]=useState(visit?.contactId||0),[date,setDate]=useState(initialDate||visit?.startsAt.slice(0,10)||''),[start,setStart]=useState(visit?visit.startsAt.slice(11,16):''),[end,setEnd]=useState(visit?visit.endsAt.slice(11,16):''),[location,setLocation]=useState(visit?.location||''),[objective,setObjective]=useState(visit?.objective||''),[activities,setActivities]=useState(visit?.plannedActivities||''),[tasks,setTasks]=useState<VisitTaskInput[]>(visit?.tasks?.map(x=>({title:x.title,dueAt:x.dueAt}))||[]),[taskText,setTaskText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const visitStart=visit?toChileFormParts(visit.startsAt):null,visitEnd=visit?toChileFormParts(visit.endsAt):null
+ const [clients,setClients]=useState<Client[]>(fallback),[clientId,setClientId]=useState(visit?.clientId||visit?.client?.id||0),[contactId,setContactId]=useState(visit?.contactId||0),[date,setDate]=useState(initialDate||visitStart?.date||''),[start,setStart]=useState(visitStart?.time||''),[end,setEnd]=useState(visitEnd?.time||''),[location,setLocation]=useState(visit?.location||''),[objective,setObjective]=useState(visit?.objective||''),[activities,setActivities]=useState(visit?.plannedActivities||''),[tasks,setTasks]=useState<VisitTaskInput[]>(visit?.tasks?.map(x=>({title:x.title,dueAt:x.dueAt}))||[]),[taskText,setTaskText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  useEffect(()=>{clientApi.list().then(data=>{setClients(data);if(!clientId&&initialClient){const found=data.find(c=>(c.tradeName||c.businessName)===initialClient);if(found)setClientId(found.id)}}).catch(()=>{if(!clientId&&initialClient){const found=fallback.find(c=>(c.tradeName||c.businessName)===initialClient);if(found)setClientId(found.id)}})},[clientId,initialClient])
  const selected=useMemo(()=>clients.find(c=>c.id===clientId),[clients,clientId])
  const addTask=()=>{if(!taskText.trim())return;setTasks(x=>[...x,{title:taskText.trim(),dueAt:date?`${date}T18:00:00-03:00`:null}]);setTaskText('')}
