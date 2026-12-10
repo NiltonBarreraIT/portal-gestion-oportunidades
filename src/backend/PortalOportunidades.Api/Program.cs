@@ -93,7 +93,7 @@ notifications.MapPost("/{id:long}/leer", async (long id, HttpContext http, AppDb
     return Results.NoContent();
 });
 
-var clients = secured.MapGroup("/clientes").AllowRoles(Seller, CommercialManager, Administrator);
+var clients = secured.MapGroup("/clientes").AllowRoles(Seller, CommercialManager, Administrator, Board);
 clients.MapGet("/", async (AppDbContext db, string? search) => {
     var query = db.Clients.AsNoTracking().Include(x => x.Contacts).AsQueryable();
     if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.BusinessName.ToLower().Contains(search.ToLower()) || x.TaxId.Contains(search));
@@ -108,35 +108,35 @@ clients.MapPost("/", async (ClientRequest request, AppDbContext db) => {
     if (await db.Clients.AnyAsync(x => x.TaxId == request.TaxId.Trim())) return ClientTaxIdConflict();
     var client = new Client { TaxId = request.TaxId.Trim(), BusinessName = request.BusinessName.Trim(), TradeName = request.TradeName?.Trim(), Industry = request.Industry?.Trim(), Address = request.Address?.Trim(), OwnerSellerId = request.OwnerSellerId };
     db.Clients.Add(client); if (!await SaveClient(db)) return ClientTaxIdConflict(); return Results.Created($"/api/clientes/{client.Id}", client);
-});
+}).AllowRoles(Seller, CommercialManager, Administrator);
 clients.MapPut("/{id:long}", async (long id, ClientRequest request, AppDbContext db) => {
     var errors = ValidateClient(request); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var client = await db.Clients.FindAsync(id); if (client is null) return Results.NotFound();
     if (await db.Clients.AnyAsync(x => x.Id != id && x.TaxId == request.TaxId.Trim())) return ClientTaxIdConflict();
     client.TaxId = request.TaxId.Trim(); client.BusinessName = request.BusinessName.Trim(); client.TradeName = request.TradeName?.Trim(); client.Industry = request.Industry?.Trim(); client.Address = request.Address?.Trim(); client.OwnerSellerId = request.OwnerSellerId;
     if (!await SaveClient(db)) return ClientTaxIdConflict(); return Results.Ok(client);
-});
+}).AllowRoles(Seller, CommercialManager, Administrator);
 clients.MapDelete("/{id:long}", async (long id, AppDbContext db) => {
     var client = await db.Clients.FindAsync(id); if (client is null) return Results.NotFound();
     client.IsActive = false; await db.SaveChangesAsync(); return Results.NoContent();
-});
+}).AllowRoles(Seller, CommercialManager, Administrator);
 clients.MapPost("/{clientId:long}/contactos", async (long clientId, ContactRequest request, AppDbContext db) => {
     if (!await db.Clients.AnyAsync(x => x.Id == clientId)) return Results.NotFound();
     var errors = ValidateContact(request); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var contact = new Contact { ClientId = clientId, FullName = request.FullName.Trim(), Position = request.Position?.Trim(), Email = request.Email?.Trim(), Phone = request.Phone?.Trim() };
     db.Contacts.Add(contact); await db.SaveChangesAsync();
     return Results.Created($"/api/clientes/{clientId}/contactos/{contact.Id}", contact);
-});
+}).AllowRoles(Seller, CommercialManager, Administrator);
 clients.MapPut("/{clientId:long}/contactos/{id:long}", async (long clientId, long id, ContactRequest request, AppDbContext db) => {
     var errors = ValidateContact(request); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var contact = await db.Contacts.SingleOrDefaultAsync(x => x.Id == id && x.ClientId == clientId); if (contact is null) return Results.NotFound();
     contact.FullName = request.FullName.Trim(); contact.Position = request.Position?.Trim(); contact.Email = request.Email?.Trim(); contact.Phone = request.Phone?.Trim();
     await db.SaveChangesAsync(); return Results.Ok(contact);
-});
+}).AllowRoles(Seller, CommercialManager, Administrator);
 clients.MapDelete("/{clientId:long}/contactos/{id:long}", async (long clientId, long id, AppDbContext db) => {
     var contact = await db.Contacts.SingleOrDefaultAsync(x => x.Id == id && x.ClientId == clientId); if (contact is null) return Results.NotFound();
     contact.IsActive = false; await db.SaveChangesAsync(); return Results.NoContent();
-});
+}).AllowRoles(Seller, CommercialManager, Administrator);
 
 var visits = secured.MapGroup("/visitas").AllowRoles(Seller, CommercialManager, Administrator, Board);
 visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status) => {

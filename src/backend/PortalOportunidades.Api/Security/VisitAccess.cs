@@ -5,7 +5,7 @@ namespace PortalOportunidades.Api.Security;
 public static class VisitAccess
 {
     public static IQueryable<Visit> ScopeToActor(this IQueryable<Visit> query, CurrentActor actor) =>
-        actor.Role is UserRole.CommercialManager or UserRole.Administrator
+        actor.Role is UserRole.CommercialManager or UserRole.Administrator or UserRole.Board
             ? query
             : query.Where(visit => visit.SellerId == actor.Id);
 
