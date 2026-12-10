@@ -23,7 +23,7 @@ export default function CalendarPage({
   onNewVisit,
   onOpenVisit,
 }: {
-  onNewVisit: (date: string) => void;
+  onNewVisit?: (date: string) => void;
   onOpenVisit: (visit: Visit) => void;
 }) {
   const [mode, setMode] = useState<"month" | "week">("month"),
@@ -102,7 +102,7 @@ export default function CalendarPage({
                 key={i}
                 disabled={!day}
                 onDoubleClick={() =>
-                  day && onNewVisit(`2026-12-${String(day).padStart(2, "0")}`)
+                  day && onNewVisit?.(`2026-12-${String(day).padStart(2, "0")}`)
                 }
               >
                 {day && (
@@ -139,15 +139,15 @@ export default function CalendarPage({
                           </button>
                         ))}
                     </div>
-                    <span
+                    {onNewVisit && <span
                       className="add-day"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onNewVisit(`2026-12-${String(day).padStart(2, "0")}`);
+                        onNewVisit?.(`2026-12-${String(day).padStart(2, "0")}`);
                       }}
                     >
                       +
-                    </span>
+                    </span>}
                   </>
                 )}
               </button>
@@ -161,9 +161,10 @@ export default function CalendarPage({
             {weekDays.map((d) => (
               <button
                 key={d}
+                disabled={!onNewVisit}
                 className={d === 8 ? "current" : ""}
                 onClick={() =>
-                  onNewVisit(`2026-12-${String(d).padStart(2, "0")}`)
+                  onNewVisit?.(`2026-12-${String(d).padStart(2, "0")}`)
                 }
               >
                 <small>{names[(d - 7) % 7]}</small>
@@ -218,7 +219,7 @@ export default function CalendarPage({
           <i className="draft" />
           Borrador
         </span>
-        <small>Doble clic en un día para planificar una visita.</small>
+        {onNewVisit && <small>Doble clic en un día para planificar una visita.</small>}
       </div>
     </div>
   );

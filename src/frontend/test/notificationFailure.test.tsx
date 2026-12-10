@@ -1,0 +1,23 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import NotificationsPanel from '../src/NotificationsPanel'
+import { ApiError, notificationApi } from '../src/api'
+
+afterEach(() => vi.restoreAllMocks())
+test('an inaccessible inbox never substitutes another role’s sample messages', async () => {
+  vi.spyOn(notificationApi, 'list').mockRejectedValue(new ApiError(401, 'Inicia sesión nuevamente.'))
+  render(<NotificationsPanel />)
+  await userEvent.click(screen.getByRole('button', { name:/notificaciones sin leer/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Inicia sesión nuevamente.')
+  expect(screen.queryByText(/Andes Industrial/)).toBeNull()
+})
+test('a failed mark-as-read leaves the original unread state visible', async () => {
+  vi.spyOn(notificationApi, 'list').mockResolvedValue([{id:1, type:'demo', title:'Revisar', message:'Mensaje', createdAt:'2026-12-09T12:00:00Z'}])
+  vi.spyOn(notificationApi, 'markRead').mockRejectedValue(new Error())
+  render(<NotificationsPanel />)
+  await userEvent.click(await screen.findByRole('button', { name:'1 notificaciones sin leer' }))
+  await userEvent.click(screen.getByRole('button', { name:/Revisar/ }))
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.getByRole('button', { name:'1 notificaciones sin leer' })).toBeVisible()
+})

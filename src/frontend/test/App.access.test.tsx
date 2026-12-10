@@ -48,13 +48,13 @@ test("a seller never sees the approvals navigation or pending-review card", () =
   expect(screen.queryByRole("button", { name: "Revisar pendientes" })).not.toBeInTheDocument();
 });
 
-test("switching from manager to seller leaves approvals and closes the visit modal", async () => {
+test("switching from administrator to seller leaves approvals and closes the visit modal", async () => {
   const list = stubLists([visit(1)]);
   const user = userEvent.setup();
   render(<App />);
   const rolePicker = screen.getByRole("combobox");
 
-  await user.selectOptions(rolePicker, "CommercialManager");
+  await user.selectOptions(rolePicker, "Administrator");
   await user.click(screen.getByRole("button", { name: "Revisar pendientes" }));
   expect(screen.getByRole("heading", { name: "Aprobaciones" })).toBeVisible();
   expect(list).toHaveBeenCalledWith(1);
@@ -155,4 +155,56 @@ test("the visit modal rejects saving or sending a visit in a non-editable state"
   expect(update).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
   expect(onSaved).not.toHaveBeenCalled();
+});
+
+test("a manager can review but cannot open the visit planner from any page", async () => {
+  stubLists([visit(0)]);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.selectOptions(screen.getByRole("combobox"), "CommercialManager");
+  expect(screen.getByRole("button", { name: "Revisar pendientes" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "+ Nueva visita" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Clientes" }));
+  await screen.findByRole("heading", { name: client.businessName });
+  expect(screen.queryByRole("button", { name: "Programar visita" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
+  await user.click(await screen.findByText(client.businessName));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText(/Doble clic en un día/)).toBeNull();
+});
+
+test("retry after failed send uses the same new draft", async () => {
+  stubLists();
+  const draft = visit(0);
+  const create = vi.spyOn(visitApi, "create").mockResolvedValue(draft);
+  vi.spyOn(visitApi, "update").mockResolvedValue(draft);
+  const send = vi.spyOn(visitApi, "send").mockRejectedValueOnce(new Error()).mockResolvedValue(visit(1));
+  const user = userEvent.setup();
+  render(<VisitModal initialDate="2026-12-09" initialClient={client.businessName} onClose={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByRole("option", { name: client.businessName });
+  fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "09:30" } });
+  fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "10:30" } });
+  await user.type(screen.getByLabelText("Lugar o modalidad"), "Santiago");
+  await user.type(screen.getByLabelText("Objetivo de la visita"), "Revisar");
+  const button = screen.getByRole("button", { name: "Enviar para aprobación" });
+  await user.click(button);
+  await screen.findByRole("alert");
+  await user.click(button);
+  expect(send.mock.calls).toEqual([[draft.id], [draft.id]]);
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+test("switching from manager to seller closes an unfinished review", async () => {
+  stubLists([visit(1)]);
+  const user = userEvent.setup();
+  render(<App />);
+  const roles = screen.getByRole("combobox");
+  await user.selectOptions(roles, "CommercialManager");
+  await user.click(screen.getByRole("button", { name: "Aprobaciones" }));
+  await user.click(await screen.findByRole("button", { name: "Rechazar" }));
+  await user.type(screen.getByLabelText("Motivo del rechazo"), "Pendiente");
+  await user.selectOptions(roles, "Seller");
+  expect(screen.getByRole("heading", { name: "Tu jornada comercial" })).toBeVisible();
+  expect(screen.queryByLabelText("Motivo del rechazo")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
 });

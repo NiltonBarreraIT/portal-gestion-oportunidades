@@ -8,8 +8,12 @@ export type Notification = { id:number; type:string; title:string; message:strin
 
 const base = import.meta.env.VITE_API_URL || '/api'
 let accessTokenProvider:(()=>Promise<string|null>)|null=null
+let sessionLost:(()=>void)|null=null
 let demoRole='Seller'
-export const configureApiAuth=(provider:(()=>Promise<string|null>)|null)=>{accessTokenProvider=provider}
+export const configureApiAuth=(provider:(()=>Promise<string|null>)|null, onUnauthorized:(()=>void)|null=null)=>{
+  accessTokenProvider=provider
+  sessionLost=onUnauthorized
+}
 export const setDemoRole=(role:string)=>{demoRole=role}
 
 export class ApiError extends Error {
@@ -77,8 +81,10 @@ export const apiErrorMessage=(error:unknown):string=>error instanceof ApiError?e
 
 async function request<T>(path:string, init?:RequestInit):Promise<T> {
   try {
-    const token=accessTokenProvider?await accessTokenProvider():null
+    const provider=accessTokenProvider
+    const token=provider?await provider():null
     const response = await fetch(`${base}${path}`, { ...init, headers:{'Content-Type':'application/json', ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
+    if(response.status===401 && provider && provider===accessTokenProvider)sessionLost?.()
     if (!response.ok) throw await parseApiError(response)
     return response.status === 204 ? undefined as T : await response.json()
   } catch(error) {
@@ -89,6 +95,7 @@ async function request<T>(path:string, init?:RequestInit):Promise<T> {
 
 const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
 const visitPayload=({clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks}:VisitInput):VisitInput=>({clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload)})
+export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me") }
 export const clientApi = {
   list: (search='') => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}`),
   create: (data:ClientInput) => request<Client>('/clientes', {method:'POST', body:JSON.stringify(data)}),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorMessage, clientApi, visitApi } from './api'
 import type { Client, Visit, VisitInput, VisitTaskInput } from './api'
 import { canEditVisit, visitNotEditableMessage } from './access'
@@ -6,6 +6,8 @@ import { toChileFormParts } from './visitDateTime'
 
 type Props={initialDate?:string;initialClient?:string;visit?:Visit|null;onClose:()=>void;onSaved:(message:string)=>void}
 export default function VisitModal({initialDate='',initialClient='',visit,onClose,onSaved}:Props){
+ const savedId=useRef<number | undefined>(visit?.id)
+ const saving=useRef(false)
  const visitStart=visit?toChileFormParts(visit.startsAt):null,visitEnd=visit?toChileFormParts(visit.endsAt):null
  const [clients,setClients]=useState<Client[]>([]),[clientId,setClientId]=useState(visit?.clientId||visit?.client?.id||0),[contactId,setContactId]=useState(visit?.contactId||0),[date,setDate]=useState(initialDate||visitStart?.date||''),[start,setStart]=useState(visitStart?.time||''),[end,setEnd]=useState(visitEnd?.time||''),[location,setLocation]=useState(visit?.location||''),[objective,setObjective]=useState(visit?.objective||''),[activities,setActivities]=useState(visit?.plannedActivities||''),[tasks,setTasks]=useState<VisitTaskInput[]>(visit?.tasks?.map(x=>({title:x.title,dueAt:x.dueAt}))||[]),[taskText,setTaskText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  useEffect(()=>{
@@ -30,9 +32,12 @@ export default function VisitModal({initialDate='',initialClient='',visit,onClos
    setError('Completa cliente, fecha, horario, lugar y objetivo.')
    return
   }
+  if(saving.current)return
+  saving.current=true
   setBusy(true)
   try {
-   const saved = visit ? await visitApi.update(visit.id, payload()) : await visitApi.create(payload())
+   const saved = savedId.current !== undefined ? await visitApi.update(savedId.current, payload()) : await visitApi.create(payload())
+   savedId.current = saved.id
    if (send) await visitApi.send(saved.id)
    localStorage.removeItem('visit-recovery')
    onSaved(send ? 'Visita enviada para aprobación' : 'Borrador guardado')
@@ -40,6 +45,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,onClos
    localStorage.setItem('visit-recovery', JSON.stringify(payload()))
    setError(`No se pudo guardar. Tus datos quedaron protegidos en este navegador. ${apiErrorMessage(e)}`)
   } finally {
+   saving.current=false
    setBusy(false)
   }
  }

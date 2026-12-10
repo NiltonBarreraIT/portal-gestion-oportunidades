@@ -5,7 +5,8 @@ import CalendarPage from "./CalendarPage";
 import VisitModal from "./VisitModal";
 import ApprovalsPage from "./ApprovalsPage";
 import type { Visit } from "./api";
-import { AuthStatus } from "./auth";
+import { AccountBoundary, AuthStatus } from "./auth";
+import { entraConfigured } from "./authConfig";
 import NotificationsPanel from "./NotificationsPanel";
 import {
   canAccessPage,
@@ -47,9 +48,9 @@ const visits = [
 type VisitEditor = { initialDate?: string; initialClient?: string; visit?: Visit };
 type Navigation = { role: AppRole | null; active: AppPage; editor: VisitEditor | null };
 
-function App() {
+function Workspace() {
   const [{ role, active, editor }, setNavigation] = useState<Navigation>({
-    role: "Seller",
+    role: entraConfigured ? null : "Seller",
     active: "Inicio",
     editor: null,
   });
@@ -87,12 +88,16 @@ function App() {
   };
 
   const openVisit = (visit: Visit) => {
+    if (!canCreateVisit(role)) {
+      setNotice("Consulta la planificación pendiente en Aprobaciones.");
+      return;
+    }
     if (!canEditVisit(visit.status)) {
       setNotice(visitNotEditableMessage);
       return;
     }
     setNavigation((current) =>
-      canAccessPage(current.role, "Calendario") ? { ...current, editor: { visit } } : current,
+      canCreateVisit(current.role) ? { ...current, editor: { visit } } : current,
     );
   };
 
@@ -138,7 +143,7 @@ function App() {
             <h1>{active === "Inicio" ? "Tu jornada comercial" : active}</h1>
           </div>
           <div className="header-actions">
-            <NotificationsPanel key={role} />
+            {role && <NotificationsPanel key={role} />}
             {canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>
                 + Nueva visita
@@ -146,16 +151,21 @@ function App() {
             )}
           </div>
         </header>
-        {active === "Clientes" ? (
+        {!role ? (
+          <p>Para acceder, inicia sesión con una cuenta habilitada en el portal.</p>
+        ) : role === "Board" ? (
+          <p>Consulta las visitas aprobadas en tus notificaciones.</p>
+        ) : active === "Clientes" ? (
           <ClientsPage
-            onProgramVisit={(client) =>
+            key={role}
+            onProgramVisit={canCreateVisit(role) ? (client) =>
               openNewVisit({ initialClient: client.tradeName || client.businessName })
-            }
+            : undefined}
           />
         ) : active === "Calendario" ? (
           <CalendarPage
             key={`${role}:${calendarVersion}`}
-            onNewVisit={(date) => openNewVisit({ initialDate: date })}
+            onNewVisit={canCreateVisit(role) ? (date) => openNewVisit({ initialDate: date }) : undefined}
             onOpenVisit={openVisit}
           />
         ) : active === "Aprobaciones" && canReview ? (
@@ -263,4 +273,6 @@ function App() {
     </div>
   );
 }
-export default App;
+export default function App() {
+  return <AccountBoundary><Workspace /></AccountBoundary>;
+}

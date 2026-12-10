@@ -1,4 +1,4 @@
-const appRoles = ["Seller", "CommercialManager", "Administrator"] as const;
+const appRoles = ["Seller", "CommercialManager", "Administrator", "Board"] as const;
 export type AppRole = (typeof appRoles)[number];
 
 const managerPages = [
@@ -19,7 +19,7 @@ export function isAppRole(role: unknown): role is AppRole {
 }
 
 export function pagesForRole(role: unknown): readonly AppPage[] {
-  if (!isAppRole(role)) return landingPages;
+  if (!isAppRole(role) || role === "Board") return landingPages;
   return role === "Seller" ? sellerPages : managerPages;
 }
 
@@ -28,7 +28,7 @@ export function canAccessPage(role: unknown, page: AppPage): boolean {
 }
 
 export function canCreateVisit(role: unknown): boolean {
-  return isAppRole(role);
+  return role === "Seller" || role === "Administrator";
 }
 
 export function canEditVisit(status: unknown): boolean {
