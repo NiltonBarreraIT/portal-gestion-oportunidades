@@ -82,6 +82,33 @@ public sealed class VisitAccessTests
     }
 
     [Fact]
+    public async Task Admin_edit_keeps_recreated_planning_tasks_assigned_to_the_visit_seller()
+    {
+        await using var factory = new ApiFactory();
+        var seller = AsRole(factory, "Seller");
+        var created = await seller.PostAsJsonAsync("/api/visitas", ValidRequest("Tarea original"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var draft = (await created.Content.ReadFromJsonAsync<Visit>())!;
+        var original = Assert.Single(draft.Tasks);
+        Assert.Equal(draft.SellerId, original.AssigneeId);
+
+        var admin = AsRole(factory, "Administrator");
+        var updated = await admin.PutAsJsonAsync($"/api/visitas/{draft.Id}", ValidRequest("Tarea corregida", "Tarea nueva"));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var visit = await db.Visits.Include(x => x.Tasks).SingleAsync(x => x.Id == draft.Id);
+        Assert.Equal(draft.SellerId, visit.SellerId);
+        Assert.Equal(new[] { "Tarea corregida", "Tarea nueva" }, visit.Tasks.Select(x => x.Title).Order());
+        Assert.All(visit.Tasks, task =>
+        {
+            Assert.Equal(TaskOrigin.Seller, task.Origin);
+            Assert.Equal(visit.SellerId, task.AssigneeId);
+        });
+    }
+
+    [Fact]
     public async Task Approved_visit_rejects_update_delete_and_resubmit()
     {
         await using var factory = new ApiFactory();
@@ -100,10 +127,10 @@ public sealed class VisitAccessTests
         return client;
     }
 
-    private static object ValidRequest()
+    private static object ValidRequest(params string[] taskTitles)
     {
         var starts = DateTimeOffset.UtcNow.AddDays(3);
-        return new { clientId = 1, contactId = 1, startsAt = starts, endsAt = starts.AddHours(1), location = "Cliente", objective = "Objetivo", plannedActivities = "Actividad", tasks = Array.Empty<object>() };
+        return new { clientId = 1, contactId = 1, startsAt = starts, endsAt = starts.AddHours(1), location = "Cliente", objective = "Objetivo", plannedActivities = "Actividad", tasks = taskTitles.Select(title => new { title }) };
     }
 
     private static async Task<(long Own, long Other)> SeedVisits(ApiFactory factory, VisitStatus ownStatus = VisitStatus.Draft)
