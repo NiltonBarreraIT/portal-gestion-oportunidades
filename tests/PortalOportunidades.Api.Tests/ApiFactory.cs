@@ -16,8 +16,26 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string databaseName = $"portal-tests-{Guid.NewGuid()}";
     private readonly bool throwFromActorAccessor;
+    private readonly Microsoft.Data.Sqlite.SqliteConnection? sqlite;
 
-    public ApiFactory(bool throwFromActorAccessor = false) => this.throwFromActorAccessor = throwFromActorAccessor;
+    private readonly Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? interceptor;
+
+    public ApiFactory(bool throwFromActorAccessor = false, Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? interceptor = null)
+    {
+        this.throwFromActorAccessor = throwFromActorAccessor;
+        this.interceptor = interceptor;
+        if (interceptor is not null)
+        {
+            sqlite = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={databaseName};Mode=Memory;Cache=Shared;Pooling=False");
+            sqlite.Open();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) sqlite?.Dispose();
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -33,7 +51,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.RemoveAll<IDatabaseProvider>();
-            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+            services.AddDbContext<AppDbContext>(options =>
+            {
+                if (sqlite is null) options.UseInMemoryDatabase(databaseName);
+                else options.UseSqlite(sqlite.ConnectionString);
+                if (interceptor != null) options.AddInterceptors(interceptor);
+            });
             using var scope=services.BuildServiceProvider().CreateScope();
             var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Database.EnsureCreated();
@@ -55,6 +78,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                     Email = "manager@example.test",
                     DisplayName = "Gerente Prueba",
                     Role = UserRole.CommercialManager,
+                    IsActive = true
+                },
+                new AppUser
+                {
+                    Id = 3,
+                    EntraObjectId = "10000000-0000-0000-0000-000000000003",
+                    Email = "board@example.test",
+                    DisplayName = "Directorio Prueba",
+                    Role = UserRole.Board,
                     IsActive = true
                 },
                 new AppUser

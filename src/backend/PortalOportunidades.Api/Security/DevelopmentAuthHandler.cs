@@ -11,9 +11,15 @@ public sealed class DevelopmentAuthHandler(IOptionsMonitor<AuthenticationSchemeO
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var role = Request.Headers["X-Demo-Role"].FirstOrDefault() ?? "Seller";
-        var allowed = new[] { "Seller", "CommercialManager", "Board", "Administrator" };
-        if (!allowed.Contains(role)) return Task.FromResult(AuthenticateResult.Fail("Rol de desarrollo inválido."));
-        var demoId = role == "CommercialManager" ? "2" : role == "Administrator" ? "99" : "1";
+        var demoId = role switch
+        {
+            "Seller" => "1",
+            "CommercialManager" => "2",
+            "Board" => "3",
+            "Administrator" => "99",
+            _ => null
+        };
+        if (demoId is null) return Task.FromResult(AuthenticateResult.Fail("Rol de desarrollo inválido."));
         var externalId = Request.Headers["X-Demo-ObjectId"].FirstOrDefault() ?? demoId;
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, externalId), new(ClaimTypes.Name, "Usuario de demostración"), new(ClaimTypes.Email, "demo@local"), new(ClaimTypes.Role, role) };
         var authenticationType = AuthenticationScheme;

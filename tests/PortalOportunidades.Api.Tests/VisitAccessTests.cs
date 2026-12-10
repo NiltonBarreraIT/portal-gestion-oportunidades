@@ -55,13 +55,30 @@ public sealed class VisitAccessTests
     }
 
     [Fact]
-    public async Task Manager_cannot_edit_seller_draft()
+    public async Task Manager_cannot_create_edit_delete_or_send_seller_planning()
     {
         await using var factory = new ApiFactory();
         var ids = await SeedVisits(factory);
         var manager = AsRole(factory, "CommercialManager");
 
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync("/api/visitas", ValidRequest())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync($"/api/visitas/{ids.Own}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsync($"/api/visitas/{ids.Own}/enviar", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync($"/api/visitas/{ids.Own}", ValidRequest())).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_can_create_and_manage_other_sellers_drafts()
+    {
+        using var factory = new ApiFactory();
+        var ids = await SeedVisits(factory);
+        var admin = AsRole(factory, "Administrator");
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/visitas", ValidRequest())).StatusCode);
+        var updated = await admin.PutAsJsonAsync($"/api/visitas/{ids.Own}", ValidRequest());
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(1, (await updated.Content.ReadFromJsonAsync<Visit>())!.SellerId);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/visitas/{ids.Own}/enviar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/visitas/{ids.Other}")).StatusCode);
     }
 
     [Fact]
@@ -94,7 +111,9 @@ public sealed class VisitAccessTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var own = NewVisit(1, ownStatus);
-        var other = NewVisit(2);
+        var otherSeller = new AppUser { Id = 7, EntraObjectId = "other-seller", Email = "other-seller@example.test", DisplayName = "Otra vendedora", Role = UserRole.Seller };
+        db.Users.Add(otherSeller);
+        var other = NewVisit(otherSeller.Id);
         db.Visits.AddRange(own, other);
         await db.SaveChangesAsync();
         return (own.Id, other.Id);

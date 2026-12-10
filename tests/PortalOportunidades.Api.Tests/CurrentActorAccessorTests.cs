@@ -56,7 +56,7 @@ public sealed class CurrentActorAccessorTests
         var accessor = scope.ServiceProvider.GetRequiredService<ICurrentActorAccessor>();
 
         Assert.Null(await accessor.GetAsync(EntraPrincipal(seller.EntraObjectId)));
-        Assert.Null(await accessor.GetAsync(EntraPrincipal("10000000-0000-0000-0000-000000000003")));
+        Assert.Null(await accessor.GetAsync(EntraPrincipal("10000000-0000-0000-0000-000000000004")));
     }
 
     [Fact]
