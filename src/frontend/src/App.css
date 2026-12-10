@@ -933,3 +933,4 @@ legend {
     width: 100%;
   }
 }
+.visit-detail-modal{width:min(980px,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:auto}.visit-detail-content{display:grid;gap:1rem}.detail-summary{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}.review-block dl{display:grid;grid-template-columns:max-content 1fr;gap:.45rem 1rem}.review-block dt{color:#55706b}.review-block dd{margin:0}.task-group{border-top:1px solid #d8e1de;padding-top:.75rem;margin-top:.75rem}.detail-task{display:grid;grid-template-columns:1fr auto;gap:.5rem;padding:.75rem 0;border-bottom:1px solid #e4eae8}.detail-task div{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.detail-task small{width:100%}.detail-task ul{grid-column:1/-1;margin:.25rem 0}.required-tag{font-size:.75rem;background:#f7e7c5;color:#77520c;border-radius:999px;padding:.2rem .5rem}
