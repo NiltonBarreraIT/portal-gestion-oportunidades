@@ -41,6 +41,7 @@ builder.Services.AddScoped<AuditRecorder>();
 builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddScoped<VisitDetailQuery>();
 builder.Services.AddScoped<VisitTaskService>();
+builder.Services.AddScoped<VisitInteractionService>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
@@ -163,6 +164,21 @@ visits.MapPatch("/{visitId:long}/tareas/{taskId:long}/estado", async (long visit
         _ => Results.Ok(new { result.Task!.Id, status=result.Task.Status.ToString(), result.Task.Version, visitStatus=result.VisitStatus!.Value.ToString() })
     };
 });
+visits.MapPost("/{visitId:long}/comentarios", async (long visitId, AddCommentRequest request, HttpContext http, VisitInteractionService service) => {
+    var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(key)) return Results.ValidationProblem(new Dictionary<string,string[]> { ["Idempotency-Key"] = ["La clave de idempotencia es obligatoria."] });
+    return InteractionHttpResult(await service.AddVisitCommentAsync(visitId, request, key, http.Actor(), http.RequestAborted));
+});
+visits.MapPost("/{visitId:long}/tareas/{taskId:long}/comentarios", async (long visitId, long taskId, AddCommentRequest request, HttpContext http, VisitInteractionService service) => {
+    var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(key)) return Results.ValidationProblem(new Dictionary<string,string[]> { ["Idempotency-Key"] = ["La clave de idempotencia es obligatoria."] });
+    return InteractionHttpResult(await service.AddTaskCommentAsync(visitId, taskId, request, key, http.Actor(), http.RequestAborted));
+});
+visits.MapPost("/{visitId:long}/tareas", async (long visitId, AddBoardTaskRequest request, HttpContext http, VisitInteractionService service) => {
+    var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(key)) return Results.ValidationProblem(new Dictionary<string,string[]> { ["Idempotency-Key"] = ["La clave de idempotencia es obligatoria."] });
+    return InteractionHttpResult(await service.AddBoardTaskAsync(visitId, request, key, http.Actor(), http.RequestAborted));
+});
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);
 planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDbContext db) => {
     var actor = http.Actor();
@@ -270,6 +286,14 @@ static async Task<long> ResolveSellerId(CreateVisitRequest request, CurrentActor
     }
     return request.SellerId.Value;
 }
+static IResult InteractionHttpResult(InteractionResult result) => result.Error switch {
+    InteractionError.NotFound => Results.NotFound(),
+    InteractionError.Forbidden => Results.Forbid(),
+    InteractionError.Invalid => Results.ValidationProblem(new Dictionary<string,string[]> { ["request"] = ["Los datos ingresados no son válidos."] }),
+    InteractionError.VisitNotOperable => ApiProblem.Create(409, "visit_not_operable", "La visita no permite esta operación en su estado actual."),
+    InteractionError.Conflict => ApiProblem.Create(409, "idempotency_conflict", "La clave de idempotencia ya fue utilizada con datos diferentes."),
+    _ => Results.Ok(result.Payload)
+};
 app.Run();
 
 record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks, long? SellerId = null);

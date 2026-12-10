@@ -18,6 +18,37 @@ public sealed class IdempotencyConflictException : Exception
 
 public sealed class IdempotencyService(AppDbContext db)
 {
+    public async Task<IdempotencyResult<T>> ExecutePersistedAsync<T, TPayload>(
+        long actorUserId, string operation, string key, TPayload payload,
+        Func<CancellationToken, Task<IdempotentResource<T>>> create,
+        Func<IdempotencyRecord, T> replay,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedKey = key.Trim();
+        if (normalizedKey.Length is < 1 or > 200) throw new ArgumentException("La clave de idempotencia debe contener entre 1 y 200 caracteres.", nameof(key));
+        var hash = HashPayload(payload);
+        var existing = await FindAsync(actorUserId, operation, normalizedKey, cancellationToken);
+        if (existing is not null) return Replay(existing, hash, replay);
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        try
+        {
+            var created = await create(cancellationToken);
+            db.IdempotencyRecords.Add(new IdempotencyRecord { ActorUserId=actorUserId, Operation=operation, Key=normalizedKey, PayloadHash=hash, ResourceType="ApiResult", ResourceId=created.ResourceId, ResponseJson=created.ResponseJson });
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+            return new(created.Value, false);
+        }
+        catch (DbUpdateException)
+        {
+            if (transaction is not null) await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            existing = await FindAsync(actorUserId, operation, normalizedKey, cancellationToken);
+            if (existing is null) throw;
+            return Replay(existing, hash, replay);
+        }
+    }
+
     public async Task<IdempotencyResult<T>> ExecuteAsync<T, TPayload>(
         long actorUserId,
         string operation,
