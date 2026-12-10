@@ -6,7 +6,7 @@ public sealed record VisitActorDto(long Id, string DisplayName);
 public sealed record VisitClientDto(long Id, string BusinessName, string? TradeName);
 public sealed record VisitContactDto(long Id, string FullName, string? Position, string? Email, string? Phone);
 public sealed record VisitCommentDto(long Id, string Text, VisitActorDto Author, DateTimeOffset CreatedAt);
-public sealed record VisitTaskDto(long Id, string Title, VisitActorDto? Assignee, TaskOrigin Origin, Domain.TaskStatus Status, bool IsRequired, DateTimeOffset? DueAt, long Version, IReadOnlyList<VisitCommentDto> Comments);
+public sealed record VisitTaskDto(long Id, string Title, VisitActorDto? Assignee, string Origin, string Status, bool IsRequired, DateTimeOffset? DueAt, long Version, IReadOnlyList<VisitCommentDto> Comments);
 public sealed record VisitHistoryDto(long Id, string Action, string EntityType, string EntityId, string ActorName, string? Details, string? MetadataJson, DateTimeOffset CreatedAt);
 public sealed record VisitCapabilitiesDto(bool CanEditPlanning, bool CanDecide, bool CanUpdateTasks, bool CanAddBoardTask, bool CanComment, bool CanClose);
 public sealed record VisitDetailDto(

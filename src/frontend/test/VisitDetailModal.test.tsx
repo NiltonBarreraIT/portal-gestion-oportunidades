@@ -5,7 +5,7 @@ import VisitDetailModal from '../src/VisitDetailModal'
 import { visitApi } from '../src/api'
 import type { VisitDetail } from '../src/api'
 
-const detail:VisitDetail={id:4,status:4,client:{id:1,businessName:'El Abra'},contact:{id:2,fullName:'Mario',isActive:true},seller:{id:1,displayName:'Vendedor Prueba'},creator:{id:2,displayName:'Gerente Prueba'},approver:{id:2,displayName:'Gerente Prueba'},startsAt:'2026-12-10T13:00:00Z',endsAt:'2026-12-10T15:00:00Z',location:'Faena',objective:'Levantar requerimientos',plannedActivities:'Revisar antecedentes',tasks:[{id:8,title:'Preparar propuesta',assignee:{id:1,displayName:'Vendedor Prueba'},origin:1,status:0,isRequired:true,version:3,comments:[{id:1,text:'En preparación',author:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-09T12:00:00Z'}]}],comments:[{id:2,text:'Cliente confirmó',author:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-09T13:00:00Z'}],history:[{id:2,action:'visit.approved',entityType:'Visit',entityId:'4',actorName:'Gerente Prueba',createdAt:'2026-12-09T14:00:00Z'}],capabilities:{canEditPlanning:false,canDecide:false,canUpdateTasks:true,canAddBoardTask:false,canComment:true,canClose:false}}
+const detail:VisitDetail={id:4,status:4,client:{id:1,businessName:'El Abra'},contact:{id:2,fullName:'Mario',isActive:true},seller:{id:1,displayName:'Vendedor Prueba'},creator:{id:2,displayName:'Gerente Prueba'},approver:{id:2,displayName:'Gerente Prueba'},startsAt:'2026-12-10T13:00:00Z',endsAt:'2026-12-10T15:00:00Z',location:'Faena',objective:'Levantar requerimientos',plannedActivities:'Revisar antecedentes',tasks:[{id:8,title:'Preparar propuesta',assignee:{id:1,displayName:'Vendedor Prueba'},origin:'Manager',status:'Pending',isRequired:true,version:3,comments:[{id:1,text:'En preparación',author:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-09T12:00:00Z'}]}],comments:[{id:2,text:'Cliente confirmó',author:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-09T13:00:00Z'}],history:[{id:2,action:'visit.approved',entityType:'Visit',entityId:'4',actorName:'Gerente Prueba',createdAt:'2026-12-09T14:00:00Z'}],capabilities:{canEditPlanning:false,canDecide:false,canUpdateTasks:true,canAddBoardTask:false,canComment:true,canClose:false}}
 afterEach(()=>vi.restoreAllMocks())
 
 test('loads and renders the complete visit detail with capability hints',async()=>{
@@ -28,4 +28,30 @@ test('supports close button, escape and safe loading errors',async()=>{
  expect(await screen.findByRole('alert')).toHaveTextContent('servicio no está disponible')
  await userEvent.click(screen.getByRole('button',{name:'Cerrar detalle de visita'}))
  expect(onClose).toHaveBeenCalledOnce()
+})
+
+test('updates task state with its version and adds a general comment',async()=>{
+ vi.spyOn(visitApi,'getDetail').mockResolvedValue(detail)
+ const update=vi.spyOn(visitApi,'updateTaskStatus').mockResolvedValue({id:8,status:'InProgress',version:4,visitStatus:'InPreparation'})
+ const comment=vi.spyOn(visitApi,'addVisitComment').mockResolvedValue({id:9,text:'Nuevo avance',authorUserId:1,createdAt:'2026-12-10T10:00:00Z',visitStatus:'InPreparation'})
+ const user=userEvent.setup();render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>)
+ await screen.findByRole('heading',{name:'El Abra'})
+ await user.selectOptions(screen.getByLabelText('Estado de Preparar propuesta'),'InProgress')
+ expect(update).toHaveBeenCalledWith(4,8,'InProgress',3)
+ await user.type(screen.getByLabelText('Nuevo comentario general'),'Nuevo avance')
+ await user.click(screen.getByRole('button',{name:'Agregar comentario'}))
+ expect(comment).toHaveBeenCalledWith(4,'Nuevo avance',expect.any(String))
+ expect(await screen.findByText(/Nuevo avance/)).toBeVisible()
+})
+
+test('board capability adds an obligatory task',async()=>{
+ vi.spyOn(visitApi,'getDetail').mockResolvedValue({...detail,tasks:[],capabilities:{...detail.capabilities,canAddBoardTask:true}})
+ const add=vi.spyOn(visitApi,'addBoardTask').mockResolvedValue({id:12,text:'Confirmar costos',authorUserId:3,createdAt:'2026-12-10T10:00:00Z',visitStatus:'Approved',version:0,origin:'Board',isRequired:true,assigneeId:1})
+ const user=userEvent.setup();render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>)
+ await screen.findByRole('heading',{name:'El Abra'})
+ await user.type(screen.getByLabelText('Nueva tarea obligatoria'),'Confirmar costos')
+ await user.click(screen.getByRole('button',{name:'Agregar tarea'}))
+ expect(add).toHaveBeenCalledWith(4,'Confirmar costos',null,expect.any(String))
+ expect(await screen.findByText('Confirmar costos')).toBeVisible()
+ expect(screen.getByText('Obligatoria')).toBeVisible()
 })

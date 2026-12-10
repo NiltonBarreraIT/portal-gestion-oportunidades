@@ -47,7 +47,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
             visit.StartsAt, visit.EndsAt, visit.Location, visit.Objective, visit.PlannedActivities, visit.DecisionNote,
             visit.SubmittedAt, visit.ApprovedAt, visit.DecidedAt,
             visit.Tasks.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(task => new VisitTaskDto(
-                task.Id, task.Title, User(task.AssigneeId), task.Origin, task.Status, task.IsRequired, task.DueAt, task.Version,
+                task.Id, task.Title, User(task.AssigneeId), task.Origin.ToString(), task.Status.ToString(), task.IsRequired, task.DueAt, task.Version,
                 task.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList())).ToList(),
             visit.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList(),
             history,
