@@ -36,6 +36,8 @@ builder.Services.AddAuthorization();
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddScoped<ICurrentActorAccessor, CurrentActorAccessor>();
 builder.Services.AddScoped<EventRecorder>();
+builder.Services.AddScoped<AuditRecorder>();
+builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
