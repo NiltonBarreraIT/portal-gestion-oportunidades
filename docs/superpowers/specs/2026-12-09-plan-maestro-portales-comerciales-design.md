@@ -102,16 +102,17 @@ Cierre:
 
 ### Fase 2 — Aprobación, permisos y calendario
 
-**Estado:** funcional, con ajustes pendientes.
+**Estado de Fase 2.** La autorización por identidad, rol y propiedad está implementada con pruebas locales. El cierre operativo sigue pendiente de Docker, PostgreSQL, navegador, Entra y aceptación en VPS.
 
-Alcance pendiente:
+Alcance de implementación local:
 
 - Derivar vendedor y gerente desde la identidad, no desde IDs enviados por el navegador.
 - Restringir visitas por propiedad y alcance del rol.
 - Redirigir al cambiar a un rol sin permiso para la pantalla actual.
 - Mensajes claros para `401`, `403`, `404` y conflictos de estado.
 - Bloquear edición y reenvío de visitas aprobadas.
-- Filtrar clientes y visitas por la cartera sincronizada del vendedor.
+- La autorización por cartera se difiere a la Fase 8. Cotizaciones es la autoridad de clientes y asignaciones. Aún no existe una copia sincronizada confiable. Mientras tanto, el listado compartido de clientes y su selección al planificar son funciones temporales de demostración. Sí se aplica la propiedad de las visitas.
+- El calendario usa datos de visitas reales, con el mes fijado en diciembre de 2026. Fase 3 revisará la navegación por fecha y la agrupación y presentación en `America/Santiago`, incluidos los cambios de hora.
 
 Cierre:
 
@@ -210,6 +211,7 @@ Alcance:
 
 - Definir OpenAPI versionada para recepción y estados.
 - Exponer clientes, contactos, vendedores y asignaciones de cartera desde Cotizaciones.
+- Aplicar en Oportunidades la autorización de clientes y visitas por cartera una vez sincronizada la asignación confiable. Cubrir con pruebas la consulta y la planificación con clientes propios y ajenos antes del cierre de Fase 8.
 - Incorporar RUT como clave comercial obligatoria y conciliar registros existentes que no lo tengan.
 - Sincronizar hacia Oportunidades mediante API, eventos confiables y reconciliación periódica.
 - Definir el mapa entre estados de oportunidad, solicitud y cotización.

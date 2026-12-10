@@ -4,9 +4,13 @@ Portal para planificar y aprobar visitas comerciales, documentar sus resultados,
 
 ## Estado del proyecto
 
-La **Fase 2: seguridad, aprobación y calendario** está implementada y cuenta con pruebas automatizadas. Su cierre operativo queda pendiente de construir y validar el stack Docker y repetir la validación manual en la VPS con autorización de publicación.
+La Fase 2 tiene pruebas automatizadas de permisos, aprobación y calendario. **El cierre operativo sigue pendiente** de la construcción Docker, la validación PostgreSQL/navegador/Entra en la VPS y la aceptación del usuario.
 
-La API deriva la identidad desde la sesión y limita las visitas del vendedor a sus propios registros. Solo `Draft` y `ChangesRequested` permiten editar o enviar; una visita aprobada muestra un aviso y no abre el editor. El detalle consultivo completo corresponde a la Fase 3.
+En modo Entra, la API obtiene el rol del usuario activo en la base de Oportunidades. El vendedor ve sus propias visitas. Solo vendedor y administrador pueden crear planificación. Pueden editar o enviar una visita en estado `Draft` o `ChangesRequested` dentro de su alcance. El gerente revisa. El detalle consultivo corresponde a la Fase 3.
+
+**La autorización por cartera depende de la Fase 8.** Cotizaciones es la fuente maestra y todavía no hay asignaciones confiables sincronizadas. El listado de clientes compartido y la selección de un cliente activo son provisionales para la demostración. La propiedad de una visita sí se exige hoy. No usar el listado provisional como control de acceso a datos comerciales de producción.
+
+Calendario y Aprobaciones consultan la API. Inicio conserva ejemplos de visitas, tareas e indicadores. El calendario sigue fijado en diciembre de 2026 y parte de la agrupación y presentación usa UTC o la zona del navegador. La planificación usa un desfase fijo en algunos campos. La navegación por periodo y los casos de medianoche y cambio de hora en `America/Santiago` quedan para el trabajo de calendario de la Fase 3.
 
 La especificación funcional inicial está disponible en:
 
@@ -38,7 +42,9 @@ La interfaz queda disponible en `http://localhost:5173`.
 
 ## Autenticación
 
-En desarrollo se usa un perfil local seleccionable desde la barra lateral. En otros ambientes, la API exige Microsoft Entra ID.
+**El modo Development solo es apto para una demostración de acceso restringido.** La configuración predeterminada de Compose acepta cabeceras de identidad demo sin verificar y publica el puerto web en el host. Restringirlo a localhost, una red privada o una VPN antes de iniciarlo. Nunca exponer este modo a Internet ni usarlo en producción. Los perfiles demo tienen identidades separadas, incluido Directorio.
+
+En otros ambientes la API exige Microsoft Entra ID. Tras el inicio de sesión, la SPA obtiene los permisos de `/api/me`. Un token con un rol anterior no concede ese rol al usuario.
 
 1. Registrar una aplicación para la API y exponer el scope `access_as_user`.
 2. Registrar una aplicación SPA con redirección `http://localhost:5173`.
@@ -63,7 +69,7 @@ docker compose config --quiet
 docker compose build
 ```
 
-El 10-12-2026 pasaron 22 pruebas API y 93 pruebas frontend, lint y build. Lint conserva tres advertencias preexistentes `react(only-export-components)` en `src/frontend/src/auth.tsx` (líneas 9–11). Los comandos Docker no pudieron ejecutarse porque esta estación no tiene el CLI instalado. La ejecución del workflow en GitHub y las pruebas manuales Docker/VPS siguen pendientes.
+Las suites locales incluyen decisiones concurrentes en SQLite relacional y pruebas de permisos con EF InMemory. El frontend usa jsdom con respuestas simuladas. Los resultados y sus límites constan en el [plan de Fase 2](docs/superpowers/plans/2026-12-09-fase-2-seguridad-aprobacion-calendario.md). Docker no está instalado en esta estación. La ejecución del workflow y la validación del stack real siguen pendientes.
 
 ## Validación manual de Fase 2
 
@@ -75,8 +81,7 @@ Ejecutar sobre un stack de prueba con usuarios y clientes preparados, tras `dock
 4. En desarrollo, permanecer en Aprobaciones y cambiar de Manager a Seller: debe cerrar los modales y regresar a Inicio.
 5. Abrir la visita aprobada desde el calendario: debe mostrar el aviso funcional y no abrir edición.
 6. Consultar `/api/health` a través del puerto web y comprobar HTTP `200`.
-
-Las pruebas API usan EF InMemory y las de interfaz usan componentes con respuestas simuladas. Sus resultados no sustituyen esta validación con PostgreSQL, Docker, navegador y Entra reales.
+7. En PostgreSQL, preparar una visita pendiente y aprobarla simultáneamente desde dos sesiones autorizadas, con una tarea adicional por solicitud. Debe haber un `200` y un `409`. Verificar para esa visita una tarea de gerente, una notificación y auditoría por destinatario (vendedor y Directorio) y un solo correo pendiente para el vendedor. Repetir con rechazo frente a corrección en otra visita y confirmar que solo se registra la decisión ganadora.
 
 ## Publicación y rollback en VPS
 
@@ -91,10 +96,10 @@ git pull --ff-only
 docker compose config --quiet
 docker compose up -d --build
 docker compose ps
-curl --fail --show-error http://127.0.0.1:8080/api/health
+curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 --max-time 5 --retry-max-time 35 http://127.0.0.1:8080/api/health
 ```
 
-Usar el `WEB_PORT` configurado en la URL (por ejemplo, `4000` si así está definido en esa VPS). Revisar `docker compose logs --tail=100 api web` de forma local si falla el healthcheck, evitando compartir credenciales o datos de clientes. Además del `200`, repetir los seis pasos manuales y registrar la aceptación antes de iniciar Fase 3. Este endpoint comprueba disponibilidad HTTP de la API; no valida por sí solo la conexión a la base ni la autenticación.
+Usar el `WEB_PORT` configurado en la URL (por ejemplo, `4000` si así está definido en esa VPS). Revisar `docker compose logs --tail=100 api web` de forma local si falla el healthcheck, evitando compartir credenciales o datos de clientes. Además del `200`, repetir los siete pasos manuales y registrar la aceptación antes de iniciar Fase 3. Este endpoint comprueba disponibilidad HTTP de la API; no valida por sí solo la conexión a la base ni la autenticación.
 
 Para volver al código anterior, usar el SHA registrado y verificar primero que sea compatible con el esquema actual:
 
@@ -104,7 +109,7 @@ set -e
 git switch --detach "${PREVIOUS_COMMIT:?Definir el SHA previo registrado}"
 docker compose up -d --build
 docker compose ps
-curl --fail --show-error http://127.0.0.1:8080/api/health
+curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 --max-time 5 --retry-max-time 35 http://127.0.0.1:8080/api/health
 ```
 
 El rollback reconstruye el código previo y conserva `portal_pgdata`; no ejecutar `docker compose down -v`, `docker volume rm` ni eliminar datos. No revierte migraciones automáticamente: si la versión anterior no admite el esquema actual, detener el rollback de código y preparar una recuperación desde el respaldo. Para una actualización posterior, volver a la rama de despliegue antes de `git pull --ff-only`.

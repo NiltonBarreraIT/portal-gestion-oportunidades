@@ -10,6 +10,20 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-plan-maestro-portales-comerciales-design.md`
 
+## Estado después de la revisión final
+
+El cierre operativo de Fase 2 sigue pendiente de Docker, pruebas con PostgreSQL, navegador y Entra en la VPS, y aceptación del usuario. La API autentica al usuario y resuelve al actor una vez por solicitud. Con Entra, el rol del usuario interno activo dirige la autorización y `/api/me`. El gerente revisa visitas y no crea, edita, elimina ni envía planificación de vendedor.
+
+La autorización por cartera depende de la Fase 8. Cotizaciones es el maestro y aún no sincroniza asignaciones confiables hacia Oportunidades. El listado de clientes compartido y su selección al planificar son provisionales de demostración. Se mantiene la separación de visitas por vendedor. No se crean asignaciones locales.
+
+Calendario y Aprobaciones consultan datos reales. Inicio conserva muestras. El calendario está fijado en diciembre de 2026. La agrupación por día, las horas de la zona del navegador y el desfase fijo de algunos campos quedan para Fase 3, incluidos medianoche y cambios de hora de Chile. Esta corrección no incorpora detalle de visitas ni cumplimiento de tareas.
+
+### Verificación de las correcciones del 10-12-2026
+
+Pasaron 41 pruebas de backend y 103 de frontend. La compilación Release de .NET terminó sin advertencias. El build de TypeScript/Vite y el lint del frontend pasaron sin advertencias de lint. EF confirmó que el modelo coincide con el snapshot. Los controles de concurrencia usan las columnas existentes `Status` y `SubmittedAt`.
+
+Las pruebas HTTP de concurrencia esperan a que dos solicitudes lean la misma versión y usan SQLite relacional para comprobar la reversión de todos los efectos de la operación perdedora. La repetición en PostgreSQL figura en el paso 7 de la validación en el README. La evidencia histórica de Task 8 más abajo corresponde a la revisión previa.
+
 ## Global Constraints
 
 - Mantener React, ASP.NET Core, PostgreSQL y Docker Compose.
@@ -393,7 +407,7 @@ git commit -m "ci: automatizar verificacion de la fase 2"
 
 No hacer `push` ni desplegar hasta autorización explícita. Tras publicar, repetir los seis pasos manuales en la VPS y registrar la aprobación del usuario antes de iniciar la Fase 3.
 
-### Evidencia de integración — 10-12-2026
+### Evidencia histórica de Task 8 — 10-12-2026
 
 **Estado:** implementación de Tasks 1–7 integrada y CI/documentación de Task 8 preparados. **Fase 2 pendiente de cierre operativo**: no se ha construido el stack Docker, probado en navegador ni validado en VPS. La publicación no está autorizada; no se ejecutaron push ni despliegue.
 
