@@ -38,6 +38,7 @@ builder.Services.AddScoped<ICurrentActorAccessor, CurrentActorAccessor>();
 builder.Services.AddScoped<EventRecorder>();
 builder.Services.AddScoped<AuditRecorder>();
 builder.Services.AddScoped<IdempotencyService>();
+builder.Services.AddScoped<VisitDetailQuery>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
@@ -145,9 +146,8 @@ visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status
     if(status.HasValue)query=query.Where(x=>x.Status==status.Value);
     return Results.Ok(await query.OrderBy(x=>x.StartsAt).ToListAsync());
 });
-visits.MapGet("/{id:long}", async (long id, HttpContext http, AppDbContext db) => {
-    var actor = http.Actor();
-    var visit = await db.Visits.AsNoTracking().ScopeToActor(actor).Include(x => x.Client).Include(x => x.Contact).Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id);
+visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery query) => {
+    var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
 });
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);

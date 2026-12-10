@@ -1,0 +1,32 @@
+using PortalOportunidades.Api.Domain;
+
+namespace PortalOportunidades.Api.Contracts;
+
+public sealed record VisitActorDto(long Id, string DisplayName);
+public sealed record VisitClientDto(long Id, string BusinessName, string? TradeName);
+public sealed record VisitContactDto(long Id, string FullName, string? Position, string? Email, string? Phone);
+public sealed record VisitCommentDto(long Id, string Text, VisitActorDto Author, DateTimeOffset CreatedAt);
+public sealed record VisitTaskDto(long Id, string Title, VisitActorDto? Assignee, TaskOrigin Origin, Domain.TaskStatus Status, bool IsRequired, DateTimeOffset? DueAt, long Version, IReadOnlyList<VisitCommentDto> Comments);
+public sealed record VisitHistoryDto(long Id, string Action, string EntityType, string EntityId, string ActorName, string? Details, string? MetadataJson, DateTimeOffset CreatedAt);
+public sealed record VisitCapabilitiesDto(bool CanEditPlanning, bool CanDecide, bool CanUpdateTasks, bool CanAddBoardTask, bool CanComment, bool CanClose);
+public sealed record VisitDetailDto(
+    long Id,
+    VisitStatus Status,
+    VisitClientDto Client,
+    VisitContactDto? Contact,
+    VisitActorDto Seller,
+    VisitActorDto? Creator,
+    VisitActorDto? Approver,
+    DateTimeOffset StartsAt,
+    DateTimeOffset EndsAt,
+    string Location,
+    string Objective,
+    string PlannedActivities,
+    string? DecisionNote,
+    DateTimeOffset? SubmittedAt,
+    DateTimeOffset? ApprovedAt,
+    DateTimeOffset? DecidedAt,
+    IReadOnlyList<VisitTaskDto> Tasks,
+    IReadOnlyList<VisitCommentDto> Comments,
+    IReadOnlyList<VisitHistoryDto> History,
+    VisitCapabilitiesDto Capabilities);
