@@ -38,7 +38,7 @@ function stubLists(visits: Visit[] = []) {
   return vi.spyOn(visitApi, "list").mockResolvedValue(visits);
 }
 
-function detailFrom(item:Visit):VisitDetail{return {id:item.id,status:item.status,client:item.client!,contact:item.contact??null,seller:{id:item.sellerId,displayName:'Vendedor Prueba'},startsAt:item.startsAt,endsAt:item.endsAt,location:item.location,objective:item.objective,plannedActivities:item.plannedActivities,tasks:[],comments:[],history:[],capabilities:{canEditPlanning:false,canDecide:false,canUpdateTasks:false,canAddBoardTask:false,canComment:false,canClose:false}}}
+function detailFrom(item:Visit):VisitDetail{return {id:item.id,status:item.status,client:item.client!,contact:item.contact??null,seller:{id:item.sellerId,displayName:'Vendedor Prueba'},startsAt:item.startsAt,endsAt:item.endsAt,location:item.location,objective:item.objective,plannedActivities:item.plannedActivities,tasks:[],comments:[],history:[],capabilities:{canEditPlanning:item.status===0||item.status===2,canDecide:false,canUpdateTasks:false,canAddBoardTask:false,canComment:false,canClose:false}}}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -114,6 +114,15 @@ test.each(["Seller", "CommercialManager"])("an approved visit opens read-only de
 
   expect(await screen.findByRole("dialog")).toHaveTextContent("Revisar el proyecto");
   expect(screen.queryByLabelText("Objetivo de la visita")).not.toBeInTheDocument();
+});
+
+test('a manager opening a pending calendar visit is routed to approvals',async()=>{
+  stubLists([visit(1)]);const user=userEvent.setup();render(<App/>);
+  await user.selectOptions(screen.getByRole('combobox'),'CommercialManager');
+  await user.click(screen.getByRole('button',{name:'Calendario'}));
+  await user.click(await screen.findByText(client.businessName));
+  expect(await screen.findByRole('heading',{name:'Aprobaciones'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Aprobar visita'})).toBeVisible();
 });
 
 test("double-clicking a monthly event does not open a new visit", async () => {
@@ -199,10 +208,15 @@ test("a manager can review and open delegated visit planning", async () => {
   await user.click(screen.getByRole("button", { name: "Clientes" }));
   await screen.findByRole("heading", { name: client.businessName });
   expect(screen.getByRole("button", { name: "Programar visita" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Programar visita" }));
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(screen.getByLabelText("Vendedor asignado")).toHaveValue("1");
+  await user.click(screen.getByRole("button",{name:"Cancelar"}));
+  vi.mocked(visitApi.getDetail).mockResolvedValue({...detailFrom(visit(0)),capabilities:{...detailFrom(visit(0)).capabilities,canEditPlanning:false}})
   await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.click(await screen.findByText(client.businessName));
   expect(await screen.findByRole("dialog")).toBeVisible();
-  expect(screen.getByLabelText("Vendedor asignado")).toHaveValue("1");
+  expect(screen.queryByLabelText("Vendedor asignado")).toBeNull();
 });
 
 test("retry after failed send uses the same new draft", async () => {

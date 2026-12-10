@@ -21,3 +21,17 @@ export function toChileFormParts(value: string) {
     time: `${parts.hour}:${parts.minute}`,
   }
 }
+
+export function fromChileFormParts(date:string,time:string){
+  const [year,month,day]=date.split('-').map(Number)
+  const [hour,minute]=time.split(':').map(Number)
+  const desired=Date.UTC(year,month-1,day,hour,minute)
+  let candidate=desired
+  for(let attempt=0;attempt<2;attempt++){
+    const shown=toChileFormParts(new Date(candidate).toISOString())
+    const [shownYear,shownMonth,shownDay]=shown.date.split('-').map(Number)
+    const [shownHour,shownMinute]=shown.time.split(':').map(Number)
+    candidate+=desired-Date.UTC(shownYear,shownMonth-1,shownDay,shownHour,shownMinute)
+  }
+  return new Date(candidate).toISOString()
+}

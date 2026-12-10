@@ -5,6 +5,7 @@ import CalendarPage from "./CalendarPage";
 import VisitModal from "./VisitModal";
 import VisitDetailModal from "./VisitDetailModal";
 import ApprovalsPage from "./ApprovalsPage";
+import { apiErrorMessage, visitApi } from "./api";
 import type { Visit } from "./api";
 import { AccountBoundary, AuthStatus } from "./auth";
 import { entraConfigured } from "./authConfig";
@@ -94,10 +95,18 @@ function Workspace() {
     );
   };
 
-  const openVisit = (visit: Visit) => {
-    setNavigation((current) => canCreateVisit(current.role)&&canEditVisit(visit.status)
-      ? { ...current, editor:{visit}, detailId:undefined }
-      : { ...current, editor:null, detailId:visit.id });
+  const openVisit = async (visit: Visit) => {
+    if(canAccessPage(role,"Aprobaciones")&&(visit.status===1||visit.status==="PendingApproval")){
+      setNavigation(current=>({...current,active:"Aprobaciones",editor:null,detailId:undefined,review:{id:visit.id,version:(current.review?.version??0)+1}}));return
+    }
+    if(canCreateVisit(role)&&canEditVisit(visit.status)){
+      try{
+        const detail=await visitApi.getDetail(visit.id)
+        setNavigation(current=>detail.capabilities.canEditPlanning?{...current,editor:{visit},detailId:undefined}:{...current,editor:null,detailId:visit.id})
+      }catch(error){setNotice(apiErrorMessage(error))}
+      return
+    }
+    setNavigation(current=>({...current,editor:null,detailId:visit.id}));
   };
 
   const closeVisit = (closingEditor: VisitEditor) => {

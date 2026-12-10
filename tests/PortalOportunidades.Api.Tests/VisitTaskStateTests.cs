@@ -69,6 +69,15 @@ public sealed class VisitTaskStateTests
     }
 
     [Fact]
+    public async Task Seller_gets_not_found_when_mutating_another_sellers_task()
+    {
+        await using var factory=new ApiFactory();
+        var (visitId,taskId)=await Seed(factory,DateTimeOffset.UtcNow.AddDays(1));
+        using(var scope=factory.Services.CreateScope()){var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();var visit=await db.Visits.SingleAsync(x=>x.Id==visitId);visit.SellerId=2;await db.SaveChangesAsync();}
+        Assert.Equal(HttpStatusCode.NotFound,(await As(factory,"Seller").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado",new{status="InProgress",version=0})).StatusCode);
+    }
+
+    [Fact]
     public async Task Concurrent_updates_to_different_tasks_are_both_preserved_and_start_once()
     {
         await using var factory = new ApiFactory(interceptor: new TaskBarrier());

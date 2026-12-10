@@ -3,7 +3,7 @@ import { actorApi, apiErrorMessage, clientApi, visitApi } from './api'
 import type { Client, EligibleSeller, Visit, VisitInput, VisitTaskInput } from './api'
 import { canEditVisit, visitNotEditableMessage } from './access'
 import type { AppRole } from './access'
-import { toChileFormParts } from './visitDateTime'
+import { fromChileFormParts, toChileFormParts } from './visitDateTime'
 
 type Props={initialDate?:string;initialClient?:string;visit?:Visit|null;role?:AppRole|null;onClose:()=>void;onSaved:(message:string)=>void}
 export default function VisitModal({initialDate='',initialClient='',visit,role='Seller',onClose,onSaved}:Props){
@@ -24,7 +24,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,role='
  useEffect(()=>{if(!delegated)return;let active=true;actorApi.eligibleSellers().then(data=>{if(active){setSellers(data);if(!sellerId&&data.length===1)setSellerId(data[0].id)}}).catch(e=>{if(active){setSellers([]);setError(apiErrorMessage(e))}});return()=>{active=false}},[delegated,sellerId])
  const selected=useMemo(()=>clients.find(c=>c.id===clientId),[clients,clientId])
  const addTask=()=>{if(!taskText.trim())return;setTasks(x=>[...x,{title:taskText.trim(),dueAt:date?`${date}T18:00:00-03:00`:null}]);setTaskText('')}
- const payload=():VisitInput=>({...(delegated?{sellerId}:{}),clientId,contactId:contactId||null,startsAt:`${date}T${start}:00-03:00`,endsAt:`${date}T${end}:00-03:00`,location,objective,plannedActivities:activities,tasks})
+ const payload=():VisitInput=>({...(delegated?{sellerId}:{}),clientId,contactId:contactId||null,startsAt:fromChileFormParts(date,start),endsAt:fromChileFormParts(date,end),location,objective,plannedActivities:activities,tasks})
  const persist = async (send: boolean) => {
   if (visit && !canEditVisit(visit.status)) {
    setError(visitNotEditableMessage)

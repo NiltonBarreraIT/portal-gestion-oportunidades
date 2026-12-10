@@ -59,6 +59,15 @@ public sealed class VisitCommentTests
         Assert.Equal(HttpStatusCode.Conflict, (await seller.PostAsJsonAsync($"/api/visitas/{visitId}/comentarios", new { text="Dos" })).StatusCode);
     }
 
+    [Fact]
+    public async Task Seller_gets_not_found_for_comments_on_another_sellers_visit()
+    {
+        await using var factory=new ApiFactory();var (visitId,taskId)=await Seed(factory,true,DateTimeOffset.UtcNow.AddDays(1));
+        using(var scope=factory.Services.CreateScope()){var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();var visit=await db.Visits.SingleAsync(x=>x.Id==visitId);visit.SellerId=2;await db.SaveChangesAsync();}
+        Assert.Equal(HttpStatusCode.NotFound,(await As(factory,"Seller","foreign-general").PostAsJsonAsync($"/api/visitas/{visitId}/comentarios",new{text="avance"})).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await As(factory,"Seller","foreign-task").PostAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/comentarios",new{text="avance"})).StatusCode);
+    }
+
     private static HttpClient As(ApiFactory factory, string role, string key)
     {
         var client=factory.CreateClient(); client.DefaultRequestHeaders.Add("X-Demo-Role", role); client.DefaultRequestHeaders.Add("Idempotency-Key", key); return client;

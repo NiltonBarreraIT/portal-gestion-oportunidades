@@ -27,6 +27,7 @@ public sealed class VisitInteractionService(AppDbContext db, AuditRecorder audit
         if (visit is null || taskId.HasValue && visit.Tasks.All(x => x.Id != taskId)) return new(InteractionError.NotFound);
         var seller = actor.Role == UserRole.Seller && visit.SellerId == actor.Id;
         var board = actor.Role == UserRole.Board;
+        if (actor.Role == UserRole.Seller && !seller) return new(InteractionError.NotFound);
         if (!seller && !board) return new(InteractionError.Forbidden);
         if (!Operable(visit.Status)) return new(InteractionError.VisitNotOperable);
         var operation = taskId.HasValue ? $"visit-task-comment:{visitId}:{taskId}" : $"visit-comment:{visitId}";

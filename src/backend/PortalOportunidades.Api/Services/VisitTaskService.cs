@@ -25,6 +25,7 @@ public sealed class VisitTaskService(AppDbContext db, AuditRecorder audit)
             if (task is null) return new(TaskMutationError.NotFound);
             var seller = actor.Role == UserRole.Seller && visit.SellerId == actor.Id;
             var board = actor.Role == UserRole.Board;
+            if (actor.Role == UserRole.Seller && !seller) return new(TaskMutationError.NotFound);
             if (!seller && !board) return new(TaskMutationError.Forbidden);
             if (visit.Status is not (VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution or VisitStatus.ReportPending))
                 return new(TaskMutationError.VisitNotOperable);

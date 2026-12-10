@@ -127,6 +127,7 @@ export default function ApprovalsPage({
                   {new Date(v.startsAt).toLocaleTimeString("es-CL", {
                     hour: "2-digit",
                     minute: "2-digit",
+                    timeZone: "America/Santiago",
                   })}{" "}
                   · {v.location}
                 </small>
@@ -150,6 +151,7 @@ export default function ApprovalsPage({
                       weekday: "long",
                       day: "numeric",
                       month: "long",
+                      timeZone: "America/Santiago",
                     })}{" "}
                     · {selected.location}
                   </p>
