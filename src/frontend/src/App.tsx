@@ -54,6 +54,7 @@ function App() {
     editor: null,
   });
   const [notice, setNotice] = useState("");
+  const [calendarVersion, setCalendarVersion] = useState(0);
 
   useEffect(() => {
     if (!notice) return;
@@ -153,7 +154,7 @@ function App() {
           />
         ) : active === "Calendario" ? (
           <CalendarPage
-            key={role}
+            key={`${role}:${calendarVersion}`}
             onNewVisit={(date) => openNewVisit({ initialDate: date })}
             onOpenVisit={openVisit}
           />
@@ -253,6 +254,7 @@ function App() {
           onClose={() => closeVisit(editor)}
           onSaved={(message) => {
             closeVisit(editor);
+            setCalendarVersion((version) => version + 1);
             showNotice(message);
           }}
         />

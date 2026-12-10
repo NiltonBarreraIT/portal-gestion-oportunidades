@@ -182,6 +182,7 @@ export default function CalendarPage({
                               event.stopPropagation();
                               onOpenVisit(v);
                             }}
+                            onDoubleClick={(event) => event.stopPropagation()}
                           >
                             <time>
                               {new Date(v.startsAt).toLocaleTimeString(

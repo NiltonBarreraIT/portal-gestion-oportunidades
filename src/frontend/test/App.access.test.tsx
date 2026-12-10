@@ -83,6 +83,46 @@ test("a visit in a non-editable state shows a notice instead of opening the edit
   );
 });
 
+test("double-clicking a monthly event does not open a new visit", async () => {
+  stubLists([visit(4)]);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
+  await user.dblClick(await screen.findByText(client.businessName));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Esta visita ya no puede editarse.");
+});
+
+test("after sending a draft the calendar discards the stale editable event and reloads its status", async () => {
+  const draft = visit(0);
+  const pending = visit(1);
+  let finishRefresh!: (visits: Visit[]) => void;
+  const refresh = new Promise<Visit[]>((resolve) => {
+    finishRefresh = resolve;
+  });
+  stubLists([draft]).mockResolvedValueOnce([draft]).mockReturnValueOnce(refresh);
+  vi.spyOn(visitApi, "update").mockResolvedValue(draft);
+  const send = vi.spyOn(visitApi, "send").mockResolvedValue(pending);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
+  await user.click(await screen.findByText(client.businessName));
+  await user.click(screen.getByRole("button", { name: "Enviar para aprobación" }));
+
+  expect(send).toHaveBeenCalledWith(draft.id);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText(client.businessName)).not.toBeInTheDocument();
+
+  finishRefresh([pending]);
+  await user.click(await screen.findByText(client.businessName));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Esta visita ya no puede editarse.");
+});
+
 test("changes requested opens the editor for the selected visit", async () => {
   stubLists([visit(2)]);
   const user = userEvent.setup();
