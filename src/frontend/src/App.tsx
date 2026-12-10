@@ -3,6 +3,7 @@ import "./App.css";
 import ClientsPage from "./ClientsPage";
 import CalendarPage from "./CalendarPage";
 import VisitModal from "./VisitModal";
+import VisitDetails from "./VisitDetails";
 import ApprovalsPage from "./ApprovalsPage";
 import type { Visit } from "./api";
 import { AccountBoundary, AuthStatus } from "./auth";
@@ -45,11 +46,16 @@ const visits = [
   ],
 ];
 
-type VisitEditor = { initialDate?: string; initialClient?: string; visit?: Visit };
-type Navigation = { role: AppRole | null; active: AppPage; editor: VisitEditor | null };
+type VisitEditor = { initialDate?: string; initialClient?: string; visit?: Visit; readOnly?: boolean };
+type Navigation = {
+  role: AppRole | null;
+  active: AppPage;
+  editor: VisitEditor | null;
+  review?: { id: number; version: number };
+};
 
 function Workspace() {
-  const [{ role, active, editor }, setNavigation] = useState<Navigation>({
+  const [{ role, active, editor, review }, setNavigation] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
     active: "Inicio",
     editor: null,
@@ -77,7 +83,7 @@ function Workspace() {
 
   const navigate = (page: AppPage) => {
     setNavigation((current) =>
-      canAccessPage(current.role, page) ? { ...current, active: page } : current,
+      canAccessPage(current.role, page) ? { ...current, active: page, review: undefined } : current,
     );
   };
 
@@ -101,6 +107,25 @@ function Workspace() {
     setNavigation((current) =>
       current.editor === closingEditor ? { ...current, editor: null } : current,
     );
+  };
+
+  const openNotifiedVisit = (visit: Visit) => {
+    setNavigation((current) => {
+      if (current.role !== role) return current;
+      if (canAccessPage(current.role, "Aprobaciones") &&
+          (visit.status === 1 || visit.status === "PendingApproval")) {
+        return {
+          ...current,
+          active: "Aprobaciones",
+          editor: null,
+          review: { id: visit.id, version: (current.review?.version ?? 0) + 1 },
+        };
+      }
+      return {
+        ...current,
+        editor: { visit, readOnly: !canCreateVisit(current.role) || !canEditVisit(visit.status) },
+      };
+    });
   };
 
   const showNotice = (message: string) => {
@@ -139,7 +164,7 @@ function Workspace() {
             <h1>{active === "Inicio" ? "Tu jornada comercial" : active}</h1>
           </div>
           <div className="header-actions">
-            {role && <NotificationsPanel key={role} />}
+            {role && <NotificationsPanel key={role} onOpenVisit={role === "Board" ? undefined : openNotifiedVisit} />}
             {canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>
                 + Nueva visita
@@ -165,7 +190,7 @@ function Workspace() {
             onOpenVisit={openVisit}
           />
         ) : active === "Aprobaciones" && canReview ? (
-          <ApprovalsPage onDone={showNotice} />
+          <ApprovalsPage key={review?.version} initialVisitId={review?.id} onDone={showNotice} />
         ) : (
           <div className="work-grid">
             <section className="panel agenda">
@@ -254,8 +279,11 @@ function Workspace() {
           </div>
         )}
       </main>
-      {editor && (
+      {editor?.readOnly && editor.visit ? (
+        <VisitDetails visit={editor.visit} onClose={() => closeVisit(editor)} />
+      ) : editor && (
         <VisitModal
+          key={editor.visit?.id ?? "new"}
           {...editor}
           onClose={() => closeVisit(editor)}
           onSaved={(message) => {

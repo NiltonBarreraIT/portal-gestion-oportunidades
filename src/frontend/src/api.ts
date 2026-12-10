@@ -110,6 +110,7 @@ export const clientApi = {
 }
 export const visitApi = {
   list: (status?:number) => request<Visit[]>(`/visitas${status===undefined?'':`?status=${status}`}`),
+  get: (id:number, signal:AbortSignal) => request<Visit>(`/visitas/${id}`, { signal }),
   create: (data:VisitInput) => request<Visit>('/visitas',{method:'POST',body:JSON.stringify(visitPayload(data))}),
   update: (id:number,data:VisitInput) => request<Visit>(`/visitas/${id}`,{method:'PUT',body:JSON.stringify(visitPayload(data))}),
   send: (id:number) => request<Visit>(`/visitas/${id}/enviar`,{method:'POST'}),

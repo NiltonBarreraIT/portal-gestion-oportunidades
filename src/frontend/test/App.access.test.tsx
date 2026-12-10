@@ -48,6 +48,35 @@ test("a seller never sees the approvals navigation or pending-review card", () =
   expect(screen.queryByRole("button", { name: "Revisar pendientes" })).not.toBeInTheDocument();
 });
 
+test.each([1, 4])("a read notification opens its exact visit with status %s", async (status) => {
+  const target = visit(status);
+  stubLists([{ ...visit(1), id: 12 }, target]);
+  vi.mocked(notificationApi.list).mockResolvedValue([{
+    id: 3, type: "visit.submitted", title: "Nueva visita pendiente", message: "Revisar",
+    link: "/visitas/15", createdAt: target.startsAt, readAt: target.startsAt,
+  }]);
+  const get = vi.spyOn(visitApi, "get").mockResolvedValue(target);
+  const markRead = vi.spyOn(notificationApi, "markRead");
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.selectOptions(screen.getByRole("combobox"), "CommercialManager");
+  const bell = screen.getByRole("button", { name: /notificaciones sin leer/ });
+  await user.click(bell);
+  await user.click(await screen.findByRole("button", { name: /nueva visita pendiente/i }));
+
+  if (status === 1) {
+    expect(await screen.findByText("Solicitud #15")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Aprobar visita" })).toBeVisible();
+  } else {
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Visita #15");
+    expect(screen.queryByRole("button", { name: "Aprobar visita" })).toBeNull();
+  }
+  expect(get).toHaveBeenCalledWith(15, expect.any(AbortSignal));
+  expect(markRead).not.toHaveBeenCalled();
+  expect(bell).toHaveAttribute("aria-expanded", "false");
+});
+
 test("switching from administrator to seller leaves approvals and closes the visit modal", async () => {
   const list = stubLists([visit(1)]);
   const user = userEvent.setup();

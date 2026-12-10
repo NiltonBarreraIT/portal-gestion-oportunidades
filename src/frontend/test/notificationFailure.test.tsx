@@ -5,6 +5,23 @@ import NotificationsPanel from '../src/NotificationsPanel'
 import { ApiError, notificationApi } from '../src/api'
 
 afterEach(() => vi.restoreAllMocks())
+
+test('the menu closes outside and Escape returns focus to the bell', async () => {
+  vi.spyOn(notificationApi, 'list').mockResolvedValue([])
+  const user = userEvent.setup()
+  render(<><NotificationsPanel /><button>Fuera del menú</button></>)
+  const bell = screen.getByRole('button', { name: /notificaciones sin leer/ })
+  await user.click(bell)
+  await user.click(screen.getByRole('button', { name: 'Fuera del menú' }))
+  expect(bell).toHaveAttribute('aria-expanded', 'false')
+
+  await user.click(bell)
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Cerrar notificaciones' })).toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(bell).toHaveAttribute('aria-expanded', 'false')
+  expect(bell).toHaveFocus()
+})
 test('an inaccessible inbox never substitutes another role’s sample messages', async () => {
   vi.spyOn(notificationApi, 'list').mockRejectedValue(new ApiError(401, 'Inicia sesión nuevamente.'))
   render(<NotificationsPanel />)

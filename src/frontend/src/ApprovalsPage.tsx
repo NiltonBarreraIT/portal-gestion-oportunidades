@@ -3,8 +3,10 @@ import { apiErrorMessage, visitApi } from "./api";
 import type { Visit } from "./api";
 
 export default function ApprovalsPage({
+  initialVisitId,
   onDone,
 }: {
+  initialVisitId?: number;
   onDone: (message: string) => void;
 }) {
   const [items, setItems] = useState<Visit[]>([]),
@@ -21,14 +23,20 @@ export default function ApprovalsPage({
       .list(1)
       .then((data) => {
         setItems(data);
-        setSelected(data[0] || null);
+        const target = initialVisitId === undefined
+          ? data[0]
+          : data.find((visit) => visit.id === initialVisitId);
+        setSelected(target ?? null);
+        if (initialVisitId !== undefined && !target) {
+          setLoadError("La visita seleccionada ya no está pendiente de aprobación.");
+        }
       })
       .catch((error) => {
         setItems([]);
         setSelected(null);
         setLoadError(apiErrorMessage(error));
       });
-  }, []);
+  }, [initialVisitId]);
   const removeCurrent = (message: string) => {
     setItems((x) => x.filter((v) => v.id !== selected?.id));
     const next = items.find((v) => v.id !== selected?.id) || null;
@@ -100,6 +108,7 @@ export default function ApprovalsPage({
               className={`approval-item ${selected?.id === v.id ? "selected" : ""}`}
               onClick={() => {
                 setSelected(v);
+                setLoadError("");
                 setManagerTasks([]);
                 setDecision(null);
               }}
