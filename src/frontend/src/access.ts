@@ -19,7 +19,7 @@ export function isAppRole(role: unknown): role is AppRole {
 }
 
 export function pagesForRole(role: unknown): readonly AppPage[] {
-  if (!isAppRole(role) || role === "Board") return landingPages;
+  if (!isAppRole(role)) return landingPages;
   return role === "Seller" ? sellerPages : managerPages;
 }
 
@@ -28,7 +28,7 @@ export function canAccessPage(role: unknown, page: AppPage): boolean {
 }
 
 export function canCreateVisit(role: unknown): boolean {
-  return role === "Seller" || role === "Administrator";
+  return isAppRole(role);
 }
 
 export function canEditVisit(status: unknown): boolean {

@@ -164,7 +164,7 @@ function Workspace() {
             <h1>{active === "Inicio" ? "Tu jornada comercial" : active}</h1>
           </div>
           <div className="header-actions">
-            {role && <NotificationsPanel key={role} onOpenVisit={role === "Board" ? undefined : openNotifiedVisit} />}
+            {role && <NotificationsPanel key={role} onOpenVisit={openNotifiedVisit} />}
             {canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>
                 + Nueva visita
@@ -174,8 +174,6 @@ function Workspace() {
         </header>
         {!role ? (
           <p>Para acceder, inicia sesión con una cuenta habilitada en el portal.</p>
-        ) : role === "Board" ? (
-          <p>Consulta las visitas aprobadas en tus notificaciones.</p>
         ) : active === "Clientes" ? (
           <ClientsPage
             key={role}
@@ -285,6 +283,7 @@ function Workspace() {
         <VisitModal
           key={editor.visit?.id ?? "new"}
           {...editor}
+          role={role}
           onClose={() => closeVisit(editor)}
           onSaved={(message) => {
             closeVisit(editor);

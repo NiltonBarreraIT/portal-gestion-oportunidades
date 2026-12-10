@@ -10,12 +10,12 @@ describe("frontend permissions", () => {
     expect(canCreateVisit("Seller")).toBe(true);
   });
 
-  test.each(["CommercialManager", "Administrator"] as const)(
+  test.each(["CommercialManager", "Administrator", "Board"] as const)(
     "applies review and planning permissions for %s",
     (role) => {
       expect(pagesForRole(role)).toContain("Aprobaciones");
       expect(canAccessPage(role, "Aprobaciones")).toBe(true);
-      expect(canCreateVisit(role)).toBe(role === "Administrator");
+      expect(canCreateVisit(role)).toBe(true);
     },
   );
 

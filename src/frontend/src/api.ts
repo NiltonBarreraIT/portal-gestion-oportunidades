@@ -2,8 +2,15 @@ export type Contact = { id:number; fullName:string; position?:string; email?:str
 export type Client = { id:number; taxId:string; businessName:string; tradeName?:string; industry?:string; address?:string; isActive:boolean; contacts:Contact[] }
 export type ClientInput = Omit<Client, 'id'|'isActive'|'contacts'> & { ownerSellerId?:number }
 export type VisitTaskInput = { title:string; dueAt?:string|null }
-export type VisitInput = { clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[] }
+export type VisitInput = { sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[] }
 export type Visit = Omit<VisitInput, 'tasks'> & { id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}> }
+export type EligibleSeller = { id:number; displayName:string }
+export type VisitActor = { id:number; displayName:string }
+export type VisitComment = { id:number; text:string; author:VisitActor; createdAt:string }
+export type VisitTaskDetail = { id:number; title:string; assignee?:VisitActor|null; origin:number|string; status:number|string; isRequired:boolean; dueAt?:string|null; version:number; comments:VisitComment[] }
+export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canClose:boolean }
+export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
+export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
 
 const base = import.meta.env.VITE_API_URL || '/api'
@@ -99,8 +106,8 @@ async function request<T>(path:string, init?:RequestInit):Promise<T> {
 }
 
 const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
-const visitPayload=({clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks}:VisitInput):VisitInput=>({clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload)})
-export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me") }
+const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks}:VisitInput):VisitInput=>({...(sellerId===undefined?{}:{sellerId}),clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload)})
+export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me"), eligibleSellers:()=>request<EligibleSeller[]>('/actores/vendedores') }
 export const clientApi = {
   list: (search='') => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}`),
   create: (data:ClientInput) => request<Client>('/clientes', {method:'POST', body:JSON.stringify(data)}),
@@ -111,6 +118,7 @@ export const clientApi = {
 export const visitApi = {
   list: (status?:number) => request<Visit[]>(`/visitas${status===undefined?'':`?status=${status}`}`),
   get: (id:number, signal:AbortSignal) => request<Visit>(`/visitas/${id}`, { signal }),
+  getDetail: (id:number, signal?:AbortSignal) => request<VisitDetail>(`/visitas/${id}`, { signal }),
   create: (data:VisitInput) => request<Visit>('/visitas',{method:'POST',body:JSON.stringify(visitPayload(data))}),
   update: (id:number,data:VisitInput) => request<Visit>(`/visitas/${id}`,{method:'PUT',body:JSON.stringify(visitPayload(data))}),
   send: (id:number) => request<Visit>(`/visitas/${id}/enviar`,{method:'POST'}),
@@ -118,5 +126,9 @@ export const visitApi = {
   approve: (id:number,tasks:VisitTaskInput[]) => request<Visit>(`/visitas/${id}/aprobar`,{method:'POST',body:JSON.stringify({additionalTasks:tasks.map(taskPayload)})}),
   requestChanges: (id:number,reason:string) => request<Visit>(`/visitas/${id}/solicitar-correccion`,{method:'POST',body:JSON.stringify({reason})}),
   reject: (id:number,reason:string) => request<Visit>(`/visitas/${id}/rechazar`,{method:'POST',body:JSON.stringify({reason})}),
+  updateTaskStatus: (visitId:number,taskId:number,status:string,version:number) => request<unknown>(`/visitas/${visitId}/tareas/${taskId}/estado`,{method:'PATCH',body:JSON.stringify({status,version})}),
+  addTaskComment: (visitId:number,taskId:number,text:string,key:string) => request<unknown>(`/visitas/${visitId}/tareas/${taskId}/comentarios`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({text})}),
+  addVisitComment: (visitId:number,text:string,key:string) => request<unknown>(`/visitas/${visitId}/comentarios`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({text})}),
+  addBoardTask: (visitId:number,description:string,dueAt:string|null,key:string) => request<unknown>(`/visitas/${visitId}/tareas`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({description,dueAt})}),
 }
 export const notificationApi = { list:()=>request<Notification[]>('/notificaciones'), markRead:(id:number)=>request<void>(`/notificaciones/${id}/leer`,{method:'POST'}) }

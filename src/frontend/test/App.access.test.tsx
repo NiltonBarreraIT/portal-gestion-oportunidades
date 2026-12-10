@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../src/App";
 import VisitModal from "../src/VisitModal";
-import { clientApi, notificationApi, visitApi } from "../src/api";
+import { actorApi, clientApi, notificationApi, visitApi } from "../src/api";
 import type { Client, Visit } from "../src/api";
 
 const client: Client = {
@@ -33,6 +33,7 @@ function visit(status: Visit["status"]): Visit {
 function stubLists(visits: Visit[] = []) {
   vi.spyOn(clientApi, "list").mockResolvedValue([client]);
   vi.spyOn(notificationApi, "list").mockResolvedValue([]);
+  vi.spyOn(actorApi, "eligibleSellers").mockResolvedValue([{ id:1, displayName:"Vendedor Prueba" }]);
   return vi.spyOn(visitApi, "list").mockResolvedValue(visits);
 }
 
@@ -187,20 +188,20 @@ test("the visit modal rejects saving or sending a visit in a non-editable state"
   expect(onSaved).not.toHaveBeenCalled();
 });
 
-test("a manager can review but cannot open the visit planner from any page", async () => {
+test("a manager can review and open delegated visit planning", async () => {
   stubLists([visit(0)]);
   const user = userEvent.setup();
   render(<App />);
   await user.selectOptions(screen.getByRole("combobox"), "CommercialManager");
   expect(screen.getByRole("button", { name: "Revisar pendientes" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "+ Nueva visita" })).toBeNull();
+  expect(screen.getByRole("button", { name: "+ Nueva visita" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Clientes" }));
   await screen.findByRole("heading", { name: client.businessName });
-  expect(screen.queryByRole("button", { name: "Programar visita" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Programar visita" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.click(await screen.findByText(client.businessName));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.queryByText(/Doble clic en un día/)).toBeNull();
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(screen.getByLabelText("Vendedor asignado")).toHaveValue("1");
 });
 
 test("retry after failed send uses the same new draft", async () => {

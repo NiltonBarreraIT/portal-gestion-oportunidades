@@ -29,7 +29,7 @@ test.each([401, 403])('Entra navigation discards privileges on account loss or a
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledWith('/api/me', expect.objectContaining({ headers:expect.objectContaining({ Authorization:'Bearer access' }) })))
   await act(async () => resolveMe(Response.json({ roles:['CommercialManager'] })))
   await userEvent.click(await screen.findByRole('button', { name:'Aprobaciones' }))
-  expect(screen.queryByRole('button', { name:'+ Nueva visita' })).toBeNull()
+  expect(screen.getByRole('button', { name:'+ Nueva visita' })).toBeVisible()
   session.accounts = []
   rerender(<App />)
   expect(screen.queryByRole('heading', { name:'Aprobaciones' })).toBeNull()
@@ -58,8 +58,8 @@ test('a pending role lookup cannot restore access after switching accounts', asy
   rerender(<App />)
   await screen.findByRole('button', { name:/notificaciones sin leer/ })
   await act(async () => finishOld(Response.json({roles:['Administrator']})))
-  expect(screen.queryByRole('button', { name:'Aprobaciones' })).toBeNull()
-  expect(screen.queryByRole('button', { name:'+ Nueva visita' })).toBeNull()
+  expect(screen.getByRole('button', { name:'Aprobaciones' })).toBeVisible()
+  expect(screen.getByRole('button', { name:'+ Nueva visita' })).toBeVisible()
 })
 
 const pendingVisit = {

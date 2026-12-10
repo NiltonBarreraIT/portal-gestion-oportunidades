@@ -8,13 +8,20 @@ const input: VisitInput = {
 }
 afterEach(() => vi.unstubAllGlobals())
 
-test.each(['create', 'update'] as const)('%s sends only visit fields even when given response data', async operation => {
+test.each(['create', 'update'] as const)('%s includes an explicit delegated seller but strips unrelated response data', async operation => {
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...input, id: 12, sellerId: 7, status: 0 })))
   vi.stubGlobal('fetch', fetch)
   const responseData = { ...input, sellerId: 7, managerId: 2, tasks: [{ title: 'Preparar propuesta', dueAt: null, assigneeId: 7 }] }
   const saved = operation === 'create' ? await visitApi.create(responseData) : await visitApi.update(12, responseData)
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(input)
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...input, sellerId:7 })
   expect(saved.sellerId).toBe(7)
+})
+
+test('seller payload omits sellerId when none was selected', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...input, id:12, sellerId:1, status:0 })))
+  vi.stubGlobal('fetch',fetch)
+  await visitApi.create(input)
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(input)
 })
 
 test('approval sends only additional task titles and due dates', async () => {
