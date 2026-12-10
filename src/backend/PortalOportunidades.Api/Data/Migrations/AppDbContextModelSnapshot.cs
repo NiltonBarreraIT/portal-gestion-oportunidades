@@ -97,11 +97,19 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("MetadataJson")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("VisitId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ActorId", "CreatedAt");
 
                     b.HasIndex("EntityType", "EntityId", "CreatedAt");
+
+                    b.HasIndex("VisitId", "CreatedAt", "Id");
 
                     b.ToTable("audit_logs", "commercial");
                 });
@@ -235,6 +243,54 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("email_outbox", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.IdempotencyRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ActorUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long>("ResourceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId", "Operation", "Key")
+                        .IsUnique();
+
+                    b.ToTable("idempotency_records", "commercial");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Notification", b =>
                 {
                     b.Property<long>("Id")
@@ -302,6 +358,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("CreatedById")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset?>("DecidedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -343,11 +402,44 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.HasIndex("ContactId");
 
+                    b.HasIndex("CreatedById");
+
                     b.HasIndex("SellerId");
 
                     b.HasIndex("Status", "StartsAt");
 
                     b.ToTable("visits", "commercial");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitComment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AuthorUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<long>("VisitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorUserId");
+
+                    b.HasIndex("VisitId", "CreatedAt", "Id");
+
+                    b.ToTable("visit_comments", "commercial");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
@@ -383,6 +475,10 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<long>("VisitId")
                         .HasColumnType("bigint");
 
@@ -397,6 +493,47 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("visit_tasks", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTaskComment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AuthorUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<long>("VisitTaskId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorUserId");
+
+                    b.HasIndex("VisitTaskId", "CreatedAt", "Id");
+
+                    b.ToTable("visit_task_comments", "commercial");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.AuditLog", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
+                        .WithMany()
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Visit");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Contact", b =>
                 {
                     b.HasOne("PortalOportunidades.Api.Domain.Client", "Client")
@@ -406,6 +543,17 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Client");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.IdempotencyRecord", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ActorUser");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
@@ -421,9 +569,35 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .HasForeignKey("ContactId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Client");
 
                     b.Navigation("Contact");
+
+                    b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitComment", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "AuthorUser")
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
+                        .WithMany("Comments")
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AuthorUser");
+
+                    b.Navigation("Visit");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
@@ -437,6 +611,25 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("Visit");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTaskComment", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "AuthorUser")
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.VisitTask", "VisitTask")
+                        .WithMany("Comments")
+                        .HasForeignKey("VisitTaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AuthorUser");
+
+                    b.Navigation("VisitTask");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Client", b =>
                 {
                     b.Navigation("Contacts");
@@ -444,7 +637,14 @@ namespace PortalOportunidades.Api.Data.Migrations
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
+                    b.Navigation("Comments");
+
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
+                {
+                    b.Navigation("Comments");
                 });
 #pragma warning restore 612, 618
         }
