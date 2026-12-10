@@ -5,6 +5,15 @@ const problem = (status: number, body: unknown) => new Response(JSON.stringify(b
   status, headers: { 'Content-Type': 'application/problem+json' },
 })
 const trace = 'System.InvalidOperationException: database password=secret\n at Portal.Api.Save() in C:\\source\\Program.cs:line 42'
+const anonymousFrames = [
+  'at /workspace/api.js:10:2',
+  'at file:///workspace/api.js:10:2',
+  '/workspace/api.js:10:2',
+  'file:///workspace/api.js:10:2',
+  'at api.js:10:2',
+  'at ./api.js:10:2',
+  'at C:/workspace/api.js:10:2',
+]
 
 afterEach(() => { vi.unstubAllGlobals(); configureApiAuth(null) })
 
@@ -39,6 +48,19 @@ describe('safe API errors from real Responses', () => {
   ])('conflict rejects technical diagnostic text: %s', async detail => {
     expect((await parseApiError(problem(409, { detail }))).message).toBe('La solicitud entra en conflicto con el estado actual.')
   })
+
+  test.each(anonymousFrames)('conflict rejects anonymous frame or source path: %s', async detail => {
+    expect((await parseApiError(problem(409, { detail }))).message).toBe('La solicitud entra en conflicto con el estado actual.')
+  })
+
+  for (const status of [400, 422]) {
+    test.each(anonymousFrames)(`validation ${status} rejects anonymous frame or source path: %s`, async frame => {
+      const error = await parseApiError(problem(status, { errors: { objective: [frame, 'Completa el objetivo.'], request: [frame] } }))
+      expect(error.message).toBe('Completa el objetivo.')
+      expect(error.errors).toEqual({ objective: ['Completa el objetivo.'] })
+      expect(JSON.stringify(error)).not.toContain(frame)
+    })
+  }
 
   test.each([400, 422])('status %i combines safe validation errors', async status => {
     const errors = { objective: ['El objetivo es obligatorio.'], endsAt: ['El término debe ser posterior al inicio.'] }

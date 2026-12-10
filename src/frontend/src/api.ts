@@ -35,6 +35,9 @@ function safeMessage(value:unknown):string|undefined {
   if(typeof value!=='string')return
   const message=value.trim()
   if(!message||message.length>500||/[\r\n\t<>\\{}]/.test(message))return
+  // Anonymous frames omit function names/parentheses. Reject their source
+  // locations as well as file URIs and absolute/relative filesystem paths.
+  if(/\bfile:\/|(?:^|[\s("'=:])(?:[A-Za-z]:\/|\.{0,2}\/)\S+|\bat\s+(?:async\s+)?\S+:\d+(?::\d+)?\b/i.test(message))return
   if(/exception|stack\s*trace|traceback|\b\w*error\s*:|\bat\s+\S+\s*\(|\bSystem\.|\bMicrosoft\.|\bNpgsql\b|\bSQL\b|password|connection\s*string|https?:\/\/|\/(?:home|usr|var|src|app)\/|:\s*line\s*\d/i.test(message))return
   return message
 }
