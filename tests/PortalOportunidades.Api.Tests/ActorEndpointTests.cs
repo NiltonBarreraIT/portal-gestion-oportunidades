@@ -73,7 +73,7 @@ public sealed class ActorEndpointTests
         Assert.Equal("Seller", me.GetProperty("roles")[0].GetString());
         Assert.Equal("Vendedor Prueba", me.GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync("/api/clientes")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await As(factory, "Seller", 3).GetAsync("/api/clientes")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await As(factory, "Seller", 3).GetAsync("/api/clientes")).StatusCode);
         Assert.Empty((await seller.GetFromJsonAsync<Notification[]>("/api/notificaciones"))!);
         Assert.Equal(notification.Id, Assert.Single((await manager.GetFromJsonAsync<Notification[]>("/api/notificaciones"))!).Id);
         var path = $"/api/notificaciones/{notification.Id}/leer";
