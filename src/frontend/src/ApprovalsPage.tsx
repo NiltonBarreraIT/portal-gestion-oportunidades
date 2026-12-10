@@ -5,9 +5,11 @@ import type { Visit } from "./api";
 export default function ApprovalsPage({
   initialVisitId,
   onDone,
+  onApproved,
 }: {
   initialVisitId?: number;
   onDone: (message: string) => void;
+  onApproved?: (visitId: number) => void;
 }) {
   const [items, setItems] = useState<Visit[]>([]),
     [selected, setSelected] = useState<Visit | null>(null),
@@ -58,7 +60,9 @@ export default function ApprovalsPage({
           dueAt: selected.startsAt,
         })),
       );
+      const approvedId=selected.id;
       removeCurrent("Visita aprobada y agregada al calendario");
+      onApproved?.(approvedId);
     } catch (e) {
       setError(apiErrorMessage(e));
     } finally {

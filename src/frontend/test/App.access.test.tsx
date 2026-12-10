@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "../src/App";
 import VisitModal from "../src/VisitModal";
 import { actorApi, clientApi, notificationApi, visitApi } from "../src/api";
-import type { Client, Visit } from "../src/api";
+import type { Client, Visit, VisitDetail } from "../src/api";
 
 const client: Client = {
   id: 8,
@@ -34,8 +34,11 @@ function stubLists(visits: Visit[] = []) {
   vi.spyOn(clientApi, "list").mockResolvedValue([client]);
   vi.spyOn(notificationApi, "list").mockResolvedValue([]);
   vi.spyOn(actorApi, "eligibleSellers").mockResolvedValue([{ id:1, displayName:"Vendedor Prueba" }]);
+  vi.spyOn(visitApi,"getDetail").mockImplementation(async(id)=>detailFrom(visits.find(item=>item.id===id)??visit(4)));
   return vi.spyOn(visitApi, "list").mockResolvedValue(visits);
 }
+
+function detailFrom(item:Visit):VisitDetail{return {id:item.id,status:item.status,client:item.client!,contact:item.contact??null,seller:{id:item.sellerId,displayName:'Vendedor Prueba'},startsAt:item.startsAt,endsAt:item.endsAt,location:item.location,objective:item.objective,plannedActivities:item.plannedActivities,tasks:[],comments:[],history:[],capabilities:{canEditPlanning:false,canDecide:false,canUpdateTasks:false,canAddBoardTask:false,canComment:false,canClose:false}}}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -70,7 +73,8 @@ test.each([1, 4])("a read notification opens its exact visit with status %s", as
     expect(await screen.findByText("Solicitud #15")).toBeVisible();
     expect(screen.getByRole("button", { name: "Aprobar visita" })).toBeVisible();
   } else {
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Visita #15");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Detalle de visita");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Cliente de prueba");
     expect(screen.queryByRole("button", { name: "Aprobar visita" })).toBeNull();
   }
   expect(get).toHaveBeenCalledWith(15, expect.any(AbortSignal));
@@ -99,7 +103,7 @@ test("switching from administrator to seller leaves approvals and closes the vis
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test.each(["Seller", "CommercialManager"])("an approved visit shows the non-editable notice for %s", async (role) => {
+test.each(["Seller", "CommercialManager"])("an approved visit opens read-only detail for %s", async (role) => {
   stubLists([visit(4)]);
   const user = userEvent.setup();
   render(<App />);
@@ -108,10 +112,8 @@ test.each(["Seller", "CommercialManager"])("an approved visit shows the non-edit
   await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.click(await screen.findByText("Cliente de prueba"));
 
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent(
-    /^Esta visita ya no puede editarse\.$/,
-  );
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Revisar el proyecto");
+  expect(screen.queryByLabelText("Objetivo de la visita")).not.toBeInTheDocument();
 });
 
 test("double-clicking a monthly event does not open a new visit", async () => {
@@ -122,8 +124,8 @@ test("double-clicking a monthly event does not open a new visit", async () => {
   await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.dblClick(await screen.findByText(client.businessName));
 
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent("Esta visita ya no puede editarse.");
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Revisar el proyecto");
+  expect(screen.queryByLabelText("Objetivo de la visita")).not.toBeInTheDocument();
 });
 
 test("after sending a draft the calendar discards the stale editable event and reloads its status", async () => {
@@ -150,8 +152,7 @@ test("after sending a draft the calendar discards the stale editable event and r
   finishRefresh([pending]);
   await user.click(await screen.findByText(client.businessName));
 
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent("Esta visita ya no puede editarse.");
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Revisar el proyecto");
 });
 
 test("changes requested opens the editor for the selected visit", async () => {

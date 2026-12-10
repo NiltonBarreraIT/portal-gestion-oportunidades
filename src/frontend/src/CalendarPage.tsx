@@ -6,7 +6,7 @@ const names = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const statusName = (status: number | string) =>
   typeof status === "string"
     ? status
-    : ["Borrador", "Pendiente", "Corrección", "Rechazada", "Aprobada"][
+    : ["Borrador", "Pendiente", "Corrección", "Rechazada", "Aprobada", "En preparación", "Informe pendiente", "Cerrada", "Cancelada", "En ejecución"][
         status
       ] || "Programada";
 const tone = (s: number | string) => {
@@ -17,7 +17,8 @@ const tone = (s: number | string) => {
       ? "pending"
       : "draft";
 };
-const dateKey = (value: string) => value.slice(0, 10);
+const dateKey = (value: string) => new Date(value).toLocaleDateString('en-CA',{timeZone:'America/Santiago'});
+const chileHour = (value:string) => Number(new Intl.DateTimeFormat('en-US',{hour:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'}).format(new Date(value)));
 
 export default function CalendarPage({
   onNewVisit,
@@ -97,10 +98,10 @@ export default function CalendarPage({
           </div>
           <div className="month-grid">
             {days.map((day, i) => (
-              <button
+              <div
                 className={`day-cell ${day === 8 ? "today-cell" : ""}`}
                 key={i}
-                disabled={!day}
+                aria-disabled={!day}
                 onDoubleClick={() =>
                   day && onNewVisit?.(`2026-12-${String(day).padStart(2, "0")}`)
                 }
@@ -128,7 +129,7 @@ export default function CalendarPage({
                             <time>
                               {new Date(v.startsAt).toLocaleTimeString(
                                 "es-CL",
-                                { hour: "2-digit", minute: "2-digit" },
+                                { hour: "2-digit", minute: "2-digit", timeZone:"America/Santiago" },
                               )}
                             </time>
                             <b>
@@ -150,7 +151,7 @@ export default function CalendarPage({
                     </span>}
                   </>
                 )}
-              </button>
+              </div>
             ))}
           </div>
         </section>
@@ -181,8 +182,8 @@ export default function CalendarPage({
                     {visible
                       .filter(
                         (v) =>
-                          new Date(v.startsAt).getDate() === d &&
-                          new Date(v.startsAt).getHours() === hour,
+                          Number(dateKey(v.startsAt).slice(-2)) === d &&
+                          chileHour(v.startsAt) === hour,
                       )
                       .map((v) => (
                         <button
@@ -195,6 +196,7 @@ export default function CalendarPage({
                             {new Date(v.startsAt).toLocaleTimeString("es-CL", {
                               hour: "2-digit",
                               minute: "2-digit",
+                              timeZone:"America/Santiago",
                             })}
                           </small>
                         </button>

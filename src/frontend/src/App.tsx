@@ -3,7 +3,7 @@ import "./App.css";
 import ClientsPage from "./ClientsPage";
 import CalendarPage from "./CalendarPage";
 import VisitModal from "./VisitModal";
-import VisitDetails from "./VisitDetails";
+import VisitDetailModal from "./VisitDetailModal";
 import ApprovalsPage from "./ApprovalsPage";
 import type { Visit } from "./api";
 import { AccountBoundary, AuthStatus } from "./auth";
@@ -15,7 +15,6 @@ import {
   canEditVisit,
   isAppRole,
   pagesForRole,
-  visitNotEditableMessage,
 } from "./access";
 import type { AppPage, AppRole } from "./access";
 
@@ -52,10 +51,11 @@ type Navigation = {
   active: AppPage;
   editor: VisitEditor | null;
   review?: { id: number; version: number };
+  detailId?: number;
 };
 
 function Workspace() {
-  const [{ role, active, editor, review }, setNavigation] = useState<Navigation>({
+  const [{ role, active, editor, review, detailId }, setNavigation] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
     active: "Inicio",
     editor: null,
@@ -77,30 +77,27 @@ function Workspace() {
         role,
         active: canAccessPage(role, current.active) ? current.active : "Inicio",
         editor: null,
+        detailId: undefined,
       };
     });
   }, []);
 
   const navigate = (page: AppPage) => {
     setNavigation((current) =>
-      canAccessPage(current.role, page) ? { ...current, active: page, review: undefined } : current,
+      canAccessPage(current.role, page) ? { ...current, active: page, review: undefined, detailId:undefined } : current,
     );
   };
 
   const openNewVisit = (defaults: Omit<VisitEditor, "visit"> = {}) => {
     setNavigation((current) =>
-      canCreateVisit(current.role) ? { ...current, editor: defaults } : current,
+      canCreateVisit(current.role) ? { ...current, editor: defaults, detailId:undefined } : current,
     );
   };
 
   const openVisit = (visit: Visit) => {
-    if (!canCreateVisit(role) || !canEditVisit(visit.status)) {
-      setNotice(visitNotEditableMessage);
-      return;
-    }
-    setNavigation((current) =>
-      canCreateVisit(current.role) ? { ...current, editor: { visit } } : current,
-    );
+    setNavigation((current) => canCreateVisit(current.role)&&canEditVisit(visit.status)
+      ? { ...current, editor:{visit}, detailId:undefined }
+      : { ...current, editor:null, detailId:visit.id });
   };
 
   const closeVisit = (closingEditor: VisitEditor) => {
@@ -118,12 +115,14 @@ function Workspace() {
           ...current,
           active: "Aprobaciones",
           editor: null,
+          detailId: undefined,
           review: { id: visit.id, version: (current.review?.version ?? 0) + 1 },
         };
       }
       return {
         ...current,
-        editor: { visit, readOnly: !canCreateVisit(current.role) || !canEditVisit(visit.status) },
+        editor: null,
+        detailId: visit.id,
       };
     });
   };
@@ -177,6 +176,7 @@ function Workspace() {
         ) : active === "Clientes" ? (
           <ClientsPage
             key={role}
+            readOnly={role==="Board"}
             onProgramVisit={canCreateVisit(role) ? (client) =>
               openNewVisit({ initialClient: client.tradeName || client.businessName })
             : undefined}
@@ -188,7 +188,7 @@ function Workspace() {
             onOpenVisit={openVisit}
           />
         ) : active === "Aprobaciones" && canReview ? (
-          <ApprovalsPage key={review?.version} initialVisitId={review?.id} onDone={showNotice} />
+          <ApprovalsPage key={review?.version} initialVisitId={review?.id} onDone={showNotice} onApproved={(id)=>setNavigation(current=>({...current,detailId:id}))} />
         ) : (
           <div className="work-grid">
             <section className="panel agenda">
@@ -277,9 +277,7 @@ function Workspace() {
           </div>
         )}
       </main>
-      {editor?.readOnly && editor.visit ? (
-        <VisitDetails visit={editor.visit} onClose={() => closeVisit(editor)} />
-      ) : editor && (
+      {editor && (
         <VisitModal
           key={editor.visit?.id ?? "new"}
           {...editor}
@@ -292,6 +290,7 @@ function Workspace() {
           }}
         />
       )}
+      {detailId!==undefined&&<VisitDetailModal visitId={detailId} onClose={()=>setNavigation(current=>({...current,detailId:undefined}))}/>}
       {notice && <div className="toast" role="status">{notice}</div>}
     </div>
   );
