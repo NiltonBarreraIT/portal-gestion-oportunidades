@@ -1,0 +1,54 @@
+name: Verificación Fase 2
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: API (.NET 9)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Restaurar dependencias
+        run: dotnet restore PortalOportunidades.sln
+      - name: Probar API
+        run: dotnet test PortalOportunidades.sln --no-restore
+
+  frontend:
+    name: Interfaz (Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci --prefix src/frontend
+      - name: Probar interfaz
+        run: npm run test --prefix src/frontend
+      - name: Analizar interfaz
+        run: npm run lint --prefix src/frontend
+      - name: Compilar interfaz
+        run: npm run build --prefix src/frontend
+
+  compose:
+    name: Configuración Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar Compose sin imprimir valores resueltos
+        env:
+          POSTGRES_PASSWORD: ci-compose-validation-only
+        run: docker compose config --quiet

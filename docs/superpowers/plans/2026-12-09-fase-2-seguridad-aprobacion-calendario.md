@@ -350,7 +350,7 @@ git commit -m "fix: alinear contratos y errores del frontend"
 - Consumes: suites y comandos de Tasks 1–7.
 - Produces: pipeline reproducible y guía de prueba manual de Fase 2.
 
-- [ ] **Step 1: Crear CI**
+- [x] **Step 1: Crear CI**
 
 Configurar jobs para .NET 9 y Node 24: restore, `dotnet test`, `npm ci`, `npm run test`, `npm run lint`, `npm run build` y `docker compose config`.
 
@@ -378,11 +378,11 @@ Levantar el stack y comprobar:
 5. Visita aprobada no abre edición y muestra aviso funcional.
 6. `curl.exe http://127.0.0.1:4000/api/health` responde `200`.
 
-- [ ] **Step 4: Documentar despliegue y rollback**
+- [x] **Step 4: Documentar despliegue y rollback**
 
 Añadir al README los comandos VPS `git pull --ff-only`, `docker compose up -d --build`, healthcheck y rollback al commit previo sin eliminar volúmenes.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add .github/workflows/ci.yml README.md docs/superpowers/plans/2026-12-09-fase-2-seguridad-aprobacion-calendario.md
@@ -392,6 +392,61 @@ git commit -m "ci: automatizar verificacion de la fase 2"
 - [ ] **Step 6: Solicitar publicación y validación VPS**
 
 No hacer `push` ni desplegar hasta autorización explícita. Tras publicar, repetir los seis pasos manuales en la VPS y registrar la aprobación del usuario antes de iniciar la Fase 3.
+
+### Evidencia de integración — 10-12-2026
+
+**Estado:** implementación de Tasks 1–7 integrada y CI/documentación de Task 8 preparados. **Fase 2 pendiente de cierre operativo**: no se ha construido el stack Docker, probado en navegador ni validado en VPS. La publicación no está autorizada; no se ejecutaron push ni despliegue.
+
+Historial integrado (los checks históricos de cada paso se conservan como planificación original; esta tabla registra los commits implementados y revisados):
+
+| Tarea | Commits |
+|---|---|
+| 1 — Infraestructura frontend | `860da1f..ac43989` |
+| 2 — Identidad interna | `ac43989..a213bcb` |
+| 3 — Actores desde sesión | `a213bcb..43cc0c0` |
+| 4 — Propiedad y alcance | `43cc0c0..65bfe59` |
+| 5 — Errores seguros | `65bfe59..a9d5702` |
+| 6 — Permisos y navegación | `a9d5702..8b3cdf6` |
+| 7 — Contratos y errores frontend | `8b3cdf6..a15fd7e` |
+
+Verificación fresca en Windows, SDK .NET `9.0.309`, Node `24.14.1`, npm `11.11.0`:
+
+| Comando | Resultado observado |
+|---|---|
+| `dotnet restore PortalOportunidades.sln` | Exit 0; proyectos actualizados para restauración. |
+| `dotnet test PortalOportunidades.sln --no-restore` | Exit 0; 22 correctas, 0 fallidas, 0 omitidas. |
+| `npm ci --prefix src/frontend` | Exit 0; 114 paquetes agregados, 115 auditados, 0 vulnerabilidades; 22 paquetes informan financiación. |
+| `npm run test --prefix src/frontend` | Exit 0; 93 pruebas correctas en 7 archivos. |
+| `npm run lint --prefix src/frontend` | Exit 0 con 3 advertencias preexistentes `react(only-export-components)` en `src/frontend/src/auth.tsx:9:14`, `:10:14`, `:11:23`; no se declara lint sin advertencias. |
+| `npm run build --prefix src/frontend` | Exit 0; TypeScript y Vite `8.4.2`, 198 módulos; JS 384.20 kB (gzip 115.11 kB), CSS 17.22 kB (gzip 4.17 kB). |
+| `docker compose config` | Exit 1, limitación ambiental: CLI Docker ausente; no llegó a validar Compose. |
+| `docker compose build` | Exit 1, misma limitación ambiental; no se construyó ninguna imagen. |
+
+Salida literal común de ambos comandos Docker:
+
+```text
+The term 'docker' is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+```
+
+No existe `.env` en este checkout; no se leyeron ni escribieron secretos. No se modificaron Portal Cotizaciones, volúmenes ni datos. CI usa una contraseña ficticia y `docker compose config --quiet`; solo valida la configuración y no ejecuta build, navegador ni despliegue. La ejecución real del workflow en GitHub queda pendiente de publicación autorizada.
+
+Self-review de Task 8: YAML parseado con PyYAML y comprobados estáticamente los triggers push/PR, los tres jobs, permisos `contents: read` y validación silenciosa de Compose. Se revisaron el diff completo y `git diff --check`. Esta comprobación sintáctica no sustituye la ejecución del workflow. El rollback documentado detiene la sesión ante errores, exige SHA previo, conserva volúmenes y advierte que no revierte migraciones.
+
+Evidencia automatizada frente a las comprobaciones manuales pendientes:
+
+| Comprobación manual | Evidencia automatizada disponible | Estado manual Docker/navegador/VPS |
+|---|---|---|
+| Seller crea y envía visita propia | `VisitFlowTests`: creación con actor autenticado y flujo completo; `VisitAccessTests`: aislamiento por propietario. | No ejecutada. |
+| Seller no accede a Aprobaciones | `App.access.test.tsx`: navegación y tarjeta ocultas; API devuelve `403` al intentar aprobar. | No ejecutada. |
+| Manager agrega tarea y aprueba | `VisitFlowTests`: aprobador autenticado y tarea asignada al Seller de la visita. | No ejecutada. |
+| Manager → Seller redirige a Inicio | Prueba de componente verifica redirección y cierre del modal. | No ejecutada. |
+| Visita aprobada no abre edición | Prueba de componente verifica aviso y defensa del modal; API rechaza actualización, borrado y reenvío. | No ejecutada. |
+| `/api/health` responde `200` en el stack real | No se ejecutó healthcheck de stack. El endpoint HTTP no comprueba base de datos ni Entra por sí solo. | No ejecutada. |
+
+Las pruebas backend usan EF InMemory; las de frontend usan jsdom y respuestas simuladas. No acreditan funcionamiento real de PostgreSQL, proxy Nginx, imágenes Docker ni autenticación Entra en VPS. El README contiene los seis pasos manuales y los comandos de publicación y rollback; usa el puerto `WEB_PORT` (8080 por defecto, 4000 solo si la VPS lo configura).
+
+Pendiente para cerrar los Steps 2, 3 y 6: disponer de Docker y ejecutar config/build y los seis pasos sobre el stack; tras autorización explícita, publicar, repetirlos en VPS y registrar aceptación antes de Fase 3. El Step 5 registra el commit de esta integración; no implica autorización para publicar.
 
 ## Self-Review
 
