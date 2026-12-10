@@ -1,67 +1,20 @@
 import { useEffect, useState } from "react";
-import { visitApi } from "./api";
+import { apiErrorMessage, visitApi } from "./api";
 import type { Visit } from "./api";
-
-const sample = [
-  {
-    id: 21,
-    clientId: 1,
-    sellerId: 1,
-    startsAt: "2026-12-10T11:00:00-03:00",
-    endsAt: "2026-12-10T12:00:00-03:00",
-    location: "Planta San Antonio",
-    objective: "Validar requerimientos para renovación de equipos",
-    plannedActivities: "Recorrido técnico y reunión con operaciones",
-    tasks: [
-      {
-        id: 1,
-        title: "Preparar ficha técnica",
-        dueAt: "2026-12-09T18:00:00-03:00",
-      },
-    ],
-    status: 1,
-    client: {
-      id: 1,
-      taxId: "76.541.320-8",
-      businessName: "Puerto Norte",
-      isActive: true,
-      contacts: [],
-    },
-  },
-  {
-    id: 22,
-    clientId: 2,
-    sellerId: 1,
-    startsAt: "2026-12-12T09:30:00-03:00",
-    endsAt: "2026-12-12T11:00:00-03:00",
-    location: "Rancagua",
-    objective: "Presentar solución de automatización",
-    plannedActivities: "Presentación, levantamiento y acuerdos",
-    tasks: [],
-    status: 1,
-    client: {
-      id: 2,
-      taxId: "76.887.210-2",
-      businessName: "Agrícola Los Robles",
-      isActive: true,
-      contacts: [],
-    },
-  },
-] as Visit[];
 
 export default function ApprovalsPage({
   onDone,
 }: {
   onDone: (message: string) => void;
 }) {
-  const [items, setItems] = useState(sample),
-    [selected, setSelected] = useState<Visit | null>(sample[0]),
+  const [items, setItems] = useState<Visit[]>([]),
+    [selected, setSelected] = useState<Visit | null>(null),
     [task, setTask] = useState(""),
     [managerTasks, setManagerTasks] = useState<string[]>([]),
     [decision, setDecision] = useState<"changes" | "reject" | null>(null),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
-    [offline, setOffline] = useState(false),
+    [loadError, setLoadError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     visitApi
@@ -70,7 +23,11 @@ export default function ApprovalsPage({
         setItems(data);
         setSelected(data[0] || null);
       })
-      .catch(() => setOffline(true));
+      .catch((error) => {
+        setItems([]);
+        setSelected(null);
+        setLoadError(apiErrorMessage(error));
+      });
   }, []);
   const removeCurrent = (message: string) => {
     setItems((x) => x.filter((v) => v.id !== selected?.id));
@@ -90,15 +47,12 @@ export default function ApprovalsPage({
         selected.id,
         managerTasks.map((title) => ({
           title,
-          assigneeId: selected.sellerId,
           dueAt: selected.startsAt,
         })),
       );
       removeCurrent("Visita aprobada y agregada al calendario");
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "No se pudo aprobar la visita.",
-      );
+      setError(apiErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -120,18 +74,16 @@ export default function ApprovalsPage({
           : "Visita rechazada",
       );
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "No se pudo registrar la decisión.",
-      );
+      setError(apiErrorMessage(e));
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="approvals-page">
-      {offline && (
-        <div className="offline-note">
-          Bandeja demostrativa: inicia la API para registrar decisiones.
+      {loadError && (
+        <div className="form-error" role="alert">
+          {loadError}
         </div>
       )}
       <div className="approval-layout">
@@ -165,7 +117,7 @@ export default function ApprovalsPage({
                   })}{" "}
                   · {v.location}
                 </small>
-                <small>Solicitada por Nicolás Castro</small>
+                <small>Vendedor #{v.sellerId}</small>
               </span>
             </button>
           ))}

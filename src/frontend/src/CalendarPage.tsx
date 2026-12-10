@@ -1,69 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { visitApi } from "./api";
+import { apiErrorMessage, visitApi } from "./api";
 import type { Visit } from "./api";
 
-const sample = [
-  {
-    id: 1,
-    startsAt: "2026-12-09T09:30:00-03:00",
-    endsAt: "2026-12-09T10:30:00-03:00",
-    location: "Quilicura",
-    objective: "Levantamiento nueva línea",
-    status: "Aprobada",
-    client: {
-      id: 1,
-      taxId: "",
-      businessName: "Andes Industrial",
-      isActive: true,
-      contacts: [],
-    },
-  },
-  {
-    id: 2,
-    startsAt: "2026-12-10T11:00:00-03:00",
-    endsAt: "2026-12-10T12:00:00-03:00",
-    location: "San Antonio",
-    objective: "Revisión técnica",
-    status: "Pendiente",
-    client: {
-      id: 2,
-      taxId: "",
-      businessName: "Puerto Norte",
-      isActive: true,
-      contacts: [],
-    },
-  },
-  {
-    id: 3,
-    startsAt: "2026-12-11T15:30:00-03:00",
-    endsAt: "2026-12-11T16:30:00-03:00",
-    location: "Rancagua",
-    objective: "Presentación de propuesta",
-    status: "Borrador",
-    client: {
-      id: 3,
-      taxId: "",
-      businessName: "Los Robles",
-      isActive: true,
-      contacts: [],
-    },
-  },
-  {
-    id: 4,
-    startsAt: "2026-12-17T10:00:00-03:00",
-    endsAt: "2026-12-17T11:30:00-03:00",
-    location: "Santiago",
-    objective: "Seguimiento comercial",
-    status: "Aprobada",
-    client: {
-      id: 4,
-      taxId: "",
-      businessName: "TecnoSur",
-      isActive: true,
-      contacts: [],
-    },
-  },
-] as unknown as Visit[];
 const names = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const statusName = (status: number | string) =>
   typeof status === "string"
@@ -89,14 +27,17 @@ export default function CalendarPage({
   onOpenVisit: (visit: Visit) => void;
 }) {
   const [mode, setMode] = useState<"month" | "week">("month"),
-    [items, setItems] = useState(sample),
-    [offline, setOffline] = useState(false),
+    [items, setItems] = useState<Visit[]>([]),
+    [loadError, setLoadError] = useState(""),
     [filter, setFilter] = useState("Todas");
   useEffect(() => {
     visitApi
       .list()
       .then(setItems)
-      .catch(() => setOffline(true));
+      .catch((error) => {
+        setItems([]);
+        setLoadError(apiErrorMessage(error));
+      });
   }, []);
   const visible = useMemo(
     () =>
@@ -112,9 +53,9 @@ export default function CalendarPage({
   const weekDays = [7, 8, 9, 10, 11, 12, 13];
   return (
     <div className="calendar-page">
-      {offline && (
-        <div className="offline-note">
-          Calendario demostrativo: la API no está disponible.
+      {loadError && (
+        <div className="form-error" role="alert">
+          {loadError}
         </div>
       )}
       <div className="calendar-toolbar">

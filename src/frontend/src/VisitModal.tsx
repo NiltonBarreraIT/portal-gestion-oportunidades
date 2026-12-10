@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
-import { clientApi, visitApi } from './api'
+import { apiErrorMessage, clientApi, visitApi } from './api'
 import type { Client, Visit, VisitInput, VisitTaskInput } from './api'
 import { canEditVisit, visitNotEditableMessage } from './access'
 import { toChileFormParts } from './visitDateTime'
 
-const fallback:Client[]=[
- {id:1,taxId:'',businessName:'Andes Industrial',isActive:true,contacts:[{id:1,fullName:'María González',position:'Operaciones',isActive:true}]},
- {id:2,taxId:'',businessName:'Puerto Norte',isActive:true,contacts:[{id:2,fullName:'Felipe Muñoz',position:'Gerente de Planta',isActive:true}]},
- {id:3,taxId:'',businessName:'Los Robles',isActive:true,contacts:[]},
-]
 type Props={initialDate?:string;initialClient?:string;visit?:Visit|null;onClose:()=>void;onSaved:(message:string)=>void}
 export default function VisitModal({initialDate='',initialClient='',visit,onClose,onSaved}:Props){
  const visitStart=visit?toChileFormParts(visit.startsAt):null,visitEnd=visit?toChileFormParts(visit.endsAt):null
- const [clients,setClients]=useState<Client[]>(fallback),[clientId,setClientId]=useState(visit?.clientId||visit?.client?.id||0),[contactId,setContactId]=useState(visit?.contactId||0),[date,setDate]=useState(initialDate||visitStart?.date||''),[start,setStart]=useState(visitStart?.time||''),[end,setEnd]=useState(visitEnd?.time||''),[location,setLocation]=useState(visit?.location||''),[objective,setObjective]=useState(visit?.objective||''),[activities,setActivities]=useState(visit?.plannedActivities||''),[tasks,setTasks]=useState<VisitTaskInput[]>(visit?.tasks?.map(x=>({title:x.title,dueAt:x.dueAt}))||[]),[taskText,setTaskText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
- useEffect(()=>{clientApi.list().then(data=>{setClients(data);if(!clientId&&initialClient){const found=data.find(c=>(c.tradeName||c.businessName)===initialClient);if(found)setClientId(found.id)}}).catch(()=>{if(!clientId&&initialClient){const found=fallback.find(c=>(c.tradeName||c.businessName)===initialClient);if(found)setClientId(found.id)}})},[clientId,initialClient])
+ const [clients,setClients]=useState<Client[]>([]),[clientId,setClientId]=useState(visit?.clientId||visit?.client?.id||0),[contactId,setContactId]=useState(visit?.contactId||0),[date,setDate]=useState(initialDate||visitStart?.date||''),[start,setStart]=useState(visitStart?.time||''),[end,setEnd]=useState(visitEnd?.time||''),[location,setLocation]=useState(visit?.location||''),[objective,setObjective]=useState(visit?.objective||''),[activities,setActivities]=useState(visit?.plannedActivities||''),[tasks,setTasks]=useState<VisitTaskInput[]>(visit?.tasks?.map(x=>({title:x.title,dueAt:x.dueAt}))||[]),[taskText,setTaskText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ useEffect(()=>{
+  let active=true
+  clientApi.list().then(data=>{
+   if(!active)return
+   setClients(data)
+   if(!clientId&&initialClient){const found=data.find(c=>(c.tradeName||c.businessName)===initialClient);if(found)setClientId(found.id)}
+  }).catch(error=>{if(active){setClients([]);setError(apiErrorMessage(error))}})
+  return ()=>{active=false}
+ },[clientId,initialClient])
  const selected=useMemo(()=>clients.find(c=>c.id===clientId),[clients,clientId])
  const addTask=()=>{if(!taskText.trim())return;setTasks(x=>[...x,{title:taskText.trim(),dueAt:date?`${date}T18:00:00-03:00`:null}]);setTaskText('')}
- const payload=():VisitInput=>({clientId,contactId:contactId||null,sellerId:1,startsAt:`${date}T${start}:00-03:00`,endsAt:`${date}T${end}:00-03:00`,location,objective,plannedActivities:activities,tasks})
+ const payload=():VisitInput=>({clientId,contactId:contactId||null,startsAt:`${date}T${start}:00-03:00`,endsAt:`${date}T${end}:00-03:00`,location,objective,plannedActivities:activities,tasks})
  const persist = async (send: boolean) => {
   if (visit && !canEditVisit(visit.status)) {
    setError(visitNotEditableMessage)
@@ -35,9 +38,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,onClos
    onSaved(send ? 'Visita enviada para aprobación' : 'Borrador guardado')
   } catch (e) {
    localStorage.setItem('visit-recovery', JSON.stringify(payload()))
-   setError(e instanceof Error
-    ? `No se pudo guardar. Tus datos quedaron protegidos en este navegador. ${e.message}`
-    : 'No se pudo guardar la visita.')
+   setError(`No se pudo guardar. Tus datos quedaron protegidos en este navegador. ${apiErrorMessage(e)}`)
   } finally {
    setBusy(false)
   }

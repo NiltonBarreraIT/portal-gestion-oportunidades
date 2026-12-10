@@ -2,8 +2,8 @@ export type Contact = { id:number; fullName:string; position?:string; email?:str
 export type Client = { id:number; taxId:string; businessName:string; tradeName?:string; industry?:string; address?:string; isActive:boolean; contacts:Contact[] }
 export type ClientInput = Omit<Client, 'id'|'isActive'|'contacts'> & { ownerSellerId?:number }
 export type VisitTaskInput = { title:string; dueAt?:string|null }
-export type VisitInput = { clientId:number; contactId?:number|null; sellerId:number; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[] }
-export type Visit = VisitInput & { id:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}> }
+export type VisitInput = { clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[] }
+export type Visit = Omit<VisitInput, 'tasks'> & { id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}> }
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
 
 const base = import.meta.env.VITE_API_URL || '/api'
@@ -11,12 +11,81 @@ let accessTokenProvider:(()=>Promise<string|null>)|null=null
 let demoRole='Seller'
 export const configureApiAuth=(provider:(()=>Promise<string|null>)|null)=>{accessTokenProvider=provider}
 export const setDemoRole=(role:string)=>{demoRole=role}
-async function request<T>(path:string, init?:RequestInit):Promise<T> {
-  const token=accessTokenProvider?await accessTokenProvider():null
-  const response = await fetch(`${base}${path}`, { ...init, headers:{'Content-Type':'application/json', ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
-  if (!response.ok) throw new Error(await response.text() || 'No fue posible completar la operación.')
-  return response.status === 204 ? undefined as T : response.json()
+
+export class ApiError extends Error {
+  readonly status:number
+  readonly errors?:Record<string,string[]>
+  constructor(status:number, message:string, errors?:Record<string,string[]>) {
+    super(message)
+    this.name='ApiError'
+    this.status=status
+    this.errors=errors
+  }
 }
+
+const unavailable='El servicio no está disponible. Inténtalo nuevamente.'
+const genericError='No fue posible completar la operación. Inténtalo nuevamente.'
+const invalidRequest='La solicitud no es válida. Revisa los datos ingresados.'
+const conflict='La solicitud entra en conflicto con el estado actual.'
+const isRecord=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value)
+
+// Only human-readable ProblemDetails fields are eligible. Raw bodies, traces,
+// markup, file paths and diagnostic metadata never become user messages.
+function safeMessage(value:unknown):string|undefined {
+  if(typeof value!=='string')return
+  const message=value.trim()
+  if(!message||message.length>500||/[\r\n\t<>\\{}]/.test(message))return
+  if(/exception|stack\s*trace|traceback|\b\w*error\s*:|\bat\s+\S+\s*\(|\bSystem\.|\bMicrosoft\.|\bNpgsql\b|\bSQL\b|password|connection\s*string|https?:\/\/|\/(?:home|usr|var|src|app)\/|:\s*line\s*\d/i.test(message))return
+  return message
+}
+
+export async function parseApiError(response:Response):Promise<ApiError> {
+  const status=response.status
+  if(status===401)return new ApiError(status,'Tu sesión ha expirado. Inicia sesión nuevamente.')
+  if(status===403)return new ApiError(status,'No tienes permiso para realizar esta acción.')
+  if(status===404)return new ApiError(status,'No se encontró el recurso solicitado.')
+  let problem:Record<string,unknown>={}
+  try {
+    const body:unknown=await response.json()
+    if(isRecord(body))problem=body
+  } catch { /* Empty or non-JSON responses use the status-specific fallback. */ }
+  if(status>=500) {
+    const incidentId=problem.incidentId
+    const incident=typeof incidentId==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(incidentId)?` Incidente: ${incidentId}.`:''
+    return new ApiError(status,genericError+incident)
+  }
+  if(status===400||status===422) {
+    const errors:Record<string,string[]>={}
+    if(isRecord(problem.errors)) {
+      for(const [field,values] of Object.entries(problem.errors)) {
+        if(!/^[\w.[\]$-]{1,100}$/.test(field)||!Array.isArray(values))continue
+        const messages=values.map(safeMessage).filter((value):value is string=>!!value)
+        if(messages.length)Object.defineProperty(errors,field,{value:messages,enumerable:true})
+      }
+    }
+    const messages=[...new Set(Object.values(errors).flat())]
+    return new ApiError(status,messages.length?messages.join(' '):invalidRequest,messages.length?errors:undefined)
+  }
+  if(status===409)return new ApiError(status,safeMessage(problem.detail)||safeMessage(problem.title)||conflict)
+  return new ApiError(status,genericError)
+}
+
+export const apiErrorMessage=(error:unknown):string=>error instanceof ApiError?error.message:unavailable
+
+async function request<T>(path:string, init?:RequestInit):Promise<T> {
+  try {
+    const token=accessTokenProvider?await accessTokenProvider():null
+    const response = await fetch(`${base}${path}`, { ...init, headers:{'Content-Type':'application/json', ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
+    if (!response.ok) throw await parseApiError(response)
+    return response.status === 204 ? undefined as T : await response.json()
+  } catch(error) {
+    if(error instanceof ApiError)throw error
+    throw new ApiError(0,unavailable)
+  }
+}
+
+const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
+const visitPayload=({clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks}:VisitInput):VisitInput=>({clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload)})
 export const clientApi = {
   list: (search='') => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}`),
   create: (data:ClientInput) => request<Client>('/clientes', {method:'POST', body:JSON.stringify(data)}),
@@ -26,12 +95,12 @@ export const clientApi = {
 }
 export const visitApi = {
   list: (status?:number) => request<Visit[]>(`/visitas${status===undefined?'':`?status=${status}`}`),
-  create: (data:VisitInput) => request<Visit>('/visitas',{method:'POST',body:JSON.stringify(data)}),
-  update: (id:number,data:VisitInput) => request<Visit>(`/visitas/${id}`,{method:'PUT',body:JSON.stringify(data)}),
+  create: (data:VisitInput) => request<Visit>('/visitas',{method:'POST',body:JSON.stringify(visitPayload(data))}),
+  update: (id:number,data:VisitInput) => request<Visit>(`/visitas/${id}`,{method:'PUT',body:JSON.stringify(visitPayload(data))}),
   send: (id:number) => request<Visit>(`/visitas/${id}/enviar`,{method:'POST'}),
   remove: (id:number) => request<void>(`/visitas/${id}`,{method:'DELETE'}),
-  approve: (id:number,tasks:Array<{title:string;assigneeId:number;dueAt?:string|null}>) => request<Visit>(`/visitas/${id}/aprobar`,{method:'POST',body:JSON.stringify({managerId:2,additionalTasks:tasks})}),
-  requestChanges: (id:number,reason:string) => request<Visit>(`/visitas/${id}/solicitar-correccion`,{method:'POST',body:JSON.stringify({managerId:2,reason})}),
-  reject: (id:number,reason:string) => request<Visit>(`/visitas/${id}/rechazar`,{method:'POST',body:JSON.stringify({managerId:2,reason})}),
+  approve: (id:number,tasks:VisitTaskInput[]) => request<Visit>(`/visitas/${id}/aprobar`,{method:'POST',body:JSON.stringify({additionalTasks:tasks.map(taskPayload)})}),
+  requestChanges: (id:number,reason:string) => request<Visit>(`/visitas/${id}/solicitar-correccion`,{method:'POST',body:JSON.stringify({reason})}),
+  reject: (id:number,reason:string) => request<Visit>(`/visitas/${id}/rechazar`,{method:'POST',body:JSON.stringify({reason})}),
 }
 export const notificationApi = { list:()=>request<Notification[]>('/notificaciones'), markRead:(id:number)=>request<void>(`/notificaciones/${id}/leer`,{method:'POST'}) }

@@ -1,0 +1,33 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { visitApi } from '../src/api'
+import type { VisitInput } from '../src/api'
+
+const input: VisitInput = {
+  clientId: 8, contactId: null, startsAt: '2026-12-10T09:00:00-03:00', endsAt: '2026-12-10T10:00:00-03:00',
+  location: 'Santiago', objective: 'Revisar proyecto', plannedActivities: '', tasks: [{ title: 'Preparar propuesta', dueAt: null }],
+}
+afterEach(() => vi.unstubAllGlobals())
+
+test.each(['create', 'update'] as const)('%s sends only visit fields even when given response data', async operation => {
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...input, id: 12, sellerId: 7, status: 0 })))
+  vi.stubGlobal('fetch', fetch)
+  const responseData = { ...input, sellerId: 7, managerId: 2, tasks: [{ title: 'Preparar propuesta', dueAt: null, assigneeId: 7 }] }
+  const saved = operation === 'create' ? await visitApi.create(responseData) : await visitApi.update(12, responseData)
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(input)
+  expect(saved.sellerId).toBe(7)
+})
+
+test('approval sends only additional task titles and due dates', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+  vi.stubGlobal('fetch', fetch)
+  const responseTasks = [{ title: 'Incluir costos', dueAt: null, assigneeId: 7 }]
+  await visitApi.approve(12, responseTasks)
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ additionalTasks: [{ title: 'Incluir costos', dueAt: null }] })
+})
+
+test.each(['requestChanges', 'reject'] as const)('%s sends only the decision reason', async operation => {
+  const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+  vi.stubGlobal('fetch', fetch)
+  await visitApi[operation](12, 'Completar antecedentes')
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ reason: 'Completar antecedentes' })
+})
