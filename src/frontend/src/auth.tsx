@@ -18,16 +18,27 @@ function EntraStatus({onRole}:{onRole:(role:string)=>void}) {
   const {instance,accounts,inProgress}=useMsal()
   const account=accounts[0]
   useEffect(()=>{
-    let current=true
     onRole('')
     if(!account){configureApiAuth(null);return}
+    let roleLookup:Promise<string>|null=null
+    const refreshRole=async()=>{
+      if(roleLookup)return
+      const pending=actorApi.me().then(actor=>actor.roles[0]??'').catch(()=>'')
+      roleLookup=pending
+      const role=await pending
+      if(roleLookup!==pending)return
+      roleLookup=null
+      onRole(role)
+    }
     configureApiAuth(async()=>{
       const result=await instance.acquireTokenSilent({account,scopes:[apiScope!]})
       return result.accessToken
-    },()=>{if(current)onRole('')})
-    actorApi.me().then(actor=>{if(current)onRole(actor.roles[0]??'')})
-      .catch(()=>{if(current)onRole('')})
-    return ()=>{current=false;configureApiAuth(null)}
+    },()=>{
+      roleLookup=null
+      onRole('')
+    },refreshRole)
+    void refreshRole()
+    return ()=>{roleLookup=null;configureApiAuth(null)}
   },[account,instance,onRole])
   if(!account)return <button className="profile sign-in" disabled={inProgress!==InteractionStatus.None} onClick={()=>instance.loginRedirect({scopes:[apiScope!]})}><b>↗</b><div><strong>Iniciar sesión</strong><small>Microsoft Entra ID</small></div></button>
   return <button className="profile sign-in" onClick={()=>instance.logoutRedirect()}><b>{account.name?.split(' ').map(x=>x[0]).slice(0,2).join('')}</b><div><strong>{account.name}</strong><small>Cerrar sesión</small></div></button>

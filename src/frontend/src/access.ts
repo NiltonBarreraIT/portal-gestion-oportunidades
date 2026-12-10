@@ -35,4 +35,4 @@ export function canEditVisit(status: unknown): boolean {
   return status === 0 || status === "Draft" || status === 2 || status === "ChangesRequested";
 }
 
-export const visitNotEditableMessage = "Esta visita ya no puede editarse. Consulta su detalle.";
+export const visitNotEditableMessage = "Esta visita ya no puede editarse.";

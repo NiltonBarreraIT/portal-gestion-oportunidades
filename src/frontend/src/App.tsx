@@ -88,11 +88,7 @@ function Workspace() {
   };
 
   const openVisit = (visit: Visit) => {
-    if (!canCreateVisit(role)) {
-      setNotice("Consulta la planificación pendiente en Aprobaciones.");
-      return;
-    }
-    if (!canEditVisit(visit.status)) {
+    if (!canCreateVisit(role) || !canEditVisit(visit.status)) {
       setNotice(visitNotEditableMessage);
       return;
     }

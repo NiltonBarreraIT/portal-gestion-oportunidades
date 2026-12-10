@@ -69,17 +69,18 @@ test("switching from administrator to seller leaves approvals and closes the vis
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("a visit in a non-editable state shows a notice instead of opening the editor", async () => {
+test.each(["Seller", "CommercialManager"])("an approved visit shows the non-editable notice for %s", async (role) => {
   stubLists([visit(4)]);
   const user = userEvent.setup();
   render(<App />);
 
+  await user.selectOptions(screen.getByRole("combobox"), role);
   await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.click(await screen.findByText("Cliente de prueba"));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent(
-    "Esta visita ya no puede editarse. Consulta su detalle.",
+    /^Esta visita ya no puede editarse\.$/,
   );
 });
 
@@ -150,7 +151,7 @@ test("the visit modal rejects saving or sending a visit in a non-editable state"
   await user.click(sendButton);
 
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Esta visita ya no puede editarse. Consulta su detalle.",
+    /^Esta visita ya no puede editarse\.$/,
   );
   expect(update).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();

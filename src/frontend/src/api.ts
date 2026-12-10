@@ -9,10 +9,12 @@ export type Notification = { id:number; type:string; title:string; message:strin
 const base = import.meta.env.VITE_API_URL || '/api'
 let accessTokenProvider:(()=>Promise<string|null>)|null=null
 let sessionLost:(()=>void)|null=null
+let refreshRole:(()=>void)|null=null
 let demoRole='Seller'
-export const configureApiAuth=(provider:(()=>Promise<string|null>)|null, onUnauthorized:(()=>void)|null=null)=>{
+export const configureApiAuth=(provider:(()=>Promise<string|null>)|null, onUnauthorized:(()=>void)|null=null, onForbidden:(()=>void)|null=null)=>{
   accessTokenProvider=provider
   sessionLost=onUnauthorized
+  refreshRole=onForbidden
 }
 export const setDemoRole=(role:string)=>{demoRole=role}
 
@@ -84,7 +86,10 @@ async function request<T>(path:string, init?:RequestInit):Promise<T> {
     const provider=accessTokenProvider
     const token=provider?await provider():null
     const response = await fetch(`${base}${path}`, { ...init, headers:{'Content-Type':'application/json', ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
-    if(response.status===401 && provider && provider===accessTokenProvider)sessionLost?.()
+    if(provider && provider===accessTokenProvider) {
+      if(response.status===401)sessionLost?.()
+      if(response.status===403 && path!=='/me')refreshRole?.()
+    }
     if (!response.ok) throw await parseApiError(response)
     return response.status === 204 ? undefined as T : await response.json()
   } catch(error) {
