@@ -8,6 +8,7 @@ using PortalOportunidades.Api.Domain;
 using PortalOportunidades.Api.Errors;
 using PortalOportunidades.Api.Security;
 using PortalOportunidades.Api.Services;
+using PortalOportunidades.Api.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
@@ -39,6 +40,7 @@ builder.Services.AddScoped<EventRecorder>();
 builder.Services.AddScoped<AuditRecorder>();
 builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddScoped<VisitDetailQuery>();
+builder.Services.AddScoped<VisitTaskService>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
@@ -149,6 +151,17 @@ visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status
 visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery query) => {
     var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
+});
+visits.MapPatch("/{visitId:long}/tareas/{taskId:long}/estado", async (long visitId, long taskId, UpdateTaskStatusRequest request, HttpContext http, VisitTaskService service) => {
+    var result = await service.UpdateStatusAsync(visitId, taskId, request, http.Actor(), http.RequestAborted);
+    return result.Error switch {
+        TaskMutationError.NotFound => Results.NotFound(),
+        TaskMutationError.Forbidden => Results.Forbid(),
+        TaskMutationError.InvalidStatus or TaskMutationError.InvalidTransition => Results.ValidationProblem(new Dictionary<string,string[]> { ["status"] = ["La transición de estado no es válida."] }),
+        TaskMutationError.VisitNotOperable => ApiProblem.Create(409, "visit_not_operable", "La visita no permite actualizar tareas en su estado actual."),
+        TaskMutationError.Conflict => ApiProblem.Create(409, "concurrent_change", "La tarea cambió. Actualiza la vista antes de continuar."),
+        _ => Results.Ok(new { result.Task!.Id, status=result.Task.Status.ToString(), result.Task.Version, visitStatus=result.VisitStatus!.Value.ToString() })
+    };
 });
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);
 planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDbContext db) => {
