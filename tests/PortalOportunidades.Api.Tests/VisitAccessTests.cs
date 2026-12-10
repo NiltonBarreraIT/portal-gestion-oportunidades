@@ -55,45 +55,43 @@ public sealed class VisitAccessTests
     }
 
     [Fact]
-    public async Task Manager_cannot_create_edit_delete_or_send_seller_planning()
+    public async Task Manager_can_create_delegated_but_cannot_mutate_another_creators_draft()
     {
         await using var factory = new ApiFactory();
         var ids = await SeedVisits(factory);
         var manager = AsRole(factory, "CommercialManager");
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync("/api/visitas", ValidRequest())).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync($"/api/visitas/{ids.Own}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsync($"/api/visitas/{ids.Own}/enviar", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync($"/api/visitas/{ids.Own}", ValidRequest())).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await manager.PostAsJsonAsync("/api/visitas", ValidRequest(sellerId: 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.DeleteAsync($"/api/visitas/{ids.Own}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.PostAsync($"/api/visitas/{ids.Own}/enviar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.PutAsJsonAsync($"/api/visitas/{ids.Own}", ValidRequest(sellerId: 1))).StatusCode);
     }
 
     [Fact]
-    public async Task Admin_can_create_and_manage_other_sellers_drafts()
+    public async Task Admin_can_create_delegated_but_cannot_manage_another_creators_drafts()
     {
         using var factory = new ApiFactory();
         var ids = await SeedVisits(factory);
         var admin = AsRole(factory, "Administrator");
-        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/visitas", ValidRequest())).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/visitas", ValidRequest(sellerId: 1))).StatusCode);
         var updated = await admin.PutAsJsonAsync($"/api/visitas/{ids.Own}", ValidRequest());
-        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        Assert.Equal(1, (await updated.Content.ReadFromJsonAsync<Visit>())!.SellerId);
-        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/visitas/{ids.Own}/enviar", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/visitas/{ids.Other}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, updated.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"/api/visitas/{ids.Own}/enviar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/visitas/{ids.Other}")).StatusCode);
     }
 
     [Fact]
     public async Task Admin_edit_keeps_recreated_planning_tasks_assigned_to_the_visit_seller()
     {
         await using var factory = new ApiFactory();
-        var seller = AsRole(factory, "Seller");
-        var created = await seller.PostAsJsonAsync("/api/visitas", ValidRequest("Tarea original"));
+        var admin = AsRole(factory, "Administrator");
+        var created = await admin.PostAsJsonAsync("/api/visitas", ValidRequest(new[] { "Tarea original" }, 1));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var draft = (await created.Content.ReadFromJsonAsync<Visit>())!;
         var original = Assert.Single(draft.Tasks);
         Assert.Equal(draft.SellerId, original.AssigneeId);
 
-        var admin = AsRole(factory, "Administrator");
-        var updated = await admin.PutAsJsonAsync($"/api/visitas/{draft.Id}", ValidRequest("Tarea corregida", "Tarea nueva"));
+        var updated = await admin.PutAsJsonAsync($"/api/visitas/{draft.Id}", ValidRequest(new[] { "Tarea corregida", "Tarea nueva" }, 1));
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
 
         using var scope = factory.Services.CreateScope();
@@ -127,10 +125,10 @@ public sealed class VisitAccessTests
         return client;
     }
 
-    private static object ValidRequest(params string[] taskTitles)
+    private static object ValidRequest(string[]? taskTitles = null, long? sellerId = null)
     {
         var starts = DateTimeOffset.UtcNow.AddDays(3);
-        return new { clientId = 1, contactId = 1, startsAt = starts, endsAt = starts.AddHours(1), location = "Cliente", objective = "Objetivo", plannedActivities = "Actividad", tasks = taskTitles.Select(title => new { title }) };
+        return new { sellerId, clientId = 1, contactId = 1, startsAt = starts, endsAt = starts.AddHours(1), location = "Cliente", objective = "Objetivo", plannedActivities = "Actividad", tasks = (taskTitles ?? []).Select(title => new { title }) };
     }
 
     private static async Task<(long Own, long Other)> SeedVisits(ApiFactory factory, VisitStatus ownStatus = VisitStatus.Draft)

@@ -9,7 +9,8 @@ public static class VisitAccess
             ? query
             : query.Where(visit => visit.SellerId == actor.Id);
 
-    public static bool CanManageOwnVisit(CurrentActor actor, Visit visit) =>
-        actor.Role == UserRole.Administrator ||
-        actor.Role == UserRole.Seller && visit.SellerId == actor.Id;
+    public static bool CanManageDraft(CurrentActor actor, Visit visit) =>
+        visit.CreatedById.HasValue
+            ? visit.CreatedById == actor.Id
+            : actor.Role == UserRole.Seller && visit.SellerId == actor.Id;
 }
