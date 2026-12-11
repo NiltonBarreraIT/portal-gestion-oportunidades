@@ -68,7 +68,7 @@ public sealed class VisitTaskService(AppDbContext db, AuditRecorder audit)
     {
         (TaskStatus.Pending, TaskStatus.InProgress or TaskStatus.Completed) => true,
         (TaskStatus.InProgress, TaskStatus.Pending or TaskStatus.Completed) => true,
-        (TaskStatus.Completed, TaskStatus.InProgress) => true,
+        (TaskStatus.Completed, TaskStatus.Pending or TaskStatus.InProgress) => true,
         _ => false
     };
 }

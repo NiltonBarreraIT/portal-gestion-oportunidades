@@ -69,6 +69,26 @@ public sealed class VisitTaskStateTests
     }
 
     [Fact]
+    public async Task Seller_can_reopen_completed_task_as_in_progress_or_pending()
+    {
+        await using var factory = new ApiFactory();
+        var (visitId, taskId) = await Seed(factory, DateTimeOffset.UtcNow.AddHours(-1));
+        var seller = As(factory, "Seller");
+
+        var completed = await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=0 });
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+
+        var inProgress = await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=1 });
+        Assert.Equal(HttpStatusCode.OK, inProgress.StatusCode);
+
+        await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=2 });
+        var pending = await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Pending", version=3 });
+
+        Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
+        Assert.Equal("Pending", (await pending.Content.ReadFromJsonAsync<TaskResult>())!.Status);
+    }
+
+    [Fact]
     public async Task Seller_gets_not_found_when_mutating_another_sellers_task()
     {
         await using var factory=new ApiFactory();

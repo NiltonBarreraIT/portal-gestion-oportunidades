@@ -182,7 +182,8 @@ visits.MapPatch("/{visitId:long}/tareas/{taskId:long}/estado", async (long visit
     return result.Error switch {
         TaskMutationError.NotFound => Results.NotFound(),
         TaskMutationError.Forbidden => Results.Forbid(),
-        TaskMutationError.InvalidStatus or TaskMutationError.InvalidTransition => Results.ValidationProblem(new Dictionary<string,string[]> { ["status"] = ["La transición de estado no es válida."] }),
+        TaskMutationError.InvalidStatus => Results.ValidationProblem(new Dictionary<string,string[]> { ["status"] = ["Selecciona un estado de tarea válido."] }),
+        TaskMutationError.InvalidTransition => Results.ValidationProblem(new Dictionary<string,string[]> { ["status"] = ["Ese cambio no está permitido desde el estado actual. Actualiza el detalle de la visita e inténtalo nuevamente."] }),
         TaskMutationError.VisitNotOperable => ApiProblem.Create(409, "visit_not_operable", "La visita no permite actualizar tareas en su estado actual."),
         TaskMutationError.Conflict => ApiProblem.Create(409, "concurrent_change", "La tarea cambió. Actualiza la vista antes de continuar."),
         _ => Results.Ok(new { result.Task!.Id, status=result.Task.Status.ToString(), result.Task.Version, visitStatus=result.VisitStatus!.Value.ToString() })
