@@ -629,11 +629,23 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("FollowUpTaskId")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsRequired")
                         .HasColumnType("boolean");
 
                     b.Property<int>("Origin")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("ResolvedById")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -653,11 +665,18 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.HasIndex("AssigneeId");
 
+                    b.HasIndex("FollowUpTaskId");
+
+                    b.HasIndex("ResolvedById");
+
                     b.HasIndex("VisitId");
 
                     b.HasIndex("Status", "DueAt");
 
-                    b.ToTable("visit_tasks", "commercial");
+                    b.ToTable("visit_tasks", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_visit_tasks_ResolutionNote_length", "\"ResolutionNote\" IS NULL OR length(\"ResolutionNote\") <= 2000");
+                        });
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTaskComment", b =>
@@ -826,11 +845,25 @@ namespace PortalOportunidades.Api.Data.Migrations
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
                 {
+                    b.HasOne("PortalOportunidades.Api.Domain.VisitTask", "FollowUpTask")
+                        .WithMany()
+                        .HasForeignKey("FollowUpTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "ResolvedBy")
+                        .WithMany()
+                        .HasForeignKey("ResolvedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
                         .WithMany("Tasks")
                         .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("FollowUpTask");
+
+                    b.Navigation("ResolvedBy");
 
                     b.Navigation("Visit");
                 });

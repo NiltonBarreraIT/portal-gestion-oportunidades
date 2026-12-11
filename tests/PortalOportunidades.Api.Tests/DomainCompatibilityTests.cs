@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
 using DomainTaskStatus = PortalOportunidades.Api.Domain.TaskStatus;
@@ -85,6 +87,33 @@ public sealed class DomainCompatibilityTests
         Assert.NotNull(audit.FindProperty(nameof(AuditLog.MetadataJson)));
         Assert.Contains(audit.GetIndexes(), x => PropertyNames(x).SequenceEqual([
             nameof(AuditLog.VisitId), nameof(AuditLog.CreatedAt), nameof(AuditLog.Id)]));
+    }
+
+    [Fact]
+    public void Phase_five_task_resolution_has_expected_fields_indexes_and_relationships()
+    {
+        using var db = CreateContext();
+        var task = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(VisitTask))!;
+
+        var note = task.FindProperty("ResolutionNote");
+        Assert.NotNull(note);
+        Assert.Equal("text", note!.FindAnnotation(RelationalAnnotationNames.ColumnType)?.Value);
+        Assert.NotNull(task.FindProperty("ResolvedAt"));
+        Assert.NotNull(task.FindProperty("ResolvedById"));
+        Assert.NotNull(task.FindProperty("FollowUpTaskId"));
+        Assert.Contains(task.GetIndexes(), x => PropertyNames(x).SequenceEqual(["ResolvedById"]));
+        Assert.Contains(task.GetIndexes(), x => PropertyNames(x).SequenceEqual(["FollowUpTaskId"]));
+        Assert.Contains(task.GetForeignKeys(), x =>
+            x.PrincipalEntityType.ClrType == typeof(AppUser) &&
+            PropertyNames(x).SequenceEqual(["ResolvedById"]) &&
+            x.DeleteBehavior == DeleteBehavior.Restrict);
+        Assert.Contains(task.GetForeignKeys(), x =>
+            x.PrincipalEntityType.ClrType == typeof(VisitTask) &&
+            PropertyNames(x).SequenceEqual(["FollowUpTaskId"]) &&
+            x.DeleteBehavior == DeleteBehavior.Restrict);
+        Assert.Contains(task.GetCheckConstraints(), x =>
+            x.Name == "CK_visit_tasks_ResolutionNote_length" &&
+            x.Sql.Contains("2000", StringComparison.Ordinal));
     }
 
     private static AppDbContext CreateContext()
