@@ -28,6 +28,7 @@ services:
       AzureAd__Audience: ${AZURE_AD_AUDIENCE:-}
       QuotesPortal__BaseUrl: ${QUOTES_PORTAL_API_URL:-}
       QuotesPortal__ApiToken: ${QUOTES_PORTAL_API_TOKEN:-}
+      QuotesPortal__RefreshMinutes: ${QUOTES_PORTAL_REFRESH_MINUTES:-5}
     depends_on:
       postgres:
         condition: service_healthy

@@ -17,21 +17,21 @@ public sealed class QuotesPortalCatalogTests
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"quotes-catalog-{Guid.NewGuid()}").Options);
-        db.Users.Add(new AppUser { Id=7, EntraObjectId="seller-7", Email="demo@local", DisplayName="Vendedor", Role=UserRole.Seller });
+        db.Users.Add(new AppUser { Id=7, EntraObjectId="seller-7", Email="seller@example.test", DisplayName="Vendedor", Role=UserRole.Seller });
         db.Clients.Add(new Client { Id=11, TaxId="LOCAL-11", BusinessName="Cliente Central" });
         await db.SaveChangesAsync();
 
-        using var http = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath switch
+        var handler = new StubHandler(request => request.RequestUri!.AbsolutePath switch
         {
-            "/api/integration/clients" => "[{\"id\":49,\"name\":\"Cliente Central\",\"taxId\":\"\",\"isActive\":true}]",
-            "/api/integration/clients/49/contacts" => "[{\"id\":8,\"clientId\":49,\"fullName\":\"Pedro Leiva\",\"position\":\"Jefe de Operaciones\",\"email\":\"pedro@cliente.cl\",\"phone\":null,\"isPrimary\":false,\"isActive\":true}]",
+            "/api/integration/catalog" => "[{\"id\":49,\"name\":\"Cliente Central\",\"taxId\":\"\",\"isActive\":true,\"contacts\":[{\"id\":8,\"clientId\":49,\"fullName\":\"Pedro Leiva\",\"position\":\"Jefe de Operaciones\",\"email\":\"pedro@cliente.cl\",\"phone\":null,\"isPrimary\":false,\"isActive\":true}]}]",
             _ => throw new InvalidOperationException(request.RequestUri.ToString())
-        }));
+        });
+        using var http = new HttpClient(handler);
         var service = new QuotesPortalCatalog(http, Options.Create(new QuotesPortalOptions
         {
             BaseUrl="https://cotizaciones.test/api/integration",
             ApiToken="shared-token"
-        }), NullLogger<QuotesPortalCatalog>.Instance);
+        }), NullLogger<QuotesPortalCatalog>.Instance, new QuotesPortalSyncGate());
 
         var synchronized = await service.SynchronizeAsync(new CurrentActor(7,"seller-7","Vendedor",UserRole.Seller), db, CancellationToken.None);
 
@@ -41,6 +41,8 @@ public sealed class QuotesPortalCatalogTests
         Assert.Equal("EXT-49", client.TaxId);
         Assert.Equal(8, Assert.Single(client.Contacts).ExternalId);
         Assert.True(await db.ClientPortfolios.AnyAsync(x => x.ClientId == 11 && x.SellerId == 7));
+        Assert.True(await service.SynchronizeAsync(new CurrentActor(7,"seller-7","Vendedor",UserRole.Seller), db, CancellationToken.None));
+        Assert.Equal(1, handler.Calls);
     }
 
     [Fact]
@@ -50,15 +52,14 @@ public sealed class QuotesPortalCatalogTests
             .UseInMemoryDatabase($"quotes-demo-{Guid.NewGuid()}").Options);
         using var http = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath switch
         {
-            "/api/integration/clients" => "[{\"id\":49,\"name\":\"AMSA - Minera Centinela\",\"taxId\":\"\",\"isActive\":true}]",
-            "/api/integration/clients/49/contacts" => "[]",
+            "/api/integration/catalog" => "[{\"id\":49,\"name\":\"AMSA - Minera Centinela\",\"taxId\":\"\",\"isActive\":true,\"contacts\":[]}]",
             _ => throw new InvalidOperationException(request.RequestUri.ToString())
         }));
         var service = new QuotesPortalCatalog(http, Options.Create(new QuotesPortalOptions
         {
             BaseUrl="https://cotizaciones.test/api/integration",
             ApiToken="shared-token"
-        }), NullLogger<QuotesPortalCatalog>.Instance);
+        }), NullLogger<QuotesPortalCatalog>.Instance, new QuotesPortalSyncGate());
 
         var synchronized = await service.SynchronizeAsync(new CurrentActor(99,"99","Usuario demo",UserRole.Seller), db, CancellationToken.None);
 
@@ -69,8 +70,10 @@ public sealed class QuotesPortalCatalogTests
 
     private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
     {
+        public int Calls { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Calls++;
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             Assert.Equal("shared-token", request.Headers.Authorization?.Parameter);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

@@ -43,6 +43,7 @@ builder.Services.AddScoped<VisitDetailQuery>();
 builder.Services.AddScoped<VisitTaskService>();
 builder.Services.AddScoped<VisitInteractionService>();
 builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
+builder.Services.AddSingleton<QuotesPortalSyncGate>();
 builder.Services.AddHttpClient<QuotesPortalCatalog>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
@@ -109,7 +110,8 @@ clients.MapGet("/", async (HttpContext http, AppDbContext db, QuotesPortalCatalo
     var actor = http.Actor();
     await catalog.SynchronizeAsync(actor, db, http.RequestAborted);
     var query = db.Clients.AsNoTracking().Include(x => x.Contacts).AsQueryable();
-    if (actor.Role == Seller && await db.Users.AnyAsync(x => x.Id == actor.Id)) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
+    var actorEmail = actor.Role == Seller ? await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleOrDefaultAsync() : null;
+    if (actor.Role == Seller && actorEmail is not null && !actorEmail.EndsWith("@local")) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
     if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.BusinessName.ToLower().Contains(search.ToLower()) || x.TaxId.Contains(search));
     return await query.OrderBy(x => x.BusinessName).ToListAsync();
 });
@@ -304,7 +306,8 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
 }
 static Task<bool> CanUseClientAsync(long clientId, CurrentActor actor, AppDbContext db) => CanSellerUseClientAsync(clientId, actor.Id, db);
 static async Task<bool> CanSellerUseClientAsync(long clientId, long sellerId, AppDbContext db) {
-    if (!await db.Users.AnyAsync(x => x.Id == sellerId)) return await db.Clients.AnyAsync(x => x.Id == clientId);
+    var email = await db.Users.Where(x => x.Id == sellerId).Select(x => x.Email).SingleOrDefaultAsync();
+    if (email is null || email.EndsWith("@local")) return await db.Clients.AnyAsync(x => x.Id == clientId);
     return await db.Clients.AnyAsync(x => x.Id == clientId && (x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == clientId && p.SellerId == sellerId)));
 }
 static async Task<long> ResolveSellerId(CreateVisitRequest request, CurrentActor actor, AppDbContext db, Dictionary<string,string[]> errors) {

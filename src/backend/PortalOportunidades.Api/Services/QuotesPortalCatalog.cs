@@ -5,15 +5,26 @@ using Microsoft.Extensions.Options;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
 using PortalOportunidades.Api.Security;
+using System.Collections.Concurrent;
 
 namespace PortalOportunidades.Api.Services;
 
-public sealed class QuotesPortalOptions { public string BaseUrl { get; set; } = ""; public string ApiToken { get; set; } = ""; }
+public sealed class QuotesPortalOptions { public string BaseUrl { get; set; } = ""; public string ApiToken { get; set; } = ""; public int RefreshMinutes { get; set; } = 5; }
 public sealed record MasterClient(long Id, string Name, string TaxId, bool IsActive);
 public sealed record MasterContact(long Id, long ClientId, string FullName, string? Position, string? Email, string? Phone, bool IsPrimary, bool IsActive);
+public sealed record MasterCatalogClient(long Id, string Name, string TaxId, bool IsActive, List<MasterContact> Contacts);
 public sealed record MasterContactInput(string FullName,string? Position,string? Email,string? Phone);
 
-public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOptions> configuration, ILogger<QuotesPortalCatalog> logger)
+public sealed class QuotesPortalSyncGate
+{
+    private readonly ConcurrentDictionary<string,DateTimeOffset> refreshed = new();
+    private readonly ConcurrentDictionary<string,SemaphoreSlim> locks = new();
+    public bool IsFresh(string key,TimeSpan duration)=>refreshed.TryGetValue(key,out var value)&&DateTimeOffset.UtcNow-value<duration;
+    public SemaphoreSlim LockFor(string key)=>locks.GetOrAdd(key,_=>new SemaphoreSlim(1,1));
+    public void MarkFresh(string key)=>refreshed[key]=DateTimeOffset.UtcNow;
+}
+
+public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOptions> configuration, ILogger<QuotesPortalCatalog> logger, QuotesPortalSyncGate gate)
 {
     private readonly QuotesPortalOptions options = configuration.Value;
     public bool IsConfigured => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _) && !string.IsNullOrWhiteSpace(options.ApiToken);
@@ -21,16 +32,31 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
     public async Task<bool> SynchronizeAsync(CurrentActor actor, AppDbContext db, CancellationToken cancellationToken)
     {
         if (!IsConfigured) return false;
+        var email = await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleOrDefaultAsync(cancellationToken);
+        var hasRegisteredSeller = actor.Role == UserRole.Seller && !string.IsNullOrWhiteSpace(email);
+        var isDemoSeller = hasRegisteredSeller && email!.EndsWith("@local", StringComparison.OrdinalIgnoreCase);
+        var hasPortfolioSeller = hasRegisteredSeller && !isDemoSeller;
+        var query = hasRegisteredSeller && !isDemoSeller ? $"?sellerEmail={Uri.EscapeDataString(email!)}" : "";
+        var cacheKey = string.IsNullOrEmpty(query) ? "all" : query;
+        var freshness = TimeSpan.FromMinutes(Math.Clamp(options.RefreshMinutes,1,60));
+        if (gate.IsFresh(cacheKey,freshness)) return true;
+        var syncLock = gate.LockFor(cacheKey);
+        await syncLock.WaitAsync(cancellationToken);
         try
         {
-            var email = await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleOrDefaultAsync(cancellationToken);
-            var hasRegisteredSeller = actor.Role == UserRole.Seller && !string.IsNullOrWhiteSpace(email);
-            var isDemoSeller = hasRegisteredSeller && email!.EndsWith("@local", StringComparison.OrdinalIgnoreCase);
-            var query = hasRegisteredSeller && !isDemoSeller ? $"?sellerEmail={Uri.EscapeDataString(email!)}" : "";
-            var masters = await GetAsync<List<MasterClient>>($"clients{query}", cancellationToken) ?? [];
-            if(hasRegisteredSeller)
+            if (gate.IsFresh(cacheKey,freshness)) return true;
+            List<MasterCatalogClient> catalog;
+            try { catalog = await GetAsync<List<MasterCatalogClient>>($"catalog{query}", cancellationToken) ?? []; }
+            catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                var legacyClients = await GetAsync<List<MasterClient>>($"clients{query}", cancellationToken) ?? [];
+                catalog=[];
+                foreach(var client in legacyClients)
+                    catalog.Add(new MasterCatalogClient(client.Id,client.Name,client.TaxId,client.IsActive,await GetAsync<List<MasterContact>>($"clients/{client.Id}/contacts",cancellationToken)??[]));
+            }
+            if(hasPortfolioSeller)
                 db.ClientPortfolios.RemoveRange(await db.ClientPortfolios.Where(x=>x.SellerId==actor.Id).ToListAsync(cancellationToken));
-            foreach (var master in masters)
+            foreach (var master in catalog)
             {
                 var client = await db.Clients.Include(x => x.Contacts).SingleOrDefaultAsync(x => x.ExternalId == master.Id, cancellationToken);
                 client ??= await FindExistingClientAsync(master, db, cancellationToken);
@@ -40,24 +66,24 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
                     db.Clients.Add(client);
                 }
                 else { client.ExternalId=master.Id; client.BusinessName=master.Name; client.TaxId=ExternalTaxId(master); client.IsActive=master.IsActive; }
-                var contacts = await GetAsync<List<MasterContact>>($"clients/{master.Id}/contacts", cancellationToken) ?? [];
-                foreach (var item in contacts)
+                foreach (var item in master.Contacts)
                 {
                     var contact = client.Contacts.SingleOrDefault(x => x.ExternalId == item.Id) ?? FindExistingContact(client, item);
                     if (contact is null) client.Contacts.Add(new Contact { ExternalId=item.Id, FullName=item.FullName, Position=item.Position, Email=item.Email, Phone=item.Phone, IsActive=item.IsActive });
                     else { contact.ExternalId=item.Id; contact.FullName=item.FullName; contact.Position=item.Position; contact.Email=item.Email; contact.Phone=item.Phone; contact.IsActive=item.IsActive; }
                 }
-                var activeContactIds=contacts.Select(x=>x.Id).ToHashSet();
+                var activeContactIds=master.Contacts.Select(x=>x.Id).ToHashSet();
                 foreach(var contact in client.Contacts.Where(x=>x.ExternalId.HasValue&&!activeContactIds.Contains(x.ExternalId.Value))) contact.IsActive=false;
-                if(hasRegisteredSeller) db.ClientPortfolios.Add(new ClientPortfolio { Client=client,SellerId=actor.Id });
+                if(hasPortfolioSeller) db.ClientPortfolios.Add(new ClientPortfolio { Client=client,SellerId=actor.Id });
             }
             if (actor.Role != UserRole.Seller)
             {
-                var activeExternalIds = masters.Select(x => x.Id).ToHashSet();
+                var activeExternalIds = catalog.Select(x => x.Id).ToHashSet();
                 var missingClients = await db.Clients.Where(x => x.ExternalId.HasValue && !activeExternalIds.Contains(x.ExternalId.Value)).ToListAsync(cancellationToken);
                 foreach (var client in missingClients) client.IsActive = false;
             }
             await db.SaveChangesAsync(cancellationToken);
+            gate.MarkFresh(cacheKey);
             return true;
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -65,6 +91,7 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             logger.LogWarning("No fue posible sincronizar el catálogo maestro de Cotizaciones: {ErrorType}", exception.GetType().Name);
             return false;
         }
+        finally { syncLock.Release(); }
     }
 
     public async Task<MasterContact?> CreateContactAsync(long externalClientId, MasterContactInput request, CancellationToken cancellationToken)
@@ -90,8 +117,8 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",options.ApiToken);
         return request;
     }
-    private static string ExternalTaxId(MasterClient client)=>string.IsNullOrWhiteSpace(client.TaxId)?$"EXT-{client.Id}":client.TaxId.Trim();
-    private static async Task<Client?> FindExistingClientAsync(MasterClient master, AppDbContext db, CancellationToken cancellationToken)
+    private static string ExternalTaxId(MasterCatalogClient client)=>string.IsNullOrWhiteSpace(client.TaxId)?$"EXT-{client.Id}":client.TaxId.Trim();
+    private static async Task<Client?> FindExistingClientAsync(MasterCatalogClient master, AppDbContext db, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(master.TaxId))
         {
