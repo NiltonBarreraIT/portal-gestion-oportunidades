@@ -42,6 +42,8 @@ builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddScoped<VisitDetailQuery>();
 builder.Services.AddScoped<VisitTaskService>();
 builder.Services.AddScoped<VisitInteractionService>();
+builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
+builder.Services.AddHttpClient<QuotesPortalCatalog>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
@@ -98,12 +100,18 @@ notifications.MapPost("/{id:long}/leer", async (long id, HttpContext http, AppDb
 });
 
 var clients = secured.MapGroup("/clientes").AllowRoles(Seller, CommercialManager, Administrator, Board);
-clients.MapGet("/", async (AppDbContext db, string? search) => {
+clients.MapGet("/", async (HttpContext http, AppDbContext db, QuotesPortalCatalog catalog, string? search) => {
+    var actor = http.Actor();
+    await catalog.SynchronizeAsync(actor, db, http.RequestAborted);
     var query = db.Clients.AsNoTracking().Include(x => x.Contacts).AsQueryable();
+    if (actor.Role == Seller) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
     if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.BusinessName.ToLower().Contains(search.ToLower()) || x.TaxId.Contains(search));
     return await query.OrderBy(x => x.BusinessName).ToListAsync();
 });
-clients.MapGet("/{id:long}", async (long id, AppDbContext db) => {
+clients.MapGet("/{id:long}", async (long id, HttpContext http, AppDbContext db, QuotesPortalCatalog catalog) => {
+    var actor = http.Actor();
+    await catalog.SynchronizeAsync(actor, db, http.RequestAborted);
+    if (actor.Role == Seller && !await CanUseClientAsync(id, actor, db)) return Results.NotFound();
     var client = await db.Clients.AsNoTracking().Include(x => x.Contacts).SingleOrDefaultAsync(x => x.Id == id);
     return client is null ? Results.NotFound() : Results.Ok(client);
 });
@@ -124,10 +132,18 @@ clients.MapDelete("/{id:long}", async (long id, AppDbContext db) => {
     var client = await db.Clients.FindAsync(id); if (client is null) return Results.NotFound();
     client.IsActive = false; await db.SaveChangesAsync(); return Results.NoContent();
 }).AllowRoles(Seller, CommercialManager, Administrator);
-clients.MapPost("/{clientId:long}/contactos", async (long clientId, ContactRequest request, AppDbContext db) => {
-    if (!await db.Clients.AnyAsync(x => x.Id == clientId)) return Results.NotFound();
+clients.MapPost("/{clientId:long}/contactos", async (long clientId, ContactRequest request, HttpContext http, AppDbContext db, QuotesPortalCatalog catalog) => {
+    var actor = http.Actor();
+    var client = await db.Clients.SingleOrDefaultAsync(x => x.Id == clientId); if (client is null) return Results.NotFound();
+    if (actor.Role == Seller && !await CanUseClientAsync(clientId, actor, db)) return Results.NotFound();
     var errors = ValidateContact(request); if (errors.Count > 0) return Results.ValidationProblem(errors);
-    var contact = new Contact { ClientId = clientId, FullName = request.FullName.Trim(), Position = request.Position?.Trim(), Email = request.Email?.Trim(), Phone = request.Phone?.Trim() };
+    MasterContact? master = null;
+    if (client.ExternalId.HasValue)
+    {
+        try { master = await catalog.CreateContactAsync(client.ExternalId.Value, new MasterContactInput(request.FullName.Trim(), request.Position?.Trim(), request.Email?.Trim(), request.Phone?.Trim()), http.RequestAborted); }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return ApiProblem.Create(StatusCodes.Status503ServiceUnavailable, "quotes_portal_unavailable", "No fue posible guardar el contacto en el portal de cotizaciones."); }
+    }
+    var contact = new Contact { ClientId = clientId, ExternalId=master?.Id, FullName = master?.FullName ?? request.FullName.Trim(), Position = master?.Position ?? request.Position?.Trim(), Email = master?.Email ?? request.Email?.Trim(), Phone = master?.Phone ?? request.Phone?.Trim() };
     db.Contacts.Add(contact); await db.SaveChangesAsync();
     return Results.Created($"/api/clientes/{clientId}/contactos/{contact.Id}", contact);
 }).AllowRoles(Seller, CommercialManager, Administrator);
@@ -182,8 +198,9 @@ visits.MapPost("/{visitId:long}/tareas", async (long visitId, AddBoardTaskReques
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);
 planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDbContext db) => {
     var actor = http.Actor();
-    var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
+    var errors = new Dictionary<string,string[]>();
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
+    errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = sellerId, CreatedById = actor.Id, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location.Trim(), Objective = request.Objective.Trim(), PlannedActivities = request.PlannedActivities.Trim() };
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title.Trim(), AssigneeId = sellerId, CreatedById = actor.Id, DueAt = item.DueAt?.ToUniversalTime() });
     db.Visits.Add(visit); await db.SaveChangesAsync(); return Results.Created($"/api/visitas/{visit.Id}", visit);
@@ -193,8 +210,9 @@ planning.MapPut("/{id:long}", async (long id, CreateVisitRequest request, HttpCo
     var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (!VisitAccess.CanManageDraft(actor, visit)) return Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_editable", "La visita no se puede editar en su estado actual.");
-    var errors = await ValidateVisit(request, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
+    var errors = new Dictionary<string,string[]>();
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
+    errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.SellerId=sellerId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     // A tasks-only edit must also check the visit state during SaveChanges.
     db.Entry(visit).Property(x => x.Objective).IsModified = true;
@@ -268,9 +286,10 @@ static Dictionary<string, string[]> ValidateContact(ContactRequest request) {
     if (!string.IsNullOrWhiteSpace(request.Email) && !request.Email.Contains('@')) errors["email"] = ["Ingresa un correo válido."];
     return errors;
 }
-static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest request, AppDbContext db) {
+static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest request, long sellerId, AppDbContext db) {
     var errors=new Dictionary<string,string[]>();
     if(!await db.Clients.AnyAsync(x=>x.Id==request.ClientId&&x.IsActive)) errors["clientId"]=["El cliente no existe o está inactivo."];
+    else if(!await CanSellerUseClientAsync(request.ClientId, sellerId, db)) errors["clientId"]=["El cliente no pertenece a la cartera del vendedor."];
     if(request.ContactId.HasValue&&!await db.Contacts.AnyAsync(x=>x.Id==request.ContactId&&x.ClientId==request.ClientId&&x.IsActive)) errors["contactId"]=["El contacto no pertenece al cliente seleccionado."];
     if(request.EndsAt<=request.StartsAt) errors["endsAt"]=["La hora de término debe ser posterior al inicio."];
     if(string.IsNullOrWhiteSpace(request.Objective)) errors["objective"]=["El objetivo es obligatorio."];
@@ -278,6 +297,8 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
     if(request.Tasks.Any(x=>string.IsNullOrWhiteSpace(x.Title))) errors["tasks"]=["Todas las tareas deben tener una descripción."];
     return errors;
 }
+static Task<bool> CanUseClientAsync(long clientId, CurrentActor actor, AppDbContext db) => CanSellerUseClientAsync(clientId, actor.Id, db);
+static Task<bool> CanSellerUseClientAsync(long clientId, long sellerId, AppDbContext db) => db.Clients.AnyAsync(x => x.Id == clientId && (x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == clientId && p.SellerId == sellerId)));
 static async Task<long> ResolveSellerId(CreateVisitRequest request, CurrentActor actor, AppDbContext db, Dictionary<string,string[]> errors) {
     if (actor.Role == Seller) return actor.Id;
     if (!request.SellerId.HasValue || !await db.Users.AnyAsync(x => x.Id == request.SellerId && x.Role == Seller && x.IsActive)) {

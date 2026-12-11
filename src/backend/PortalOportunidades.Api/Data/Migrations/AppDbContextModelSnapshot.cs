@@ -132,6 +132,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("ExternalId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Industry")
                         .HasColumnType("text");
 
@@ -152,10 +155,28 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.HasIndex("BusinessName");
 
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
+
                     b.HasIndex("TaxId")
                         .IsUnique();
 
                     b.ToTable("clients", "commercial");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.ClientPortfolio", b =>
+                {
+                    b.Property<long>("ClientId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ClientId", "SellerId");
+
+                    b.HasIndex("SellerId");
+
+                    b.ToTable("client_portfolios", "commercial");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Contact", b =>
@@ -171,6 +192,9 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.Property<string>("Email")
                         .HasColumnType("text");
+
+                    b.Property<long?>("ExternalId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("FullName")
                         .IsRequired()
@@ -190,6 +214,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.HasIndex("ClientId");
 
                     b.HasIndex("Email");
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
 
                     b.ToTable("contacts", "commercial");
                 });
@@ -532,6 +559,25 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.ClientPortfolio", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Seller");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Contact", b =>

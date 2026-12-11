@@ -1,0 +1,58 @@
+using System.Net;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using PortalOportunidades.Api.Data;
+using PortalOportunidades.Api.Domain;
+using PortalOportunidades.Api.Security;
+using PortalOportunidades.Api.Services;
+
+namespace PortalOportunidades.Api.Tests;
+
+public sealed class QuotesPortalCatalogTests
+{
+    [Fact]
+    public async Task Sync_reuses_existing_client_and_populates_contacts_and_portfolio()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"quotes-catalog-{Guid.NewGuid()}").Options);
+        db.Users.Add(new AppUser { Id=7, EntraObjectId="seller-7", Email="demo@local", DisplayName="Vendedor", Role=UserRole.Seller });
+        db.Clients.Add(new Client { Id=11, TaxId="LOCAL-11", BusinessName="Cliente Central" });
+        await db.SaveChangesAsync();
+
+        using var http = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/integration/clients" => "[{\"id\":49,\"name\":\"Cliente Central\",\"taxId\":\"\",\"isActive\":true}]",
+            "/api/integration/clients/49/contacts" => "[{\"id\":8,\"clientId\":49,\"fullName\":\"Pedro Leiva\",\"position\":\"Jefe de Operaciones\",\"email\":\"pedro@cliente.cl\",\"phone\":null,\"isPrimary\":false,\"isActive\":true}]",
+            _ => throw new InvalidOperationException(request.RequestUri.ToString())
+        }));
+        var service = new QuotesPortalCatalog(http, Options.Create(new QuotesPortalOptions
+        {
+            BaseUrl="https://cotizaciones.test/api/integration",
+            ApiToken="shared-token"
+        }), NullLogger<QuotesPortalCatalog>.Instance);
+
+        var synchronized = await service.SynchronizeAsync(new CurrentActor(7,"seller-7","Vendedor",UserRole.Seller), db, CancellationToken.None);
+
+        Assert.True(synchronized);
+        var client = await db.Clients.Include(x => x.Contacts).SingleAsync();
+        Assert.Equal(49, client.ExternalId);
+        Assert.Equal("EXT-49", client.TaxId);
+        Assert.Equal(8, Assert.Single(client.Contacts).ExternalId);
+        Assert.True(await db.ClientPortfolios.AnyAsync(x => x.ClientId == 11 && x.SellerId == 7));
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal("shared-token", request.Headers.Authorization?.Parameter);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(response(request), Encoding.UTF8, "application/json")
+            });
+        }
+    }
+}

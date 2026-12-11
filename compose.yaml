@@ -26,6 +26,8 @@ services:
       AzureAd__TenantId: ${AZURE_AD_TENANT_ID:-}
       AzureAd__ClientId: ${AZURE_AD_CLIENT_ID:-}
       AzureAd__Audience: ${AZURE_AD_AUDIENCE:-}
+      QuotesPortal__BaseUrl: ${QUOTES_PORTAL_API_URL:-}
+      QuotesPortal__ApiToken: ${QUOTES_PORTAL_API_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
