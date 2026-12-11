@@ -51,6 +51,11 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+if (developmentAuth)
+{
+    using var scope = app.Services.CreateScope();
+    await EnsureDevelopmentActorsAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+}
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
 {
@@ -309,6 +314,17 @@ static async Task<long> ResolveSellerId(CreateVisitRequest request, CurrentActor
         return 0;
     }
     return request.SellerId.Value;
+}
+static async Task EnsureDevelopmentActorsAsync(AppDbContext db) {
+    var actors = new[] {
+        new AppUser { Id=1, EntraObjectId="demo-1", Email="demo-seller@local", DisplayName="Vendedor de demostración", Role=Seller },
+        new AppUser { Id=2, EntraObjectId="demo-2", Email="demo-manager@local", DisplayName="Gerente de demostración", Role=CommercialManager },
+        new AppUser { Id=3, EntraObjectId="demo-3", Email="demo-board@local", DisplayName="Directorio de demostración", Role=Board },
+        new AppUser { Id=99, EntraObjectId="demo-99", Email="demo-admin@local", DisplayName="Administrador de demostración", Role=Administrator }
+    };
+    var existingIds = await db.Users.Where(x => actors.Select(a => a.Id).Contains(x.Id)).Select(x => x.Id).ToListAsync();
+    db.Users.AddRange(actors.Where(x => !existingIds.Contains(x.Id)));
+    if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
 }
 static IResult InteractionHttpResult(InteractionResult result) => result.Error switch {
     InteractionError.NotFound => Results.NotFound(),
