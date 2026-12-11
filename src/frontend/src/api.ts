@@ -65,6 +65,7 @@ export async function parseApiError(response:Response):Promise<ApiError> {
   if(status===401)return new ApiError(status,'Tu sesión ha expirado. Inicia sesión nuevamente.')
   if(status===403)return new ApiError(status,'No tienes permiso para realizar esta acción.')
   if(status===404)return new ApiError(status,'No se encontró el recurso solicitado.')
+  if(status===413)return new ApiError(status,'El archivo supera el máximo permitido de 10 MB.')
   let problem:Record<string,unknown>={}
   try {
     const body:unknown=await response.json()

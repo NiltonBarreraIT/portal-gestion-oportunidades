@@ -22,6 +22,7 @@ describe('safe API errors from real Responses', () => {
     [401, 'Tu sesión ha expirado. Inicia sesión nuevamente.'],
     [403, 'No tienes permiso para realizar esta acción.'],
     [404, 'No se encontró el recurso solicitado.'],
+    [413, 'El archivo supera el máximo permitido de 10 MB.'],
     [409, 'La solicitud entra en conflicto con el estado actual.'],
     [400, 'La solicitud no es válida. Revisa los datos ingresados.'],
     [422, 'La solicitud no es válida. Revisa los datos ingresados.'],
