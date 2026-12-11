@@ -227,7 +227,7 @@ test("retry after failed send uses the same new draft", async () => {
   const send = vi.spyOn(visitApi, "send").mockRejectedValueOnce(new Error()).mockResolvedValue(visit(1));
   const user = userEvent.setup();
   render(<VisitModal initialDate="2026-12-09" initialClient={client.businessName} onClose={vi.fn()} onSaved={vi.fn()} />);
-  await screen.findByRole("option", { name: client.businessName });
+  await screen.findByDisplayValue(client.businessName);
   fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "09:30" } });
   fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "10:30" } });
   await user.type(screen.getByLabelText("Lugar o modalidad"), "Santiago");

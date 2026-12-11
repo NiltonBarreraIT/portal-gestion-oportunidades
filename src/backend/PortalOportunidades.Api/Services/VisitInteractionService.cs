@@ -86,6 +86,32 @@ public sealed class VisitInteractionService(AppDbContext db, AuditRecorder audit
         catch (IdempotencyConflictException) { return new(InteractionError.Conflict); }
     }
 
+    public async Task<InteractionResult> AddFieldTaskAsync(long visitId, AddBoardTaskRequest request, string key, CurrentActor actor, CancellationToken token)
+    {
+        var description=request.Description?.Trim();
+        if(string.IsNullOrEmpty(description)||description.Length>500)return new(InteractionError.Invalid);
+        var visit=await db.Visits.SingleOrDefaultAsync(x=>x.Id==visitId,token);
+        if(visit is null||actor.Role==UserRole.Seller&&visit.SellerId!=actor.Id)return new(InteractionError.NotFound);
+        if(actor.Role!=UserRole.Seller)return new(InteractionError.Forbidden);
+        if(DateTimeOffset.UtcNow<visit.StartsAt)return new(InteractionError.VisitNotOperable);
+        if(!Operable(visit.Status))return new(InteractionError.VisitNotOperable);
+        try
+        {
+            var result=await idempotency.ExecutePersistedAsync(actor.Id,$"field-task:{visitId}",key,new { description,request.DueAt },async ct=>
+            {
+                var task=new VisitTask { VisitId=visit.Id,Title=description,AssigneeId=visit.SellerId,CreatedById=actor.Id,Origin=TaskOrigin.Field,DueAt=request.DueAt?.ToUniversalTime() };
+                db.VisitTasks.Add(task);
+                if(DateTimeOffset.UtcNow>=visit.EndsAt)visit.Status=VisitStatus.ReportPending;else if(visit.Status is VisitStatus.Approved or VisitStatus.InPreparation)visit.Status=VisitStatus.InExecution;
+                await db.SaveChangesAsync(ct);
+                audit.Record(actor,"visit_task.field_added","VisitTask",task.Id.ToString(),visit.Id,new { taskId=task.Id,origin="Field" });
+                var payload=new InteractionPayload(task.Id,task.Title,actor.Id,task.CreatedAt,visit.Status.ToString(),task.Version,task.Origin.ToString(),task.IsRequired,task.AssigneeId);
+                return new IdempotentResource<InteractionPayload>(payload,task.Id,JsonSerializer.Serialize(payload));
+            },record=>JsonSerializer.Deserialize<InteractionPayload>(record.ResponseJson!)!,token);
+            return new(InteractionError.None,result.Value);
+        }
+        catch(IdempotencyConflictException){return new(InteractionError.Conflict);}
+    }
+
     private void MoveVisitForSellerActivity(Visit visit, CurrentActor actor, DateTimeOffset now)
     {
         if (actor.Role != UserRole.Seller || visit.SellerId != actor.Id) return;

@@ -42,6 +42,7 @@ builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddScoped<VisitDetailQuery>();
 builder.Services.AddScoped<VisitTaskService>();
 builder.Services.AddScoped<VisitInteractionService>();
+builder.Services.AddScoped<VisitReportService>();
 builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
 builder.Services.AddSingleton<QuotesPortalSyncGate>();
 builder.Services.AddHttpClient<QuotesPortalCatalog>(client => client.Timeout = TimeSpan.FromSeconds(10));
@@ -201,6 +202,22 @@ visits.MapPost("/{visitId:long}/tareas", async (long visitId, AddBoardTaskReques
     var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
     if (string.IsNullOrWhiteSpace(key)) return Results.ValidationProblem(new Dictionary<string,string[]> { ["Idempotency-Key"] = ["La clave de idempotencia es obligatoria."] });
     return InteractionHttpResult(await service.AddBoardTaskAsync(visitId, request, key, http.Actor(), http.RequestAborted));
+});
+visits.MapPost("/{visitId:long}/tareas-terreno", async (long visitId, AddBoardTaskRequest request, HttpContext http, VisitInteractionService service) => {
+    var key=http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if(string.IsNullOrWhiteSpace(key))return Results.ValidationProblem(new Dictionary<string,string[]> { ["Idempotency-Key"]=["La clave de idempotencia es obligatoria."] });
+    return InteractionHttpResult(await service.AddFieldTaskAsync(visitId,request,key,http.Actor(),http.RequestAborted));
+});
+visits.MapPut("/{visitId:long}/informe", async (long visitId, SaveVisitReportRequest request, HttpContext http, VisitReportService service) => {
+    var result=await service.SaveAsync(visitId,request,http.Actor(),http.RequestAborted);
+    return result.Error switch {
+        ReportMutationError.NotFound=>Results.NotFound(),
+        ReportMutationError.Forbidden=>Results.Forbid(),
+        ReportMutationError.TooEarly=>ApiProblem.Create(409,"report_too_early","El informe se habilita cuando comienza la visita."),
+        ReportMutationError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita no permite registrar un informe en su estado actual."),
+        ReportMutationError.Invalid=>Results.ValidationProblem(new Dictionary<string,string[]> { ["report"]=["El informe contiene campos demasiado extensos."] }),
+        _=>Results.Ok(new { report=result.Report,status=result.VisitStatus!.Value.ToString() })
+    };
 });
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);
 planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDbContext db) => {

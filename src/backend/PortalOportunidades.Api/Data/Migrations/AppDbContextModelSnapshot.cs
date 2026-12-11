@@ -469,6 +469,73 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("visit_comments", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitReport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ActivitiesPerformed")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Agreements")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Needs")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NextSteps")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Observations")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UpdatedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VisitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedById");
+
+                    b.HasIndex("VisitId")
+                        .IsUnique();
+
+                    b.ToTable("visit_reports", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_visit_reports_Activities_length", "length(\"ActivitiesPerformed\") <= 8000");
+
+                            t.HasCheckConstraint("CK_visit_reports_Agreements_length", "length(\"Agreements\") <= 8000");
+
+                            t.HasCheckConstraint("CK_visit_reports_Needs_length", "length(\"Needs\") <= 8000");
+
+                            t.HasCheckConstraint("CK_visit_reports_NextSteps_length", "length(\"NextSteps\") <= 4000");
+
+                            t.HasCheckConstraint("CK_visit_reports_Observations_length", "length(\"Observations\") <= 4000");
+
+                            t.HasCheckConstraint("CK_visit_reports_Summary_length", "length(\"Summary\") <= 4000");
+                        });
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
                 {
                     b.Property<long>("Id")
@@ -646,6 +713,25 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("Visit");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitReport", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
+                        .WithOne("Report")
+                        .HasForeignKey("PortalOportunidades.Api.Domain.VisitReport", "VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("UpdatedBy");
+
+                    b.Navigation("Visit");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
                 {
                     b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
@@ -684,6 +770,8 @@ namespace PortalOportunidades.Api.Data.Migrations
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.Navigation("Comments");
+
+                    b.Navigation("Report");
 
                     b.Navigation("Tasks");
                 });

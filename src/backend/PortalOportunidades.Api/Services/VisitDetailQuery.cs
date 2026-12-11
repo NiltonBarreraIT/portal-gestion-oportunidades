@@ -14,6 +14,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
             .Include(x => x.Client).Include(x => x.Contact)
             .Include(x => x.Tasks).ThenInclude(x => x.Comments)
             .Include(x => x.Comments)
+            .Include(x => x.Report)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (visit is null || visit.Client is null) return null;
 
@@ -36,6 +37,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var board = actor.Role == UserRole.Board;
         var canManageDraft = (visit.Status is VisitStatus.Draft or VisitStatus.ChangesRequested) && VisitAccess.CanManageDraft(actor, visit);
         var canDecide = visit.Status == VisitStatus.PendingApproval && actor.Role is UserRole.CommercialManager or UserRole.Administrator or UserRole.Board;
+        var canEditReport = sellerOwns && DateTimeOffset.UtcNow >= visit.StartsAt && operational;
 
         return new VisitDetailDto(
             visit.Id, visit.Status,
@@ -50,7 +52,8 @@ public sealed class VisitDetailQuery(AppDbContext db)
                 task.Id, task.Title, User(task.AssigneeId), task.Origin.ToString(), task.Status.ToString(), task.IsRequired, task.DueAt, task.Version,
                 task.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList())).ToList(),
             visit.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList(),
+            visit.Report is null ? null : new VisitReportDto(visit.Report.Id,visit.Report.Summary,visit.Report.ActivitiesPerformed,visit.Report.Needs,visit.Report.Agreements,visit.Report.NextSteps,visit.Report.Observations,visit.Report.UpdatedAt),
             history,
-            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), false));
+            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, false));
     }
 }
