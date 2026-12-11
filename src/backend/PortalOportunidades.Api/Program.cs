@@ -104,7 +104,7 @@ clients.MapGet("/", async (HttpContext http, AppDbContext db, QuotesPortalCatalo
     var actor = http.Actor();
     await catalog.SynchronizeAsync(actor, db, http.RequestAborted);
     var query = db.Clients.AsNoTracking().Include(x => x.Contacts).AsQueryable();
-    if (actor.Role == Seller) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
+    if (actor.Role == Seller && await db.Users.AnyAsync(x => x.Id == actor.Id)) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
     if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.BusinessName.ToLower().Contains(search.ToLower()) || x.TaxId.Contains(search));
     return await query.OrderBy(x => x.BusinessName).ToListAsync();
 });
@@ -298,7 +298,10 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
     return errors;
 }
 static Task<bool> CanUseClientAsync(long clientId, CurrentActor actor, AppDbContext db) => CanSellerUseClientAsync(clientId, actor.Id, db);
-static Task<bool> CanSellerUseClientAsync(long clientId, long sellerId, AppDbContext db) => db.Clients.AnyAsync(x => x.Id == clientId && (x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == clientId && p.SellerId == sellerId)));
+static async Task<bool> CanSellerUseClientAsync(long clientId, long sellerId, AppDbContext db) {
+    if (!await db.Users.AnyAsync(x => x.Id == sellerId)) return await db.Clients.AnyAsync(x => x.Id == clientId);
+    return await db.Clients.AnyAsync(x => x.Id == clientId && (x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == clientId && p.SellerId == sellerId)));
+}
 static async Task<long> ResolveSellerId(CreateVisitRequest request, CurrentActor actor, AppDbContext db, Dictionary<string,string[]> errors) {
     if (actor.Role == Seller) return actor.Id;
     if (!request.SellerId.HasValue || !await db.Users.AnyAsync(x => x.Id == request.SellerId && x.Role == Seller && x.IsActive)) {

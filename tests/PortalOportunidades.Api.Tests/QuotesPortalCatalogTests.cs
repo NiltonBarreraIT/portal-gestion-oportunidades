@@ -43,6 +43,30 @@ public sealed class QuotesPortalCatalogTests
         Assert.True(await db.ClientPortfolios.AnyAsync(x => x.ClientId == 11 && x.SellerId == 7));
     }
 
+    [Fact]
+    public async Task Sync_allows_development_actor_without_persisted_user()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"quotes-demo-{Guid.NewGuid()}").Options);
+        using var http = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/integration/clients" => "[{\"id\":49,\"name\":\"AMSA - Minera Centinela\",\"taxId\":\"\",\"isActive\":true}]",
+            "/api/integration/clients/49/contacts" => "[]",
+            _ => throw new InvalidOperationException(request.RequestUri.ToString())
+        }));
+        var service = new QuotesPortalCatalog(http, Options.Create(new QuotesPortalOptions
+        {
+            BaseUrl="https://cotizaciones.test/api/integration",
+            ApiToken="shared-token"
+        }), NullLogger<QuotesPortalCatalog>.Instance);
+
+        var synchronized = await service.SynchronizeAsync(new CurrentActor(99,"99","Usuario demo",UserRole.Seller), db, CancellationToken.None);
+
+        Assert.True(synchronized);
+        Assert.Equal(49, (await db.Clients.SingleAsync()).ExternalId);
+        Assert.Empty(await db.ClientPortfolios.ToListAsync());
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

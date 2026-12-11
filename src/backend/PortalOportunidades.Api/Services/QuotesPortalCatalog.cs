@@ -23,11 +23,12 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         if (!IsConfigured) return false;
         try
         {
-            var email = await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleAsync(cancellationToken);
-            var isDemoSeller = actor.Role == UserRole.Seller && email.EndsWith("@local", StringComparison.OrdinalIgnoreCase);
-            var query = actor.Role == UserRole.Seller && !isDemoSeller ? $"?sellerEmail={Uri.EscapeDataString(email)}" : "";
+            var email = await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleOrDefaultAsync(cancellationToken);
+            var hasRegisteredSeller = actor.Role == UserRole.Seller && !string.IsNullOrWhiteSpace(email);
+            var isDemoSeller = hasRegisteredSeller && email!.EndsWith("@local", StringComparison.OrdinalIgnoreCase);
+            var query = hasRegisteredSeller && !isDemoSeller ? $"?sellerEmail={Uri.EscapeDataString(email!)}" : "";
             var masters = await GetAsync<List<MasterClient>>($"clients{query}", cancellationToken) ?? [];
-            if(actor.Role==UserRole.Seller)
+            if(hasRegisteredSeller)
                 db.ClientPortfolios.RemoveRange(await db.ClientPortfolios.Where(x=>x.SellerId==actor.Id).ToListAsync(cancellationToken));
             foreach (var master in masters)
             {
@@ -48,7 +49,7 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
                 }
                 var activeContactIds=contacts.Select(x=>x.Id).ToHashSet();
                 foreach(var contact in client.Contacts.Where(x=>x.ExternalId.HasValue&&!activeContactIds.Contains(x.ExternalId.Value))) contact.IsActive=false;
-                if(actor.Role==UserRole.Seller) db.ClientPortfolios.Add(new ClientPortfolio { Client=client,SellerId=actor.Id });
+                if(hasRegisteredSeller) db.ClientPortfolios.Add(new ClientPortfolio { Client=client,SellerId=actor.Id });
             }
             if (actor.Role != UserRole.Seller)
             {
