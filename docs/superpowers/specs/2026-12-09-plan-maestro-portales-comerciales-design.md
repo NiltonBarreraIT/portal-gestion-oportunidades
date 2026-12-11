@@ -166,12 +166,22 @@ Alcance:
 - Permitir cerrar con pendientes justificadas.
 - Notificar al gerente sin requerir aprobación del informe.
 - Hacer el cierre idempotente.
+- Generar desde la visita cerrada un informe PDF descargable con planificación, informe, tareas, resoluciones y listado de evidencias.
+
+Reglas de resolución:
+
+- `Cumplida` no exige justificación.
+- `Reprogramada` exige justificación y nueva fecha, y crea una tarea de seguimiento.
+- `Reemplazada` exige justificación y el título de la tarea sustituta, y crea una tarea de seguimiento.
+- `Cerrada incumplida` exige justificación.
+- Las tareas nuevas registradas durante el cierre se conservan como seguimientos de terreno y no bloquean el cierre de la visita original.
 
 Cierre:
 
 - Ninguna tarea planificada queda sin resolución.
 - La visita se cierra una sola vez.
 - Informe, justificaciones y auditoría quedan consultables.
+- El PDF se descarga con datos de la visita cerrada y conserva una presentación legible en escritorio y móvil.
 
 ### Fase 6 — Oportunidades y vínculo con visitas
 
