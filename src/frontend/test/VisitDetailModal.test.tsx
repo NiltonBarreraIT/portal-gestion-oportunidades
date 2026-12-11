@@ -80,4 +80,5 @@ test('seller attaches field evidence with a description',async()=>{
  expect(upload).toHaveBeenCalledWith(4,file,'Placa del equipo')
  expect(await screen.findByText('placa-equipo.png')).toBeVisible()
  expect(screen.getByRole('status')).toHaveTextContent('Se adjuntó')
+ expect(screen.getByLabelText('Archivo')).toHaveValue('')
 })
