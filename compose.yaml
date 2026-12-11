@@ -29,6 +29,10 @@ services:
       QuotesPortal__BaseUrl: ${QUOTES_PORTAL_API_URL:-}
       QuotesPortal__ApiToken: ${QUOTES_PORTAL_API_TOKEN:-}
       QuotesPortal__RefreshMinutes: ${QUOTES_PORTAL_REFRESH_MINUTES:-5}
+      AttachmentStorage__RootPath: /app/data/visit-attachments
+      AttachmentStorage__MaxFileBytes: 10485760
+    volumes:
+      - portal_attachments:/app/data/visit-attachments
     depends_on:
       postgres:
         condition: service_healthy
@@ -44,4 +48,5 @@ services:
     depends_on: [api]
 volumes:
   portal_pgdata:
+  portal_attachments:
 

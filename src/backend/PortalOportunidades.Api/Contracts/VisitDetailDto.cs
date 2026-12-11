@@ -9,7 +9,8 @@ public sealed record VisitCommentDto(long Id, string Text, VisitActorDto Author,
 public sealed record VisitTaskDto(long Id, string Title, VisitActorDto? Assignee, string Origin, string Status, bool IsRequired, DateTimeOffset? DueAt, long Version, IReadOnlyList<VisitCommentDto> Comments);
 public sealed record VisitHistoryDto(long Id, string Action, string EntityType, string EntityId, string ActorName, string? Details, string? MetadataJson, DateTimeOffset CreatedAt);
 public sealed record VisitReportDto(long Id, string Summary, string ActivitiesPerformed, string Needs, string Agreements, string NextSteps, string Observations, DateTimeOffset UpdatedAt);
-public sealed record VisitCapabilitiesDto(bool CanEditPlanning, bool CanDecide, bool CanUpdateTasks, bool CanAddBoardTask, bool CanComment, bool CanEditReport, bool CanClose);
+public sealed record VisitAttachmentDto(long Id, string OriginalName, string ContentType, long SizeBytes, string? Description, VisitActorDto UploadedBy, DateTimeOffset CreatedAt);
+public sealed record VisitCapabilitiesDto(bool CanEditPlanning, bool CanDecide, bool CanUpdateTasks, bool CanAddBoardTask, bool CanComment, bool CanEditReport, bool CanUploadAttachment, bool CanClose);
 public sealed record VisitDetailDto(
     long Id,
     VisitStatus Status,
@@ -30,5 +31,6 @@ public sealed record VisitDetailDto(
     IReadOnlyList<VisitTaskDto> Tasks,
     IReadOnlyList<VisitCommentDto> Comments,
     VisitReportDto? Report,
+    IReadOnlyList<VisitAttachmentDto> Attachments,
     IReadOnlyList<VisitHistoryDto> History,
     VisitCapabilitiesDto Capabilities);

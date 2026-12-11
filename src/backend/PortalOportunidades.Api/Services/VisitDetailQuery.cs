@@ -15,12 +15,14 @@ public sealed class VisitDetailQuery(AppDbContext db)
             .Include(x => x.Tasks).ThenInclude(x => x.Comments)
             .Include(x => x.Comments)
             .Include(x => x.Report)
+            .Include(x => x.Attachments)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (visit is null || visit.Client is null) return null;
 
         var userIds = visit.Tasks.SelectMany(x => x.Comments).Select(x => x.AuthorUserId)
             .Concat(visit.Comments.Select(x => x.AuthorUserId))
             .Concat(visit.Tasks.Select(x => x.AssigneeId))
+            .Concat(visit.Attachments.Select(x => x.UploadedById))
             .Append(visit.SellerId)
             .Concat(visit.CreatedById.HasValue ? [visit.CreatedById.Value] : [])
             .Concat(visit.ApprovedById.HasValue ? [visit.ApprovedById.Value] : [])
@@ -53,7 +55,8 @@ public sealed class VisitDetailQuery(AppDbContext db)
                 task.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList())).ToList(),
             visit.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList(),
             visit.Report is null ? null : new VisitReportDto(visit.Report.Id,visit.Report.Summary,visit.Report.ActivitiesPerformed,visit.Report.Needs,visit.Report.Agreements,visit.Report.NextSteps,visit.Report.Observations,visit.Report.UpdatedAt),
+            visit.Attachments.OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Select(item=>new VisitAttachmentDto(item.Id,item.OriginalName,item.ContentType,item.SizeBytes,item.Description,User(item.UploadedById)??new VisitActorDto(item.UploadedById,"Usuario no disponible"),item.CreatedAt)).ToList(),
             history,
-            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, false));
+            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, false));
     }
 }

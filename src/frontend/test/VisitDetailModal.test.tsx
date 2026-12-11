@@ -67,3 +67,17 @@ test('board capability adds an obligatory task',async()=>{
  expect(await screen.findByText('Confirmar costos')).toBeVisible()
  expect(screen.getByText('Obligatoria')).toBeVisible()
 })
+
+test('seller attaches field evidence with a description',async()=>{
+ vi.spyOn(visitApi,'getDetail').mockResolvedValue({...detail,attachments:[],capabilities:{...detail.capabilities,canUploadAttachment:true}})
+ const uploaded={id:21,originalName:'placa-equipo.png',contentType:'image/png',sizeBytes:2048,description:'Placa del equipo',uploadedBy:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-10T15:00:00Z'}
+ const upload=vi.spyOn(visitApi,'uploadAttachment').mockResolvedValue(uploaded)
+ const user=userEvent.setup();render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>);await screen.findByRole('heading',{name:'El Abra'})
+ const file=new File([new Uint8Array([0x89,0x50,0x4e,0x47])],'placa-equipo.png',{type:'image/png'})
+ await user.upload(screen.getByLabelText('Archivo'),file)
+ await user.type(screen.getByLabelText('Descripción opcional'),'Placa del equipo')
+ await user.click(screen.getByRole('button',{name:'Adjuntar archivo'}))
+ expect(upload).toHaveBeenCalledWith(4,file,'Placa del equipo')
+ expect(await screen.findByText('placa-equipo.png')).toBeVisible()
+ expect(screen.getByRole('status')).toHaveTextContent('Se adjuntó')
+})

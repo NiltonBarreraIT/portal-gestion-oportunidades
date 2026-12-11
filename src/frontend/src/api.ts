@@ -10,9 +10,10 @@ export type VisitComment = { id:number; text:string; author:VisitActor; createdA
 export type VisitTaskDetail = { id:number; title:string; assignee?:VisitActor|null; origin:number|string; status:number|string; isRequired:boolean; dueAt?:string|null; version:number; comments:VisitComment[] }
 export type VisitReport = { id:number; summary:string; activitiesPerformed:string; needs:string; agreements:string; nextSteps:string; observations:string; updatedAt:string }
 export type VisitReportInput = Omit<VisitReport,'id'|'updatedAt'>
-export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canClose:boolean }
+export type VisitAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null; uploadedBy:VisitActor; createdAt:string }
+export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean }
 export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
-export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
+export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
 export type TaskMutationPayload = { id:number; status:string; version:number; visitStatus:string }
 export type InteractionPayload = { id:number; text:string; authorUserId:number; createdAt:string; visitStatus:string; version?:number|null; origin?:string|null; isRequired?:boolean|null; assigneeId?:number|null }
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
@@ -96,7 +97,7 @@ async function request<T>(path:string, init?:RequestInit):Promise<T> {
   try {
     const provider=accessTokenProvider
     const token=provider?await provider():null
-    const response = await fetch(`${base}${path}`, { ...init, headers:{'Content-Type':'application/json', ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
+    const response = await fetch(`${base}${path}`, { ...init, headers:{...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}), ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
     if(provider && provider===accessTokenProvider) {
       if(response.status===401)sessionLost?.()
       if(response.status===403 && path!=='/me')refreshRole?.()
@@ -107,6 +108,16 @@ async function request<T>(path:string, init?:RequestInit):Promise<T> {
     if(error instanceof ApiError)throw error
     throw new ApiError(0,unavailable)
   }
+}
+
+async function requestBlob(path:string):Promise<Blob> {
+  const provider=accessTokenProvider,token=provider?await provider():null
+  try {
+    const response=await fetch(`${base}${path}`,{headers:token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}})
+    if(provider&&provider===accessTokenProvider&&response.status===401)sessionLost?.()
+    if(!response.ok)throw await parseApiError(response)
+    return await response.blob()
+  } catch(error) { if(error instanceof ApiError)throw error;throw new ApiError(0,unavailable) }
 }
 
 const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
@@ -136,5 +147,8 @@ export const visitApi = {
   addBoardTask: (visitId:number,description:string,dueAt:string|null,key:string) => request<InteractionPayload>(`/visitas/${visitId}/tareas`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({description,dueAt})}),
   addFieldTask: (visitId:number,description:string,key:string) => request<InteractionPayload>(`/visitas/${visitId}/tareas-terreno`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({description,dueAt:null})}),
   saveReport: (visitId:number,data:VisitReportInput) => request<{report:VisitReport;status:string}>(`/visitas/${visitId}/informe`,{method:'PUT',body:JSON.stringify(data)}),
+  uploadAttachment: (visitId:number,file:File,description:string) => {const data=new FormData();data.append('file',file);if(description.trim())data.append('description',description.trim());return request<VisitAttachment>(`/visitas/${visitId}/adjuntos`,{method:'POST',body:data})},
+  downloadAttachment: (visitId:number,attachmentId:number) => requestBlob(`/visitas/${visitId}/adjuntos/${attachmentId}`),
+  deleteAttachment: (visitId:number,attachmentId:number) => request<void>(`/visitas/${visitId}/adjuntos/${attachmentId}`,{method:'DELETE'}),
 }
 export const notificationApi = { list:()=>request<Notification[]>('/notificaciones'), markRead:(id:number)=>request<void>(`/notificaciones/${id}/leer`,{method:'POST'}) }

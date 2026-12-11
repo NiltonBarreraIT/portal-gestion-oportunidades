@@ -10,4 +10,5 @@
 .vs/
 .vscode/
 portal_pgdata/
+**/data/visit-attachments/
 .superpowers/

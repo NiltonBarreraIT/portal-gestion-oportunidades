@@ -438,6 +438,70 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("visits", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitAttachment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("UploadedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VisitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoredName")
+                        .IsUnique();
+
+                    b.HasIndex("UploadedById");
+
+                    b.HasIndex("VisitId", "CreatedAt");
+
+                    b.ToTable("visit_attachments", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_visit_attachments_ContentType_length", "length(\"ContentType\") <= 100");
+
+                            t.HasCheckConstraint("CK_visit_attachments_Description_length", "\"Description\" IS NULL OR length(\"Description\") <= 500");
+
+                            t.HasCheckConstraint("CK_visit_attachments_OriginalName_length", "length(\"OriginalName\") <= 255");
+
+                            t.HasCheckConstraint("CK_visit_attachments_Sha256_length", "length(\"Sha256\") = 64");
+
+                            t.HasCheckConstraint("CK_visit_attachments_Size", "\"SizeBytes\" > 0 AND \"SizeBytes\" <= 10485760");
+
+                            t.HasCheckConstraint("CK_visit_attachments_StoredName_length", "length(\"StoredName\") <= 100");
+                        });
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitComment", b =>
                 {
                     b.Property<long>("Id")
@@ -694,6 +758,25 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitAttachment", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
+                        .WithMany("Attachments")
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("UploadedBy");
+
+                    b.Navigation("Visit");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitComment", b =>
                 {
                     b.HasOne("PortalOportunidades.Api.Domain.AppUser", "AuthorUser")
@@ -769,6 +852,8 @@ namespace PortalOportunidades.Api.Data.Migrations
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Comments");
 
                     b.Navigation("Report");

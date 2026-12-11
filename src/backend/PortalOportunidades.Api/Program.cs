@@ -9,6 +9,7 @@ using PortalOportunidades.Api.Errors;
 using PortalOportunidades.Api.Security;
 using PortalOportunidades.Api.Services;
 using PortalOportunidades.Api.Contracts;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
@@ -43,6 +44,9 @@ builder.Services.AddScoped<VisitDetailQuery>();
 builder.Services.AddScoped<VisitTaskService>();
 builder.Services.AddScoped<VisitInteractionService>();
 builder.Services.AddScoped<VisitReportService>();
+builder.Services.AddScoped<VisitAttachmentService>();
+builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
 builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
 builder.Services.AddSingleton<QuotesPortalSyncGate>();
 builder.Services.AddHttpClient<QuotesPortalCatalog>(client => client.Timeout = TimeSpan.FromSeconds(10));
@@ -176,6 +180,31 @@ visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status
 visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery query) => {
     var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
+});
+visits.MapPost("/{visitId:long}/adjuntos", async (long visitId, HttpContext http, VisitAttachmentService service) => {
+    if (!http.Request.HasFormContentType) return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
+    var form=await http.Request.ReadFormAsync(http.RequestAborted); var file=form.Files.GetFile("file");
+    if(file is null)return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
+    var result=await service.UploadAsync(visitId,file,form["description"].FirstOrDefault(),http.Actor(),http.RequestAborted);
+    return result.Error switch {
+        AttachmentError.NotFound=>Results.NotFound(), AttachmentError.Forbidden=>Results.Forbid(),
+        AttachmentError.TooEarly=>ApiProblem.Create(409,"visit_not_started","Podrás adjuntar evidencias cuando comience la visita."),
+        AttachmentError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita no permite adjuntar archivos en su estado actual."),
+        AttachmentError.Empty=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo está vacío."] }),
+        AttachmentError.TooLarge=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo supera el máximo de 10 MB."] }),
+        AttachmentError.UnsupportedType=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Solo se permiten imágenes JPEG, PNG y documentos PDF."] }),
+        AttachmentError.InvalidDescription=>Results.ValidationProblem(new Dictionary<string,string[]> { ["description"]=["La descripción no puede superar 500 caracteres."] }),
+        AttachmentError.StorageFailure=>ApiProblem.Create(503,"attachment_storage_unavailable","No fue posible guardar el archivo. Inténtalo nuevamente."),
+        _=>Results.Created($"/api/visitas/{visitId}/adjuntos/{result.Attachment!.Id}",new VisitAttachmentDto(result.Attachment.Id,result.Attachment.OriginalName,result.Attachment.ContentType,result.Attachment.SizeBytes,result.Attachment.Description,new VisitActorDto(http.Actor().Id,http.Actor().DisplayName),result.Attachment.CreatedAt))
+    };
+}).DisableAntiforgery();
+visits.MapGet("/{visitId:long}/adjuntos/{attachmentId:long}",async(long visitId,long attachmentId,HttpContext http,VisitAttachmentService service)=>{
+    var result=await service.OpenAsync(visitId,attachmentId,http.Actor(),http.RequestAborted);
+    return result.Error switch { AttachmentError.NotFound=>Results.NotFound(), AttachmentError.StorageFailure=>ApiProblem.Create(503,"attachment_storage_unavailable","El archivo no está disponible."), _=>Results.File(result.Path!,result.Attachment!.ContentType,result.Attachment.OriginalName,enableRangeProcessing:true) };
+});
+visits.MapDelete("/{visitId:long}/adjuntos/{attachmentId:long}",async(long visitId,long attachmentId,HttpContext http,VisitAttachmentService service)=>{
+    var result=await service.DeleteAsync(visitId,attachmentId,http.Actor(),http.RequestAborted);
+    return result.Error switch { AttachmentError.NotFound=>Results.NotFound(), AttachmentError.Forbidden=>Results.Forbid(), AttachmentError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita ya no permite eliminar evidencias."), _=>Results.NoContent() };
 });
 visits.MapPatch("/{visitId:long}/tareas/{taskId:long}/estado", async (long visitId, long taskId, UpdateTaskStatusRequest request, HttpContext http, VisitTaskService service) => {
     var result = await service.UpdateStatusAsync(visitId, taskId, request, http.Actor(), http.RequestAborted);
