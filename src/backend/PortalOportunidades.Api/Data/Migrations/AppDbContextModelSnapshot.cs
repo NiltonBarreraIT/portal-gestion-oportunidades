@@ -239,6 +239,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DeduplicationKey")
+                        .HasColumnType("text");
+
                     b.Property<string>("LastError")
                         .HasColumnType("text");
 
@@ -263,11 +266,17 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeduplicationKey")
+                        .IsUnique();
+
                     b.HasIndex("RecipientUserId");
 
                     b.HasIndex("Status", "NextAttemptAt");
 
-                    b.ToTable("email_outbox", "commercial");
+                    b.ToTable("email_outbox", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_email_outbox_DeduplicationKey_length", "\"DeduplicationKey\" IS NULL OR length(\"DeduplicationKey\") <= 200");
+                        });
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.IdempotencyRecord", b =>

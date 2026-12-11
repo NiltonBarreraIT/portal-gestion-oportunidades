@@ -45,6 +45,8 @@ builder.Services.AddScoped<VisitTaskService>();
 builder.Services.AddScoped<VisitInteractionService>();
 builder.Services.AddScoped<VisitReportService>();
 builder.Services.AddScoped<VisitAttachmentService>();
+builder.Services.AddScoped<VisitDeadlineProcessor>();
+builder.Services.AddHostedService<VisitDeadlineWorker>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
 builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
