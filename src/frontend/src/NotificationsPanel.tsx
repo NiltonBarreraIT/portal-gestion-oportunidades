@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiErrorMessage, notificationApi, visitApi } from './api'
 import type { Notification, Visit } from './api'
 
@@ -10,6 +10,12 @@ export default function NotificationsPanel({ onOpenVisit }: { onOpenVisit?: (vis
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const visitRequest = useRef<AbortController>(null)
+  const refresh = useCallback(async () => {
+    try {
+      setItems(await notificationApi.list())
+      setError('')
+    } catch (e) { setError(apiErrorMessage(e)) }
+  }, [])
   useEffect(() => {
     notificationApi.list().then(setItems).catch(e => setError(apiErrorMessage(e)))
     return () => visitRequest.current?.abort()
@@ -45,7 +51,7 @@ export default function NotificationsPanel({ onOpenVisit }: { onOpenVisit?: (vis
   }
   const activate = async (item: Notification) => {
     setError('')
-    const visitLink = item.link?.match(/^\/visitas\/([1-9][0-9]*)$/)
+    const visitLink = item.link?.match(/^\/(?:visitas\/|calendario\?visita=)([1-9][0-9]*)$/)
     if (!visitLink || !onOpenVisit) {
       if (!item.readAt) await read(item)
       return
@@ -70,7 +76,7 @@ export default function NotificationsPanel({ onOpenVisit }: { onOpenVisit?: (vis
     }
   }
   return <div className="notifications" ref={root}>
-    <button ref={trigger} className="bell" aria-label={`${unread} notificaciones sin leer`} aria-expanded={open} onClick={() => open ? close() : setOpen(true)}>
+    <button ref={trigger} className="bell" aria-label={`${unread} notificaciones sin leer`} aria-expanded={open} onClick={() => { if (open) close(); else { setOpen(true); void refresh() } }}>
       ♢{unread > 0 && <span>{unread}</span>}
     </button>
     {open && <section className="notification-popover">

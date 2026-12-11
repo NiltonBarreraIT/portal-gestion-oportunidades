@@ -33,30 +33,35 @@ public sealed class VisitDeadlineProcessor(AppDbContext db)
 
         var reportPending = await db.Visits
             .Where(x => x.Status == VisitStatus.ReportPending)
-            .Join(db.Users, visit => visit.SellerId, seller => seller.Id, (visit, seller) => new { Visit = visit, Seller = seller })
             .ToListAsync(cancellationToken);
+        reportPending.AddRange(visits.Where(visit => reportPending.All(existing => existing.Id != visit.Id)));
+        var sellerIds = reportPending.Select(x => x.SellerId).Distinct().ToList();
+        var sellers = await db.Users.Where(x => sellerIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
 
-        foreach (var item in reportPending)
+        foreach (var visit in reportPending)
         {
-            var deduplicationKey = $"visit-report-reminder:{item.Visit.Id}:{businessDate:yyyy-MM-dd}";
+            if (!sellers.TryGetValue(visit.SellerId, out var seller))
+                continue;
+            var deduplicationKey = $"visit-report-reminder:{visit.Id}:{businessDate:yyyy-MM-dd}";
             if (await db.EmailOutbox.AnyAsync(x => x.DeduplicationKey == deduplicationKey, cancellationToken))
                 continue;
 
             var title = "Informe de visita pendiente";
-            var message = $"La visita #{item.Visit.Id} finalizó y debes completar y cerrar su informe.";
+            var message = $"La visita #{visit.Id} finalizó y debes completar y cerrar su informe.";
             db.Notifications.Add(new Notification
             {
-                RecipientUserId = item.Seller.Id,
+                RecipientUserId = seller.Id,
                 Type = "visit_report_pending",
                 Title = title,
                 Message = message,
-                Link = $"/calendario?visita={item.Visit.Id}",
+                Link = $"/visitas/{visit.Id}",
                 CreatedAt = now
             });
             db.EmailOutbox.Add(new EmailOutbox
             {
-                RecipientUserId = item.Seller.Id,
-                RecipientEmail = item.Seller.Email,
+                RecipientUserId = seller.Id,
+                RecipientEmail = seller.Email,
                 DeduplicationKey = deduplicationKey,
                 Subject = title,
                 Body = message,

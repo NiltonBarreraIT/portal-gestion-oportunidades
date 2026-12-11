@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import NotificationsPanel from '../src/NotificationsPanel'
@@ -37,4 +37,17 @@ test('a failed mark-as-read leaves the original unread state visible', async () 
   await userEvent.click(screen.getByRole('button', { name:/Revisar/ }))
   expect(await screen.findByRole('alert')).toBeVisible()
   expect(screen.getByRole('button', { name:'1 notificaciones sin leer' })).toBeVisible()
+})
+test('opening the menu refreshes notifications created after the page loaded', async () => {
+  const list = vi.spyOn(notificationApi, 'list')
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{id:2,type:'visit_report_pending',title:'Informe de visita pendiente',message:'Completa el informe',link:'/visitas/1',createdAt:'2026-12-11T19:00:00Z'}])
+  render(<NotificationsPanel />)
+  const bell = await screen.findByRole('button', {name:'0 notificaciones sin leer'})
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
+
+  await userEvent.click(bell)
+
+  expect(await screen.findByText('Informe de visita pendiente')).toBeVisible()
+  expect(list).toHaveBeenCalledTimes(2)
 })

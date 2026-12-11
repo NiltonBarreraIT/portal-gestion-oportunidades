@@ -52,12 +52,12 @@ test("a seller never sees the approvals navigation or pending-review card", () =
   expect(screen.queryByRole("button", { name: "Revisar pendientes" })).not.toBeInTheDocument();
 });
 
-test.each([1, 4])("a read notification opens its exact visit with status %s", async (status) => {
+test.each([[1, "/visitas/15"], [4, "/visitas/15"], [4, "/calendario?visita=15"]])("a read notification opens its exact visit with status %s from %s", async (status, link) => {
   const target = visit(status);
   stubLists([{ ...visit(1), id: 12 }, target]);
   vi.mocked(notificationApi.list).mockResolvedValue([{
     id: 3, type: "visit.submitted", title: "Nueva visita pendiente", message: "Revisar",
-    link: "/visitas/15", createdAt: target.startsAt, readAt: target.startsAt,
+    link, createdAt: target.startsAt, readAt: target.startsAt,
   }]);
   const get = vi.spyOn(visitApi, "get").mockResolvedValue(target);
   const markRead = vi.spyOn(notificationApi, "markRead");

@@ -38,6 +38,23 @@ public sealed class VisitDeadlineProcessorTests
     }
 
     [Fact]
+    public async Task Newly_expired_visit_notifies_seller_in_the_same_processing_cycle()
+    {
+        await using var db = NewDb();
+        var now = new DateTimeOffset(2026, 12, 11, 19, 0, 0, TimeSpan.Zero);
+        db.Users.Add(Seller());
+        db.Visits.Add(VisitEndingAt(now.AddMinutes(-1)));
+        await db.SaveChangesAsync();
+        var processor = new PortalOportunidades.Api.Services.VisitDeadlineProcessor(db);
+
+        await processor.RunAsync(now, new DateOnly(2026, 12, 11), CancellationToken.None);
+
+        var notification = Assert.Single(db.Notifications);
+        Assert.Equal("/visitas/1", notification.Link);
+        Assert.Single(db.EmailOutbox);
+    }
+
+    [Fact]
     public async Task Report_pending_visit_gets_only_one_notification_and_email_per_day()
     {
         await using var db = NewDb();
