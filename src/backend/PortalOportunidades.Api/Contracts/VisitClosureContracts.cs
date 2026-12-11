@@ -1,0 +1,23 @@
+namespace PortalOportunidades.Api.Contracts;
+
+public sealed record TaskResolutionRequest(
+    long TaskId,
+    long Version,
+    string Status,
+    string? Justification,
+    string? FollowUpTitle,
+    DateTimeOffset? FollowUpDueAt);
+
+public sealed record ClosureTaskRequest(string Title, DateTimeOffset? DueAt);
+
+public sealed record CloseVisitRequest(
+    string? Summary,
+    string? ActivitiesPerformed,
+    string? Needs,
+    string? Agreements,
+    string? NextSteps,
+    string? Observations,
+    IReadOnlyList<TaskResolutionRequest>? Resolutions,
+    IReadOnlyList<ClosureTaskRequest>? NewTasks);
+
+public sealed record CloseVisitResponse(long VisitId, string Status, DateTimeOffset ClosedAt);

@@ -46,6 +46,7 @@ builder.Services.AddScoped<VisitInteractionService>();
 builder.Services.AddScoped<VisitReportService>();
 builder.Services.AddScoped<VisitAttachmentService>();
 builder.Services.AddScoped<VisitDeadlineProcessor>();
+builder.Services.AddScoped<VisitClosureService>();
 builder.Services.AddHostedService<VisitDeadlineWorker>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
@@ -249,6 +250,20 @@ visits.MapPut("/{visitId:long}/informe", async (long visitId, SaveVisitReportReq
         ReportMutationError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita no permite registrar un informe en su estado actual."),
         ReportMutationError.Invalid=>Results.ValidationProblem(new Dictionary<string,string[]> { ["report"]=["El informe contiene campos demasiado extensos."] }),
         _=>Results.Ok(new { report=result.Report,status=result.VisitStatus!.Value.ToString() })
+    };
+});
+visits.MapPost("/{visitId:long}/cerrar", async (long visitId, CloseVisitRequest request, HttpContext http, VisitClosureService service) => {
+    var key=http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if(string.IsNullOrWhiteSpace(key)||key.Trim().Length>200)return Results.ValidationProblem(new Dictionary<string,string[]> { ["Idempotency-Key"]=["La clave de idempotencia es obligatoria y no puede superar 200 caracteres."] });
+    var result=await service.CloseAsync(visitId,request,key,http.Actor(),http.RequestAborted);
+    return result.Error switch {
+        ClosureError.NotFound=>Results.NotFound(),
+        ClosureError.Forbidden=>Results.Forbid(),
+        ClosureError.Invalid=>Results.ValidationProblem(result.ValidationErrors?.ToDictionary(x=>x.Key,x=>x.Value)??new Dictionary<string,string[]>()),
+        ClosureError.InvalidState=>ApiProblem.Create(409,"visit_not_closable","La visita debe estar pendiente de informe para poder cerrarse."),
+        ClosureError.TooEarly=>ApiProblem.Create(409,"visit_not_finished","La visita todavía no ha finalizado."),
+        ClosureError.Conflict=>ApiProblem.Create(409,"concurrent_change","La visita o sus tareas cambiaron. Actualiza el detalle antes de continuar."),
+        _=>Results.Ok(result.Response)
     };
 });
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);
