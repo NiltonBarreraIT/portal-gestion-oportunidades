@@ -74,3 +74,29 @@ test("clears only the inherited next action and reports the saved update", async
   expect(update).toHaveBeenCalledWith(7,expect.objectContaining({stage:1,reason:null}));
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({stage:1,nextAction:"Reunión técnica"}));
 });
+
+test("uses the Cotizaciones fields and submits the prefilled opportunity", async () => {
+  const opportunity = {
+    id: 9, visitId: 5, clientId: 2, clientName: "AMSA Puerto Michilla", contactId: 3,
+    contactName: "Mauricio Perez", contactPosition: "Mantenedor eléctrico",
+    contactEmail: "mauricio@cliente.cl", contactPhone: "+56912345678",
+    sellerId: 1, sellerName: "Nilton Barrera", title: "Cambio de instrumentación",
+    description: "Cotizar sensores de pH", needs: "Requiere alternativa industrial",
+    estimatedAmount: null, priority: 1, estimatedCloseDate: "2026-12-20", stage: 4,
+    nextAction: "Enviar a cotización", followUpAt: "2026-12-20T15:00:00Z", version: 2,
+    createdAt: "2026-12-12T12:00:00Z", updatedAt: "2026-12-12T12:00:00Z",
+    attachments: [], stageHistory: [],
+  };
+  vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
+  const submit=vi.spyOn(opportunityApi,"requestQuote").mockResolvedValue({internalId:44,number:"ITS-SOL-004016",status:"pendiente_asignacion",receivedAt:"2026-12-12T20:00:00Z",correlationId:"corr-9",replayed:false});
+  const user=userEvent.setup();
+  render(<OpportunityDetail opportunityId={9} onBack={vi.fn()}/>);
+  await user.click(await screen.findByRole("button",{name:"Preparar solicitud"}));
+  expect(screen.getByLabelText("Vendedor")).toHaveValue("Nilton Barrera");
+  expect(screen.getByLabelText("Cliente")).toHaveValue("AMSA Puerto Michilla");
+  expect(screen.getByLabelText("Nombre y apellido")).toHaveValue("Mauricio Perez");
+  expect((screen.getByLabelText("Requerimiento o comentarios") as HTMLTextAreaElement).value).toContain("Cotizar sensores de pH");
+  await user.click(screen.getByRole("button",{name:"Enviar a cotización"}));
+  expect(submit).toHaveBeenCalledWith(9,expect.objectContaining({quoteType:"Comercial",contactEmail:"mauricio@cliente.cl",version:2}));
+  expect(await screen.findByText("ITS-SOL-004016")).toBeVisible();
+});

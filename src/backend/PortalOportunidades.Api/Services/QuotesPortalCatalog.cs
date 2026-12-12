@@ -17,6 +17,9 @@ public sealed record MasterContactInput(string FullName,string? Position,string?
 public sealed record MasterDirectoryUser(long Id,string DisplayName,string Email,string? Phone,string? Role,string? AccessRole,bool IsActive);
 public sealed record MasterPortfolio(string SellerEmail,List<long> ClientIds);
 public sealed record MasterSnapshot(string ContractVersion,DateTimeOffset GeneratedAt,List<MasterCatalogClient> Clients,List<MasterDirectoryUser> Users,List<MasterPortfolio> Portfolios);
+public sealed record QuotePortalContact(long? Id,string Name,string Position,string Email,string? Phone);
+public sealed record QuotePortalRequest(string ContractVersion,long OpportunityId,long ClientId,string QuoteType,DateOnly? DueDate,string SellerEmail,string Description,QuotePortalContact Contact);
+public sealed record QuotePortalResponse(string ContractVersion,long InternalId,string Number,string Status,DateTimeOffset ReceivedAt,string CorrelationId,bool Replayed);
 
 public sealed class QuotesPortalSyncGate
 {
@@ -31,6 +34,23 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
 {
     private readonly QuotesPortalOptions options = configuration.Value;
     public bool IsConfigured => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _) && !string.IsNullOrWhiteSpace(options.ApiToken);
+
+    public async Task<QuotePortalResponse> CreateQuoteRequestAsync(QuotePortalRequest payload,string idempotencyKey,string correlationId,CancellationToken cancellationToken)
+    {
+        if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");
+        using var message=Request(HttpMethod.Post,"v1/quote-requests");
+        message.Headers.Add("Idempotency-Key",idempotencyKey);
+        message.Headers.Add("X-Correlation-Id",correlationId);
+        message.Content=JsonContent.Create(payload);
+        using var response=await http.SendAsync(message,cancellationToken);
+        if(!response.IsSuccessStatusCode)
+        {
+            var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);
+            throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);
+        }
+        return await response.Content.ReadFromJsonAsync<QuotePortalResponse>(cancellationToken)
+            ?? throw new System.Text.Json.JsonException("Empty quote request response.");
+    }
 
     public async Task<bool> SynchronizeSnapshotAsync(AppDbContext db, CancellationToken cancellationToken)
     {
@@ -226,4 +246,11 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             return client.Contacts.FirstOrDefault(x => x.ExternalId == null && x.Email != null && x.Email.ToLower() == master.Email.Trim().ToLower());
         return client.Contacts.FirstOrDefault(x => x.ExternalId == null && x.FullName.ToLower() == master.FullName.Trim().ToLower());
     }
+}
+
+public sealed record QuotePortalProblem(string? Code,string? Detail,int Status);
+public sealed class QuotePortalRequestException(int statusCode,string? code,string? detail):Exception(detail)
+{
+    public int StatusCode { get; }=statusCode;
+    public string? Code { get; }=code;
 }

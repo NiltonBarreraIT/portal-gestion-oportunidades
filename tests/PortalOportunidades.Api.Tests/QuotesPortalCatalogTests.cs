@@ -111,6 +111,26 @@ public sealed class QuotesPortalCatalogTests
         Assert.Equal(1,handler.Calls);
     }
 
+    [Fact]
+    public async Task Quote_request_sends_versioned_payload_and_stable_retry_headers()
+    {
+        var handler=new StubHandler(request=>
+        {
+            Assert.Equal("opportunity-9-v1",request.Headers.GetValues("Idempotency-Key").Single());
+            Assert.Equal("correlation-9",request.Headers.GetValues("X-Correlation-Id").Single());
+            Assert.Equal(HttpMethod.Post,request.Method);
+            return "{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"pendiente_asignacion\",\"receivedAt\":\"2026-12-12T20:00:00Z\",\"correlationId\":\"correlation-9\",\"replayed\":false}";
+        });
+        using var http=new HttpClient(handler);
+        var service=new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate());
+
+        var result=await service.CreateQuoteRequestAsync(new QuotePortalRequest("1.0",9,49,"Comercial",new DateOnly(2026,12,20),"seller@example.test","Cotizar sensores",new QuotePortalContact(8,"Mario Ahumada","Ingeniero","mario@cliente.cl","+569")),"opportunity-9-v1","correlation-9",CancellationToken.None);
+
+        Assert.Equal(44,result.InternalId);
+        Assert.Equal("ITS-SOL-004016",result.Number);
+        Assert.Equal(1,handler.Calls);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
     {
         public int Calls { get; private set; }

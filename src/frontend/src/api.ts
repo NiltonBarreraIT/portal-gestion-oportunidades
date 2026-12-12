@@ -25,9 +25,11 @@ export type InteractionPayload = { id:number; text:string; authorUserId:number; 
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
 export type OpportunityAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null }
 export type OpportunityStageChange = { id:number; fromStage:number|string; toStage:number|string; nextAction:string; followUpAt:string; reason?:string|null; changedByName:string; createdAt:string }
-export type Opportunity = { id:number; visitId:number; clientId:number; clientName:string; contactId?:number|null; contactName?:string|null; sellerId:number; sellerName:string; title:string; description:string; needs:string; estimatedAmount?:number|null; priority:number|string; estimatedCloseDate?:string|null; stage:number|string; nextAction:string; followUpAt:string; outcomeReason?:string|null; version:number; createdAt:string; updatedAt:string; attachments:OpportunityAttachment[]; stageHistory:OpportunityStageChange[] }
+export type Opportunity = { id:number; visitId:number; clientId:number; clientName:string; contactId?:number|null; contactName?:string|null; contactPosition?:string|null; contactEmail?:string|null; contactPhone?:string|null; sellerId:number; sellerName:string; title:string; description:string; needs:string; estimatedAmount?:number|null; priority:number|string; estimatedCloseDate?:string|null; stage:number|string; nextAction:string; followUpAt:string; outcomeReason?:string|null; quoteRequestId?:number|null; quoteNumber?:string|null; quoteStatus?:string|null; quoteRequestedAt?:string|null; version:number; createdAt:string; updatedAt:string; attachments:OpportunityAttachment[]; stageHistory:OpportunityStageChange[] }
 export type OpportunityInput = { title:string; description:string; estimatedAmount?:number|null; priority:number; estimatedCloseDate?:string|null; nextAction:string; followUpAt:string; attachmentIds:number[] }
 export type OpportunityTrackingInput = { stage:number; nextAction:string; followUpAt?:string|null; reason?:string|null; version:number }
+export type QuoteRequestInput = { quoteType:string; dueDate?:string|null; description:string; contactName:string; contactPosition:string; contactEmail:string; contactPhone?:string|null; version:number }
+export type QuoteRequestResult = { internalId:number; number:string; status:string; receivedAt:string; correlationId:string; replayed:boolean }
 
 const base = import.meta.env.VITE_API_URL || '/api'
 let accessTokenProvider:(()=>Promise<string|null>)|null=null
@@ -173,4 +175,5 @@ export const opportunityApi = {
   get:(id:number)=>request<Opportunity>(`/oportunidades/${id}`),
   createFromVisit:(visitId:number,data:OpportunityInput,key:string)=>request<Opportunity>(`/oportunidades/desde-visita/${visitId}`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(data)}),
   updateTracking:(id:number,data:OpportunityTrackingInput)=>request<Opportunity>(`/oportunidades/${id}/seguimiento`,{method:'PATCH',body:JSON.stringify(data)}),
+  requestQuote:(id:number,data:QuoteRequestInput)=>request<QuoteRequestResult>(`/oportunidades/${id}/solicitar-cotizacion`,{method:'POST',body:JSON.stringify(data)}),
 }

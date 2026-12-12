@@ -58,6 +58,8 @@ export default function OpportunityDetail({
     [busy, setBusy] = useState(""),
     [now] = useState(()=>Date.now()),
     [editing, setEditing] = useState(false),
+    [quoteOpen,setQuoteOpen]=useState(false),
+    [quoteForm,setQuoteForm]=useState({quoteType:"Comercial",dueDate:"",description:"",contactName:"",contactPosition:"",contactEmail:"",contactPhone:""}),
     [tracking, setTracking] = useState({stage:0,nextAction:"",followUpAt:"",reason:""}),
     [preview, setPreview] = useState<Opportunity["attachments"][number] | null>(
       null,
@@ -67,7 +69,7 @@ export default function OpportunityDetail({
     opportunityApi
       .get(opportunityId)
       .then((value) => {
-        if (active) { setItem(value); setTracking({stage:Number(value.stage),nextAction:value.nextAction,followUpAt:localDateTime(value.followUpAt),reason:value.outcomeReason||""}); }
+        if (active) { setItem(value); setTracking({stage:Number(value.stage),nextAction:value.nextAction,followUpAt:localDateTime(value.followUpAt),reason:value.outcomeReason||""}); setQuoteForm({quoteType:"Comercial",dueDate:value.estimatedCloseDate||"",description:[value.title,value.description,value.needs].filter(Boolean).join("\n\n"),contactName:value.contactName||"",contactPosition:value.contactPosition||"",contactEmail:value.contactEmail||"",contactPhone:value.contactPhone||""}); }
       })
       .catch((e) => {
         if (active) setError(apiErrorMessage(e));
@@ -110,6 +112,11 @@ export default function OpportunityDetail({
   const saveTracking=async()=>{
     if(!item)return;setBusy("tracking");setError("");
     try { const requiresReason=tracking.stage===5||tracking.stage===6;const saved=await opportunityApi.updateTracking(item.id,{stage:tracking.stage,nextAction:tracking.nextAction.trim(),followUpAt:tracking.stage===6?null:new Date(tracking.followUpAt).toISOString(),reason:requiresReason?tracking.reason.trim()||null:null,version:item.version});setItem(saved);setTracking({stage:Number(saved.stage),nextAction:saved.nextAction,followUpAt:localDateTime(saved.followUpAt),reason:saved.outcomeReason||""});setEditing(false);onUpdated?.(saved); }
+    catch(e){setError(apiErrorMessage(e))}finally{setBusy("")}
+  };
+  const requestQuote=async()=>{
+    if(!item)return;setBusy("quote");setError("");
+    try { const result=await opportunityApi.requestQuote(item.id,{...quoteForm,dueDate:quoteForm.dueDate||null,contactPhone:quoteForm.contactPhone||null,version:item.version});setItem({...item,quoteRequestId:result.internalId,quoteNumber:result.number,quoteStatus:result.status,quoteRequestedAt:result.receivedAt,version:item.version+1});setQuoteOpen(false); }
     catch(e){setError(apiErrorMessage(e))}finally{setBusy("")}
   };
   return (
@@ -170,6 +177,30 @@ export default function OpportunityDetail({
               {tracking.stage!==6&&<><label>Próxima acción<input maxLength={500} value={tracking.nextAction} placeholder="Ej. Llamar al cliente para validar el alcance" onFocus={()=>{if(tracking.nextAction===inheritedNextAction)setTracking({...tracking,nextAction:""})}} onChange={e=>setTracking({...tracking,nextAction:e.target.value})}/></label><label>Fecha de seguimiento<input type="datetime-local" value={tracking.followUpAt} onChange={e=>setTracking({...tracking,followUpAt:e.target.value})}/></label></>}
               {(tracking.stage===5||tracking.stage===6)&&<label className="wide">Motivo<textarea maxLength={2000} value={tracking.reason} onChange={e=>setTracking({...tracking,reason:e.target.value})}/></label>}
               <button type="button" disabled={busy==="tracking"||tracking.stage!==6&&(!tracking.nextAction.trim()||!tracking.followUpAt)||(tracking.stage===5||tracking.stage===6)&&!tracking.reason.trim()} onClick={saveTracking}>{busy==="tracking"?"Guardando…":"Guardar seguimiento"}</button>
+            </div>}
+          </section>
+          <section className="quote-request-panel">
+            <div className="quote-request-summary">
+              <div><small>Solicitud de cotización</small><strong>{item.quoteNumber||"Aún no enviada"}</strong><span>{item.quoteStatus?`Estado: ${item.quoteStatus.replaceAll("_"," ")}`:"Usará los datos comerciales de esta oportunidad."}</span></div>
+              {!item.quoteRequestId&&<button type="button" disabled={Number(item.stage)!==4} onClick={()=>setQuoteOpen(!quoteOpen)}>{quoteOpen?"Cancelar":"Preparar solicitud"}</button>}
+            </div>
+            {Number(item.stage)!==4&&!item.quoteRequestId&&<p className="quote-request-hint">Mueve la oportunidad a “Lista para cotizar” antes de enviarla.</p>}
+            {quoteOpen&&!item.quoteRequestId&&<div className="quote-request-form">
+              <header><div><h3>Nueva solicitud de cotización</h3><p>Los datos corresponden al formulario del Portal de Cotizaciones.</p></div><aside><span>Oportunidad #{item.id}</span><strong>{item.clientName}</strong><small>{item.title}</small></aside></header>
+              <fieldset><legend>Datos de la solicitud</legend><div className="quote-request-grid">
+                <label>Tipo de cotización<select value={quoteForm.quoteType} onChange={e=>setQuoteForm({...quoteForm,quoteType:e.target.value})}><option>Comercial</option><option>Referencial</option><option>Técnica-Comercial</option><option>Técnica</option></select></label>
+                <label>Vendedor<input value={item.sellerName} readOnly/></label>
+                <label>Cliente<input value={item.clientName} readOnly/></label>
+                <label>Fecha límite de entrega (opcional)<input type="date" value={quoteForm.dueDate} onChange={e=>setQuoteForm({...quoteForm,dueDate:e.target.value})}/></label>
+              </div></fieldset>
+              <fieldset><legend>Persona de contacto</legend><div className="quote-request-grid">
+                <label>Nombre y apellido<input maxLength={150} value={quoteForm.contactName} onChange={e=>setQuoteForm({...quoteForm,contactName:e.target.value})}/></label>
+                <label>Cargo<input maxLength={150} value={quoteForm.contactPosition} onChange={e=>setQuoteForm({...quoteForm,contactPosition:e.target.value})}/></label>
+                <label>Correo del cliente<input type="email" maxLength={254} value={quoteForm.contactEmail} onChange={e=>setQuoteForm({...quoteForm,contactEmail:e.target.value})}/></label>
+                <label>Teléfono del cliente (opcional)<input maxLength={50} value={quoteForm.contactPhone} onChange={e=>setQuoteForm({...quoteForm,contactPhone:e.target.value})}/></label>
+              </div></fieldset>
+              <fieldset><legend>Requerimiento</legend><label>Requerimiento o comentarios<textarea rows={7} maxLength={5000} value={quoteForm.description} onChange={e=>setQuoteForm({...quoteForm,description:e.target.value})}/></label></fieldset>
+              <div className="quote-request-actions"><button type="button" className="secondary" onClick={()=>setQuoteOpen(false)}>Cancelar</button><button type="button" disabled={busy==="quote"||!quoteForm.quoteType||!quoteForm.description.trim()||quoteForm.contactName.trim().split(/\s+/).length<2||!quoteForm.contactPosition.trim()||!quoteForm.contactEmail.includes("@")} onClick={requestQuote}>{busy==="quote"?"Enviando…":"Enviar a cotización"}</button></div>
             </div>}
           </section>
           <div className="opportunity-detail-body">

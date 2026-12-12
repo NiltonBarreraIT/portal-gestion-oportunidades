@@ -473,6 +473,21 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<int>("Priority")
                         .HasColumnType("integer");
 
+                    b.Property<string>("QuoteCorrelationId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("QuoteNumber")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("QuoteRequestId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("QuoteRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("QuoteStatus")
+                        .HasColumnType("text");
+
                     b.Property<long>("SellerId")
                         .HasColumnType("bigint");
 
