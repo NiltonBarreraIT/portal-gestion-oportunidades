@@ -30,6 +30,7 @@ const date = new Intl.DateTimeFormat("es-CL", {
 const stages: Record<string, string> = {0:"Detectada",1:"Levantamiento",2:"Esperando información",3:"Evaluación",4:"Lista para cotizar",5:"Postergada",6:"Perdida",Detected:"Detectada",Discovery:"Levantamiento",AwaitingInformation:"Esperando información",Evaluation:"Evaluación",ReadyToQuote:"Lista para cotizar",Postponed:"Postergada",Lost:"Perdida"};
 const stageOptions = [[0,"Detectada"],[1,"Levantamiento"],[2,"Esperando información"],[3,"Evaluación"],[4,"Lista para cotizar"],[5,"Postergada"],[6,"Perdida"]] as const;
 const localDateTime=(value:string)=>{const d=new Date(value),offset=d.getTimezoneOffset();return new Date(d.getTime()-offset*60000).toISOString().slice(0,16)};
+const inheritedNextAction="Definir próximo paso comercial";
 
 const saveBlob = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob),
@@ -45,9 +46,11 @@ const saveBlob = (blob: Blob, name: string) => {
 export default function OpportunityDetail({
   opportunityId,
   onBack,
+  onUpdated,
 }: {
   opportunityId: number;
   onBack: () => void;
+  onUpdated?: (opportunity: Opportunity) => void;
 }) {
   const [item, setItem] = useState<Opportunity | null>(null),
     [loading, setLoading] = useState(true),
@@ -106,7 +109,7 @@ export default function OpportunityDetail({
   };
   const saveTracking=async()=>{
     if(!item)return;setBusy("tracking");setError("");
-    try { const saved=await opportunityApi.updateTracking(item.id,{stage:tracking.stage,nextAction:tracking.nextAction.trim(),followUpAt:tracking.stage===6?null:new Date(tracking.followUpAt).toISOString(),reason:tracking.reason.trim()||null,version:item.version});setItem(saved);setTracking({stage:Number(saved.stage),nextAction:saved.nextAction,followUpAt:localDateTime(saved.followUpAt),reason:saved.outcomeReason||""});setEditing(false); }
+    try { const saved=await opportunityApi.updateTracking(item.id,{stage:tracking.stage,nextAction:tracking.nextAction.trim(),followUpAt:tracking.stage===6?null:new Date(tracking.followUpAt).toISOString(),reason:tracking.reason.trim()||null,version:item.version});setItem(saved);setTracking({stage:Number(saved.stage),nextAction:saved.nextAction,followUpAt:localDateTime(saved.followUpAt),reason:saved.outcomeReason||""});setEditing(false);onUpdated?.(saved); }
     catch(e){setError(apiErrorMessage(e))}finally{setBusy("")}
   };
   return (
@@ -164,7 +167,7 @@ export default function OpportunityDetail({
             <div className="opportunity-tracking-head"><div><small>Próxima acción</small><strong>{item.nextAction}</strong><span className={new Date(item.followUpAt).getTime()<now?"is-overdue":""}>Seguimiento: {new Date(item.followUpAt).toLocaleString("es-CL")}</span></div><button type="button" onClick={()=>setEditing(!editing)}>{editing?"Cancelar":"Actualizar seguimiento"}</button></div>
             {editing&&<div className="opportunity-tracking-form">
               <label>Etapa<select value={tracking.stage} onChange={e=>setTracking({...tracking,stage:Number(e.target.value)})}>{stageOptions.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-              {tracking.stage!==6&&<><label>Próxima acción<input maxLength={500} value={tracking.nextAction} onChange={e=>setTracking({...tracking,nextAction:e.target.value})}/></label><label>Fecha de seguimiento<input type="datetime-local" value={tracking.followUpAt} onChange={e=>setTracking({...tracking,followUpAt:e.target.value})}/></label></>}
+              {tracking.stage!==6&&<><label>Próxima acción<input maxLength={500} value={tracking.nextAction} placeholder="Ej. Llamar al cliente para validar el alcance" onFocus={()=>{if(tracking.nextAction===inheritedNextAction)setTracking({...tracking,nextAction:""})}} onChange={e=>setTracking({...tracking,nextAction:e.target.value})}/></label><label>Fecha de seguimiento<input type="datetime-local" value={tracking.followUpAt} onChange={e=>setTracking({...tracking,followUpAt:e.target.value})}/></label></>}
               {(tracking.stage===5||tracking.stage===6)&&<label className="wide">Motivo<textarea maxLength={2000} value={tracking.reason} onChange={e=>setTracking({...tracking,reason:e.target.value})}/></label>}
               <button type="button" disabled={busy==="tracking"||tracking.stage!==6&&(!tracking.nextAction.trim()||!tracking.followUpAt)||(tracking.stage===5||tracking.stage===6)&&!tracking.reason.trim()} onClick={saveTracking}>{busy==="tracking"?"Guardando…":"Guardar seguimiento"}</button>
             </div>}

@@ -74,6 +74,7 @@ function Workspace() {
   });
   const [notice, setNotice] = useState("");
   const [calendarVersion, setCalendarVersion] = useState(0);
+  const [opportunityVersion, setOpportunityVersion] = useState(0);
 
   useEffect(() => {
     if (!notice) return;
@@ -260,7 +261,7 @@ function Workspace() {
           />
         ) : active === "Oportunidades" ? (
           <OpportunitiesPage
-            key={role}
+            key={`${role}:${opportunityVersion}`}
             onOpen={(id) =>
               setNavigation((current) => ({ ...current, opportunityId: id }))
             }
@@ -396,6 +397,7 @@ function Workspace() {
           >
             <OpportunityDetail
               opportunityId={opportunityId}
+              onUpdated={() => setOpportunityVersion((version) => version + 1)}
               onBack={() =>
                 setNavigation((current) => ({
                   ...current,

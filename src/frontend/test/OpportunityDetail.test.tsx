@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import OpportunityDetail from "../src/OpportunityDetail";
 import { opportunityApi } from "../src/api";
@@ -45,4 +46,30 @@ test("shows the commercial record, source visit and only its linked evidence", a
   expect(
     screen.getByRole("button", { name: "Descargar informe de visita" }),
   ).toBeVisible();
+});
+
+test("clears only the inherited next action and reports the saved update", async () => {
+  const opportunity = {
+    id: 7, visitId: 4, clientId: 1, clientName: "AMSA Centinela", contactId: 2,
+    contactName: "Pedro Leiva", sellerId: 1, sellerName: "Vendedor", title: "Modernización",
+    description: "Preparar solución", needs: "", estimatedAmount: null, priority: 1,
+    estimatedCloseDate: null, stage: 0, nextAction: "Definir próximo paso comercial",
+    followUpAt: "2027-01-15T15:00:00Z", outcomeReason: null, version: 0,
+    createdAt: "2026-12-12T12:00:00Z", updatedAt: "2026-12-12T12:00:00Z",
+    attachments: [], stageHistory: [],
+  };
+  vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
+  const update=vi.spyOn(opportunityApi,"updateTracking").mockResolvedValue({...opportunity,stage:1,nextAction:"Reunión técnica"});
+  const onUpdated=vi.fn();
+  const user=userEvent.setup();
+  render(<OpportunityDetail opportunityId={7} onBack={vi.fn()} onUpdated={onUpdated}/>);
+  await user.click(await screen.findByRole("button",{name:"Actualizar seguimiento"}));
+  const nextAction=screen.getByLabelText("Próxima acción");
+  await user.click(nextAction);
+  expect(nextAction).toHaveValue("");
+  await user.type(nextAction,"Reunión técnica");
+  await user.selectOptions(screen.getByLabelText("Etapa"),"1");
+  await user.click(screen.getByRole("button",{name:"Guardar seguimiento"}));
+  expect(update).toHaveBeenCalled();
+  expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({stage:1,nextAction:"Reunión técnica"}));
 });
