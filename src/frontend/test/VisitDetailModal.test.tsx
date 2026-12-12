@@ -2,7 +2,7 @@ import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import VisitDetailModal from '../src/VisitDetailModal'
-import { directoryApi, visitApi } from '../src/api'
+import { directoryApi, opportunityApi, visitApi } from '../src/api'
 import type { VisitDetail } from '../src/api'
 import * as reportPdf from '../src/visitReportPdf'
 
@@ -51,6 +51,16 @@ test('assigned seller manages attendees from the visit detail',async()=>{
  const user=userEvent.setup();render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>);await screen.findByRole('heading',{name:'El Abra'})
  await user.selectOptions(screen.getByLabelText('Agregar asistente'),'12');await user.click(screen.getByRole('button',{name:'Agregar asistente'}))
  expect(add).toHaveBeenCalledWith(4,12);expect(await screen.findByText('Ana Técnica')).toBeVisible()
+})
+
+test('creates another opportunity from a closed visit and inherits selected evidence',async()=>{
+ vi.spyOn(visitApi,'getDetail').mockResolvedValue({...detail,status:'Closed',attachments:[{id:21,originalName:'levantamiento.pdf',contentType:'application/pdf',sizeBytes:120,uploadedBy:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-10T12:00:00Z'}],capabilities:{...detail.capabilities,canCreateOpportunity:true}})
+ vi.spyOn(opportunityApi,'list').mockResolvedValue([])
+ const create=vi.spyOn(opportunityApi,'createFromVisit').mockResolvedValue({id:9,visitId:4,clientId:1,clientName:'El Abra',sellerId:1,sellerName:'Vendedor Prueba',title:'Nueva línea',description:'Preparar propuesta',needs:'',estimatedAmount:null,priority:2,stage:0,createdAt:'2026-12-12T12:00:00Z',attachments:[]})
+ const user=userEvent.setup();render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>);await screen.findByRole('heading',{name:'El Abra'})
+ await user.click(screen.getAllByRole('button',{name:'Nueva oportunidad'})[0]);await user.type(screen.getByLabelText('Título'),'Nueva línea');await user.type(screen.getByLabelText('Descripción'),'Preparar propuesta');await user.selectOptions(screen.getByLabelText('Prioridad'),'2');await user.click(screen.getByLabelText('levantamiento.pdf'));await user.click(screen.getByRole('button',{name:'Crear oportunidad'}))
+ expect(create).toHaveBeenCalledWith(4,expect.objectContaining({title:'Nueva línea',priority:2,attachmentIds:[21]}),expect.any(String))
+ expect((await screen.findAllByText(/Se creó la oportunidad/))[0]).toBeVisible()
 })
 
 test('organizes secondary content in accessible accordions',async()=>{

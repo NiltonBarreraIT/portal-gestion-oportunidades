@@ -12,7 +12,7 @@ public sealed record VisitHistoryDto(long Id, string Action, string EntityType, 
 public sealed record VisitReportDto(long Id, string Summary, string ActivitiesPerformed, string Needs, string Agreements, string NextSteps, string Observations, DateTimeOffset UpdatedAt);
 public sealed record VisitAttachmentDto(long Id, string OriginalName, string ContentType, long SizeBytes, string? Description, VisitActorDto UploadedBy, DateTimeOffset CreatedAt);
 public sealed record VisitAttendeeDto(long Id,string DisplayName,string Email,string? Phone,string? Role);
-public sealed record VisitCapabilitiesDto(bool CanEditPlanning, bool CanDecide, bool CanUpdateTasks, bool CanAddBoardTask, bool CanComment, bool CanEditReport, bool CanUploadAttachment, bool CanClose, bool CanDownloadReport, bool CanManageAttendees);
+public sealed record VisitCapabilitiesDto(bool CanEditPlanning, bool CanDecide, bool CanUpdateTasks, bool CanAddBoardTask, bool CanComment, bool CanEditReport, bool CanUploadAttachment, bool CanClose, bool CanDownloadReport, bool CanManageAttendees,bool CanCreateOpportunity);
 public sealed record VisitDetailDto(
     long Id,
     VisitStatus Status,

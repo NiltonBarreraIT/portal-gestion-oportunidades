@@ -10,6 +10,7 @@ import type { Visit } from "./api";
 import { AccountBoundary, AuthStatus } from "./auth";
 import { entraConfigured } from "./authConfig";
 import NotificationsPanel from "./NotificationsPanel";
+import OpportunitiesPage from "./OpportunitiesPage";
 import {
   canAccessPage,
   canCreateVisit,
@@ -198,6 +199,8 @@ function Workspace() {
           />
         ) : active === "Aprobaciones" && canReview ? (
           <ApprovalsPage key={review?.version} initialVisitId={review?.id} onDone={showNotice} onApproved={(id)=>setNavigation(current=>({...current,detailId:id}))} />
+        ) : active === "Oportunidades" ? (
+          <OpportunitiesPage key={role} />
         ) : (
           <div className="work-grid">
             <section className="panel agenda">

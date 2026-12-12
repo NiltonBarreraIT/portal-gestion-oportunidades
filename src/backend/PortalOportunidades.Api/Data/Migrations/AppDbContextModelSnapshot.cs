@@ -422,6 +422,98 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("notifications", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.Opportunity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ClientId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ContactId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CreatedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("EstimatedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly?>("EstimatedCloseDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Needs")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("VisitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("ContactId");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("SellerId");
+
+                    b.HasIndex("VisitId");
+
+                    b.HasIndex("Stage", "EstimatedCloseDate");
+
+                    b.ToTable("opportunities", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_opportunities_Description_length", "length(\"Description\") BETWEEN 1 AND 8000");
+
+                            t.HasCheckConstraint("CK_opportunities_EstimatedAmount", "\"EstimatedAmount\" IS NULL OR \"EstimatedAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_opportunities_Needs_length", "length(\"Needs\") <= 8000");
+
+                            t.HasCheckConstraint("CK_opportunities_Title_length", "length(\"Title\") BETWEEN 1 AND 200");
+                        });
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityAttachment", b =>
+                {
+                    b.Property<long>("OpportunityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VisitAttachmentId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OpportunityId", "VisitAttachmentId");
+
+                    b.HasIndex("VisitAttachmentId");
+
+                    b.ToTable("opportunity_attachments", "commercial");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.Property<long>("Id")
@@ -845,6 +937,67 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("ActorUser");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.Opportunity", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.Contact", "Contact")
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.Visit", "Visit")
+                        .WithMany("Opportunities")
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Contact");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Seller");
+
+                    b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityAttachment", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Opportunity", "Opportunity")
+                        .WithMany("Attachments")
+                        .HasForeignKey("OpportunityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.VisitAttachment", "VisitAttachment")
+                        .WithMany()
+                        .HasForeignKey("VisitAttachmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Opportunity");
+
+                    b.Navigation("VisitAttachment");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.HasOne("PortalOportunidades.Api.Domain.Client", "Client")
@@ -1003,6 +1156,11 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("Contacts");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.Opportunity", b =>
+                {
+                    b.Navigation("Attachments");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.Navigation("Attachments");
@@ -1010,6 +1168,8 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("Attendees");
 
                     b.Navigation("Comments");
+
+                    b.Navigation("Opportunities");
 
                     b.Navigation("Report");
 

@@ -17,12 +17,15 @@ export type VisitClosureInput = VisitReportInput & { resolutions:TaskResolutionI
 export type VisitClosureResult = { visitId:number; status:string; closedAt:string }
 export type VisitAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null; uploadedBy:VisitActor; createdAt:string }
 export type VisitAttendee = { id:number; displayName:string; email:string; phone?:string|null; role?:string|null }
-export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean; canManageAttendees:boolean }
+export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean; canManageAttendees:boolean; canCreateOpportunity:boolean }
 export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
 export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; attendees:VisitAttendee[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
 export type TaskMutationPayload = { id:number; status:string; version:number; visitStatus:string }
 export type InteractionPayload = { id:number; text:string; authorUserId:number; createdAt:string; visitStatus:string; version?:number|null; origin?:string|null; isRequired?:boolean|null; assigneeId?:number|null }
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
+export type OpportunityAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null }
+export type Opportunity = { id:number; visitId:number; clientId:number; clientName:string; contactId?:number|null; contactName?:string|null; sellerId:number; sellerName:string; title:string; description:string; needs:string; estimatedAmount?:number|null; priority:number|string; estimatedCloseDate?:string|null; stage:number|string; createdAt:string; attachments:OpportunityAttachment[] }
+export type OpportunityInput = { title:string; description:string; estimatedAmount?:number|null; priority:number; estimatedCloseDate?:string|null; attachmentIds:number[] }
 
 const base = import.meta.env.VITE_API_URL || '/api'
 let accessTokenProvider:(()=>Promise<string|null>)|null=null
@@ -163,3 +166,8 @@ export const visitApi = {
   removeAttendee:(visitId:number,directoryUserId:number)=>request<void>(`/visitas/${visitId}/asistentes/${directoryUserId}`,{method:'DELETE'}),
 }
 export const notificationApi = { list:()=>request<Notification[]>('/notificaciones'), markRead:(id:number)=>request<void>(`/notificaciones/${id}/leer`,{method:'POST'}) }
+export const opportunityApi = {
+  list:(filters:{visitId?:number;clientId?:number}={})=>{const query=new URLSearchParams();if(filters.visitId)query.set('visitId',String(filters.visitId));if(filters.clientId)query.set('clientId',String(filters.clientId));return request<Opportunity[]>(`/oportunidades${query.size?`?${query}`:''}`)},
+  get:(id:number)=>request<Opportunity>(`/oportunidades/${id}`),
+  createFromVisit:(visitId:number,data:OpportunityInput,key:string)=>request<Opportunity>(`/oportunidades/desde-visita/${visitId}`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(data)}),
+}
