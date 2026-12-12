@@ -219,6 +219,25 @@ test("a manager can review and open delegated visit planning", async () => {
   expect(screen.queryByLabelText("Responsable asignado")).toBeNull();
 });
 
+test("changing the responsible user reloads that users client portfolio", async () => {
+  vi.spyOn(actorApi,"eligibleSellers").mockResolvedValue([
+    {id:1,displayName:"Vendedor Prueba"},
+    {id:2,displayName:"Gerente Prueba"},
+  ]);
+  const list=vi.spyOn(clientApi,"list").mockImplementation(async(_search,responsibleId)=>responsibleId===1?[client]:[]);
+  const user=userEvent.setup();
+  render(<VisitModal role="CommercialManager" onClose={vi.fn()} onSaved={vi.fn()} />);
+
+  await user.selectOptions(await screen.findByLabelText("Responsable asignado"),"1");
+  await vi.waitFor(()=>expect(list).toHaveBeenCalledWith("",1));
+  await user.click(screen.getByRole("combobox",{name:"Cliente"}));
+  expect(await screen.findByText(client.businessName)).toBeVisible();
+
+  await user.selectOptions(screen.getByLabelText("Responsable asignado"),"2");
+  await vi.waitFor(()=>expect(list).toHaveBeenCalledWith("",2));
+  expect(screen.queryByText(client.businessName)).toBeNull();
+});
+
 test("retry after failed send uses the same new draft", async () => {
   stubLists();
   const draft = visit(0);

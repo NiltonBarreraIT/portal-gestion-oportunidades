@@ -122,11 +122,16 @@ notifications.MapPost("/{id:long}/leer", async (long id, HttpContext http, AppDb
 });
 
 var clients = secured.MapGroup("/clientes").AllowRoles(Seller, CommercialManager, Administrator, Board);
-clients.MapGet("/", async (HttpContext http, AppDbContext db, string? search) => {
+clients.MapGet("/", async (HttpContext http, AppDbContext db, string? search, long? responsibleId) => {
     var actor = http.Actor();
     var query = db.Clients.AsNoTracking().Include(x => x.Contacts).AsQueryable();
-    var actorEmail = actor.Role == Seller ? await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleOrDefaultAsync() : null;
-    if (actor.Role == Seller && actorEmail is not null && !actorEmail.EndsWith("@local")) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
+    var effectiveUserId = actor.Role == Seller ? actor.Id : responsibleId;
+    if(effectiveUserId.HasValue)
+    {
+        var responsible=await db.Users.Where(x=>x.Id==effectiveUserId&&x.IsActive).Select(x=>new{x.Id,x.Email,x.Role}).SingleOrDefaultAsync();
+        if(responsible is null)query=query.Where(_=>false);
+        else if(responsible.Role==Seller&&!responsible.Email.EndsWith("@local"))query=query.Where(x=>x.ExternalId==null||db.ClientPortfolios.Any(p=>p.ClientId==x.Id&&p.SellerId==responsible.Id));
+    }
     if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.BusinessName.ToLower().Contains(search.ToLower()) || x.TaxId.Contains(search));
     return await query.OrderBy(x => x.BusinessName).ToListAsync();
 });

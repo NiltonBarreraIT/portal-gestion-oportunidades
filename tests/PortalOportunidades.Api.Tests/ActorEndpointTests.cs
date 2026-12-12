@@ -82,6 +82,31 @@ public sealed class ActorEndpointTests
     }
 
     [Fact]
+    public async Task Planning_client_list_uses_selected_sellers_portfolio_and_all_clients_for_supervisors()
+    {
+        await using var factory = new ApiFactory();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var first = await db.Clients.SingleAsync();
+            first.ExternalId = 101;
+            var second = new Client { ExternalId=102,TaxId="77.000.000-2",BusinessName="Cliente fuera de cartera",IsActive=true };
+            db.Clients.Add(second);
+            db.ClientPortfolios.Add(new ClientPortfolio { ClientId=first.Id,SellerId=1 });
+            await db.SaveChangesAsync();
+        }
+
+        var manager = As(factory,"CommercialManager");
+        var sellerPortfolio = await manager.GetFromJsonAsync<Client[]>("/api/clientes?responsibleId=1");
+        var managerCatalog = await manager.GetFromJsonAsync<Client[]>("/api/clientes?responsibleId=2");
+        var sellerCannotEscalate = await As(factory,"Seller").GetFromJsonAsync<Client[]>("/api/clientes?responsibleId=2");
+
+        Assert.Equal("Cliente Prueba",Assert.Single(sellerPortfolio!).BusinessName);
+        Assert.Equal(2,managerCatalog!.Length);
+        Assert.Equal("Cliente Prueba",Assert.Single(sellerCannotEscalate!).BusinessName);
+    }
+
+    [Fact]
     public async Task Demo_board_cannot_read_sellers_personal_notification()
     {
         using var factory = new ApiFactory();

@@ -139,7 +139,7 @@ const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,object
 export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me"), eligibleSellers:()=>request<EligibleSeller[]>('/actores/vendedores') }
 export const directoryApi={list:()=>request<DirectoryUser[]>('/directorio/usuarios')}
 export const clientApi = {
-  list: (search='') => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}`),
+  list: (search='', responsibleId?:number) => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}${responsibleId?`&responsibleId=${responsibleId}`:''}`),
   create: (data:ClientInput) => request<Client>('/clientes', {method:'POST', body:JSON.stringify(data)}),
   update: (id:number,data:ClientInput) => request<Client>(`/clientes/${id}`, {method:'PUT',body:JSON.stringify(data)}),
   deactivate: (id:number) => request<void>(`/clientes/${id}`, {method:'DELETE'}),

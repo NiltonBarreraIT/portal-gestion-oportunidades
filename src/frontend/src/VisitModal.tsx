@@ -88,10 +88,15 @@ export default function VisitModal({
   useEffect(() => {
     let active = true;
     clientApi
-      .list()
+      .list("", delegated && sellerId ? sellerId : undefined)
       .then((data) => {
         if (!active) return;
         setClients(data);
+        if (clientId && !data.some((client) => client.id === clientId)) {
+          setClientId(0);
+          setClientQuery("");
+          setContactId(0);
+        }
         if (!clientId && initialClient) {
           const found = data.find(
             (c) => (c.tradeName || c.businessName) === initialClient,
@@ -111,7 +116,7 @@ export default function VisitModal({
     return () => {
       active = false;
     };
-  }, [clientId, initialClient]);
+  }, [clientId, delegated, initialClient, sellerId]);
   useEffect(() => {
     if (!delegated) return;
     let active = true;
