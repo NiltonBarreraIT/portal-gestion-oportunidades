@@ -20,7 +20,7 @@ public sealed class DirectorySyncWorker(
                 using var scope = scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 if (await db.Database.CanConnectAsync(stoppingToken))
-                    await scope.ServiceProvider.GetRequiredService<QuotesPortalCatalog>().SynchronizeUsersAsync(db, stoppingToken);
+                    await scope.ServiceProvider.GetRequiredService<QuotesPortalCatalog>().SynchronizeSnapshotAsync(db, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

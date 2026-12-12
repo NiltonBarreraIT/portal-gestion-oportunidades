@@ -82,6 +82,35 @@ public sealed class QuotesPortalCatalogTests
         var user=await db.DirectoryUsers.SingleAsync(); Assert.Equal(44,user.ExternalId); Assert.Equal(9,user.AppUserId); Assert.Equal("Ana Técnica",user.DisplayName); Assert.Equal(1,handler.Calls);
     }
 
+    [Fact]
+    public async Task Snapshot_synchronizes_master_data_and_reconciles_portfolios_in_one_call()
+    {
+        await using var db=new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"snapshot-{Guid.NewGuid()}").Options);
+        db.Users.AddRange(
+            new AppUser { Id=7,EntraObjectId="seller-7",Email="seller@example.test",DisplayName="Vendedor",Role=UserRole.Seller },
+            new AppUser { Id=8,EntraObjectId="seller-8",Email="other@example.test",DisplayName="Otro",Role=UserRole.Seller });
+        db.Clients.Add(new Client { Id=11,ExternalId=99,TaxId="OLD",BusinessName="Obsoleto" });
+        db.ClientPortfolios.Add(new ClientPortfolio { ClientId=11,SellerId=8 });
+        await db.SaveChangesAsync();
+        var handler=new StubHandler(request=>request.RequestUri!.AbsolutePath switch
+        {
+            "/api/integration/v1/snapshot"=>"{\"contractVersion\":\"1.0\",\"generatedAt\":\"2026-12-12T12:00:00Z\",\"clients\":[{\"id\":49,\"name\":\"Minera Central\",\"taxId\":\"76.123.456-7\",\"isActive\":true,\"contacts\":[]}],\"users\":[{\"id\":44,\"displayName\":\"Ana Técnica\",\"email\":\"ana@its.cl\",\"phone\":null,\"role\":\"usuario\",\"accessRole\":\"vendedor\",\"isActive\":true}],\"portfolios\":[{\"sellerEmail\":\"seller@example.test\",\"clientIds\":[49]}]}",
+            _=>throw new InvalidOperationException(request.RequestUri.ToString())
+        });
+        using var http=new HttpClient(handler);
+        var service=new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate());
+
+        Assert.True(await service.SynchronizeSnapshotAsync(db,CancellationToken.None));
+        Assert.True(await service.SynchronizeSnapshotAsync(db,CancellationToken.None));
+
+        var client=await db.Clients.SingleAsync(x=>x.ExternalId==49);
+        Assert.Equal("76.123.456-7",client.TaxId);
+        Assert.True(await db.ClientPortfolios.AnyAsync(x=>x.ClientId==client.Id&&x.SellerId==7));
+        Assert.False(await db.ClientPortfolios.AnyAsync(x=>x.SellerId==8));
+        Assert.False((await db.Clients.SingleAsync(x=>x.Id==11)).IsActive);
+        Assert.Equal(1,handler.Calls);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
     {
         public int Calls { get; private set; }

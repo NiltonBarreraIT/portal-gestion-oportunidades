@@ -15,6 +15,8 @@ public sealed record MasterContact(long Id, long ClientId, string FullName, stri
 public sealed record MasterCatalogClient(long Id, string Name, string TaxId, bool IsActive, List<MasterContact> Contacts);
 public sealed record MasterContactInput(string FullName,string? Position,string? Email,string? Phone);
 public sealed record MasterDirectoryUser(long Id,string DisplayName,string Email,string? Phone,string? Role,string? AccessRole,bool IsActive);
+public sealed record MasterPortfolio(string SellerEmail,List<long> ClientIds);
+public sealed record MasterSnapshot(string ContractVersion,DateTimeOffset GeneratedAt,List<MasterCatalogClient> Clients,List<MasterDirectoryUser> Users,List<MasterPortfolio> Portfolios);
 
 public sealed class QuotesPortalSyncGate
 {
@@ -29,6 +31,54 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
 {
     private readonly QuotesPortalOptions options = configuration.Value;
     public bool IsConfigured => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _) && !string.IsNullOrWhiteSpace(options.ApiToken);
+
+    public async Task<bool> SynchronizeSnapshotAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        if (!IsConfigured) return false;
+        const string cacheKey = "master-snapshot-v1";
+        var freshness = TimeSpan.FromMinutes(Math.Clamp(options.RefreshMinutes, 1, 60));
+        if (gate.IsFresh(cacheKey, freshness)) return true;
+        var syncLock = gate.LockFor(cacheKey);
+        await syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (gate.IsFresh(cacheKey, freshness)) return true;
+            var snapshot = await GetAsync<MasterSnapshot>("v1/snapshot", cancellationToken);
+            if (snapshot is null || snapshot.ContractVersion != "1.0")
+                throw new System.Text.Json.JsonException("Unsupported master snapshot contract.");
+            await ApplyClientsAsync(snapshot.Clients, db, cancellationToken);
+            await ApplyUsersAsync(snapshot.Users, db, cancellationToken);
+
+            var appUsers = (await db.Users.AsNoTracking().Where(x => x.IsActive).ToListAsync(cancellationToken))
+                .Where(x => !string.IsNullOrWhiteSpace(x.Email) && !x.Email.EndsWith("@local", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(x => x.Email.Trim().ToLowerInvariant())
+                .ToDictionary(x => x.Key, x => x.First().Id);
+            var clientsByExternalId = await db.Clients.Where(x => x.ExternalId.HasValue)
+                .ToDictionaryAsync(x => x.ExternalId!.Value, x => x.Id, cancellationToken);
+            var desiredPortfolios = new HashSet<(long ClientId, long SellerId)>();
+            foreach (var portfolio in snapshot.Portfolios)
+            {
+                if (!appUsers.TryGetValue(portfolio.SellerEmail.Trim().ToLowerInvariant(), out var sellerId)) continue;
+                foreach (var externalClientId in portfolio.ClientIds.Distinct())
+                    if (clientsByExternalId.TryGetValue(externalClientId, out var clientId))
+                        desiredPortfolios.Add((clientId, sellerId));
+            }
+            var existingPortfolios = await db.ClientPortfolios.ToListAsync(cancellationToken);
+            db.ClientPortfolios.RemoveRange(existingPortfolios.Where(x => !desiredPortfolios.Contains((x.ClientId, x.SellerId))));
+            var existingKeys = existingPortfolios.Select(x => (x.ClientId, x.SellerId)).ToHashSet();
+            db.ClientPortfolios.AddRange(desiredPortfolios.Where(x => !existingKeys.Contains(x))
+                .Select(x => new ClientPortfolio { ClientId = x.ClientId, SellerId = x.SellerId }));
+            await db.SaveChangesAsync(cancellationToken);
+            gate.MarkFresh(cacheKey);
+            return true;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            logger.LogWarning("No fue posible sincronizar el snapshot maestro de Cotizaciones: {ErrorType}", exception.GetType().Name);
+            return false;
+        }
+        finally { syncLock.Release(); }
+    }
 
     public async Task<bool> SynchronizeAsync(CurrentActor actor, AppDbContext db, CancellationToken cancellationToken)
     {
@@ -117,24 +167,7 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         {
             if (gate.IsFresh(cacheKey,freshness)) return true;
             var master=await GetAsync<List<MasterDirectoryUser>>("users",cancellationToken)??[];
-            var appUsers=(await db.Users.AsNoTracking().ToListAsync(cancellationToken))
-                .Where(x=>!string.IsNullOrWhiteSpace(x.Email))
-                .GroupBy(x=>x.Email.Trim().ToLowerInvariant())
-                .ToDictionary(x=>x.Key,x=>x.First());
-            var existing=await db.DirectoryUsers.ToDictionaryAsync(x=>x.ExternalId,cancellationToken);
-            var now=DateTimeOffset.UtcNow;
-            foreach(var item in master)
-            {
-                if(!existing.TryGetValue(item.Id,out var user))
-                {
-                    user=new DirectoryUser { ExternalId=item.Id,DisplayName=item.DisplayName,Email=item.Email };
-                    db.DirectoryUsers.Add(user);
-                }
-                user.DisplayName=item.DisplayName.Trim(); user.Email=item.Email.Trim().ToLower(); user.Phone=item.Phone?.Trim(); user.Role=item.Role; user.AccessRole=item.AccessRole; user.IsActive=item.IsActive; user.SyncedAt=now;
-                user.AppUserId=appUsers.TryGetValue(user.Email,out var appUser)?appUser.Id:null;
-            }
-            var activeIds=master.Select(x=>x.Id).ToHashSet();
-            foreach(var user in existing.Values.Where(x=>!activeIds.Contains(x.ExternalId))) { user.IsActive=false; user.SyncedAt=now; }
+            await ApplyUsersAsync(master,db,cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             gate.MarkFresh(cacheKey);
             return true;
@@ -145,6 +178,21 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             return false;
         }
         finally { syncLock.Release(); }
+    }
+
+    private static async Task ApplyUsersAsync(List<MasterDirectoryUser> master, AppDbContext db, CancellationToken cancellationToken)
+    {
+        var appUsers=(await db.Users.AsNoTracking().ToListAsync(cancellationToken)).Where(x=>!string.IsNullOrWhiteSpace(x.Email)).GroupBy(x=>x.Email.Trim().ToLowerInvariant()).ToDictionary(x=>x.Key,x=>x.First());
+        var existing=await db.DirectoryUsers.ToDictionaryAsync(x=>x.ExternalId,cancellationToken); var now=DateTimeOffset.UtcNow;
+        foreach(var item in master) { if(!existing.TryGetValue(item.Id,out var user)) { user=new DirectoryUser { ExternalId=item.Id,DisplayName=item.DisplayName,Email=item.Email }; db.DirectoryUsers.Add(user); } user.DisplayName=item.DisplayName.Trim(); user.Email=item.Email.Trim().ToLowerInvariant(); user.Phone=item.Phone?.Trim(); user.Role=item.Role; user.AccessRole=item.AccessRole; user.IsActive=item.IsActive; user.SyncedAt=now; user.AppUserId=appUsers.TryGetValue(user.Email,out var appUser)?appUser.Id:null; }
+        var activeIds=master.Select(x=>x.Id).ToHashSet(); foreach(var user in existing.Values.Where(x=>!activeIds.Contains(x.ExternalId))) { user.IsActive=false; user.SyncedAt=now; }
+    }
+
+    private static async Task ApplyClientsAsync(List<MasterCatalogClient> catalog, AppDbContext db, CancellationToken cancellationToken)
+    {
+        foreach(var master in catalog) { var client=await db.Clients.Include(x=>x.Contacts).SingleOrDefaultAsync(x=>x.ExternalId==master.Id,cancellationToken) ?? await FindExistingClientAsync(master,db,cancellationToken); if(client is null) { client=new Client { ExternalId=master.Id,TaxId=ExternalTaxId(master),BusinessName=master.Name,IsActive=master.IsActive }; db.Clients.Add(client); } else { client.ExternalId=master.Id; client.BusinessName=master.Name; client.TaxId=ExternalTaxId(master); client.IsActive=master.IsActive; } foreach(var item in master.Contacts) { var contact=client.Contacts.SingleOrDefault(x=>x.ExternalId==item.Id)??FindExistingContact(client,item); if(contact is null) client.Contacts.Add(new Contact { ExternalId=item.Id,FullName=item.FullName,Position=item.Position,Email=item.Email,Phone=item.Phone,IsActive=item.IsActive }); else { contact.ExternalId=item.Id; contact.FullName=item.FullName; contact.Position=item.Position; contact.Email=item.Email; contact.Phone=item.Phone; contact.IsActive=item.IsActive; } } var activeContactIds=master.Contacts.Select(x=>x.Id).ToHashSet(); foreach(var contact in client.Contacts.Where(x=>x.ExternalId.HasValue&&!activeContactIds.Contains(x.ExternalId.Value))) contact.IsActive=false; }
+        var activeExternalIds=catalog.Select(x=>x.Id).ToHashSet(); foreach(var client in await db.Clients.Where(x=>x.ExternalId.HasValue&&!activeExternalIds.Contains(x.ExternalId.Value)).ToListAsync(cancellationToken)) client.IsActive=false;
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)

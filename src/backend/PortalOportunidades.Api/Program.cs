@@ -107,9 +107,7 @@ secured.MapGet("/actores/vendedores", async (AppDbContext db) => Results.Ok(awai
     .Select(x => new { x.Id, x.DisplayName })
     .ToListAsync())).AllowRoles(CommercialManager, Administrator, Board);
 var directory=secured.MapGroup("/directorio").AllowRoles(Seller,CommercialManager,Administrator,Board);
-directory.MapGet("/usuarios",async(AppDbContext db,QuotesPortalCatalog catalog,HttpContext http)=>{
-    if(!await db.DirectoryUsers.AnyAsync(http.RequestAborted))
-        await catalog.SynchronizeUsersAsync(db,http.RequestAborted);
+directory.MapGet("/usuarios",async(AppDbContext db,HttpContext http)=>{
     return Results.Ok(await db.DirectoryUsers.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.DisplayName).Select(x=>new { id=x.Id,externalId=x.ExternalId,displayName=x.DisplayName,email=x.Email,phone=x.Phone,role=x.AccessRole??x.Role }).ToListAsync(http.RequestAborted));
 });
 var notifications = secured.MapGroup("/notificaciones");
@@ -124,18 +122,16 @@ notifications.MapPost("/{id:long}/leer", async (long id, HttpContext http, AppDb
 });
 
 var clients = secured.MapGroup("/clientes").AllowRoles(Seller, CommercialManager, Administrator, Board);
-clients.MapGet("/", async (HttpContext http, AppDbContext db, QuotesPortalCatalog catalog, string? search) => {
+clients.MapGet("/", async (HttpContext http, AppDbContext db, string? search) => {
     var actor = http.Actor();
-    await catalog.SynchronizeAsync(actor, db, http.RequestAborted);
     var query = db.Clients.AsNoTracking().Include(x => x.Contacts).AsQueryable();
     var actorEmail = actor.Role == Seller ? await db.Users.Where(x => x.Id == actor.Id).Select(x => x.Email).SingleOrDefaultAsync() : null;
     if (actor.Role == Seller && actorEmail is not null && !actorEmail.EndsWith("@local")) query = query.Where(x => x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == x.Id && p.SellerId == actor.Id));
     if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.BusinessName.ToLower().Contains(search.ToLower()) || x.TaxId.Contains(search));
     return await query.OrderBy(x => x.BusinessName).ToListAsync();
 });
-clients.MapGet("/{id:long}", async (long id, HttpContext http, AppDbContext db, QuotesPortalCatalog catalog) => {
+clients.MapGet("/{id:long}", async (long id, HttpContext http, AppDbContext db) => {
     var actor = http.Actor();
-    await catalog.SynchronizeAsync(actor, db, http.RequestAborted);
     if (actor.Role == Seller && !await CanUseClientAsync(id, actor, db)) return Results.NotFound();
     var client = await db.Clients.AsNoTracking().Include(x => x.Contacts).SingleOrDefaultAsync(x => x.Id == id);
     return client is null ? Results.NotFound() : Results.Ok(client);
