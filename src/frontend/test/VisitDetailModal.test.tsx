@@ -23,6 +23,12 @@ test('loads and renders the complete visit detail with capability hints',async()
  expect(visitApi.getDetail).toHaveBeenCalledWith(4,expect.any(AbortSignal))
 })
 
+test('shows the guided closure only when the assigned seller can close',async()=>{
+ vi.spyOn(visitApi,'getDetail').mockResolvedValue({...detail,status:'ReportPending',capabilities:{...detail.capabilities,canClose:true}})
+ render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>)
+ expect(await screen.findByRole('heading',{name:'Cerrar visita'})).toBeVisible()
+})
+
 test('organizes secondary content in accessible accordions',async()=>{
  vi.spyOn(visitApi,'getDetail').mockResolvedValue(detail)
  const user=userEvent.setup();render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>);await screen.findByRole('heading',{name:'El Abra'})

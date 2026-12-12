@@ -11,6 +11,9 @@ export type VisitTaskReference = { id:number; title:string; status:number|string
 export type VisitTaskDetail = { id:number; title:string; assignee?:VisitActor|null; origin:number|string; status:number|string; isRequired:boolean; dueAt?:string|null; version:number; resolutionNote?:string|null; resolvedAt?:string|null; resolvedBy?:VisitActor|null; followUpTask?:VisitTaskReference|null; comments:VisitComment[] }
 export type VisitReport = { id:number; summary:string; activitiesPerformed:string; needs:string; agreements:string; nextSteps:string; observations:string; updatedAt:string }
 export type VisitReportInput = Omit<VisitReport,'id'|'updatedAt'>
+export type TaskResolutionInput = { taskId:number; version:number; status:'Completed'|'Rescheduled'|'Replaced'|'ClosedUnfulfilled'; justification?:string|null; followUpTitle?:string|null; followUpDueAt?:string|null }
+export type VisitClosureInput = VisitReportInput & { resolutions:TaskResolutionInput[]; newTasks:Array<{title:string;dueAt?:string|null}> }
+export type VisitClosureResult = { visitId:number; status:string; closedAt:string }
 export type VisitAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null; uploadedBy:VisitActor; createdAt:string }
 export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean }
 export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
@@ -149,6 +152,7 @@ export const visitApi = {
   addBoardTask: (visitId:number,description:string,dueAt:string|null,key:string) => request<InteractionPayload>(`/visitas/${visitId}/tareas`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({description,dueAt})}),
   addFieldTask: (visitId:number,description:string,key:string) => request<InteractionPayload>(`/visitas/${visitId}/tareas-terreno`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({description,dueAt:null})}),
   saveReport: (visitId:number,data:VisitReportInput) => request<{report:VisitReport;status:string}>(`/visitas/${visitId}/informe`,{method:'PUT',body:JSON.stringify(data)}),
+  close: (visitId:number,data:VisitClosureInput,key:string) => request<VisitClosureResult>(`/visitas/${visitId}/cerrar`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(data)}),
   uploadAttachment: (visitId:number,file:File,description:string) => {const data=new FormData();data.append('file',file);if(description.trim())data.append('description',description.trim());return request<VisitAttachment>(`/visitas/${visitId}/adjuntos`,{method:'POST',body:data})},
   downloadAttachment: (visitId:number,attachmentId:number) => requestBlob(`/visitas/${visitId}/adjuntos/${attachmentId}`),
   deleteAttachment: (visitId:number,attachmentId:number) => request<void>(`/visitas/${visitId}/adjuntos/${attachmentId}`,{method:'DELETE'}),
