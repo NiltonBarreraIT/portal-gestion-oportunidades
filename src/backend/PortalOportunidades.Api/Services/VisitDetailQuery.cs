@@ -13,6 +13,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var visit = await db.Visits.AsNoTracking().ScopeToActor(actor)
             .Include(x => x.Client).Include(x => x.Contact)
             .Include(x => x.Tasks).ThenInclude(x => x.Comments)
+            .Include(x => x.Tasks).ThenInclude(x => x.FollowUpTask)
             .Include(x => x.Comments)
             .Include(x => x.Report)
             .Include(x => x.Attachments)
@@ -22,6 +23,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var userIds = visit.Tasks.SelectMany(x => x.Comments).Select(x => x.AuthorUserId)
             .Concat(visit.Comments.Select(x => x.AuthorUserId))
             .Concat(visit.Tasks.Select(x => x.AssigneeId))
+            .Concat(visit.Tasks.Where(x => x.ResolvedById.HasValue).Select(x => x.ResolvedById!.Value))
             .Concat(visit.Attachments.Select(x => x.UploadedById))
             .Append(visit.SellerId)
             .Concat(visit.CreatedById.HasValue ? [visit.CreatedById.Value] : [])
@@ -40,6 +42,8 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var canManageDraft = (visit.Status is VisitStatus.Draft or VisitStatus.ChangesRequested) && VisitAccess.CanManageDraft(actor, visit);
         var canDecide = visit.Status == VisitStatus.PendingApproval && actor.Role is UserRole.CommercialManager or UserRole.Administrator or UserRole.Board;
         var canEditReport = sellerOwns && DateTimeOffset.UtcNow >= visit.StartsAt && operational;
+        var canClose = sellerOwns && visit.Status == VisitStatus.ReportPending && DateTimeOffset.UtcNow >= visit.EndsAt;
+        var canDownloadReport = visit.Status == VisitStatus.Closed;
 
         return new VisitDetailDto(
             visit.Id, visit.Status,
@@ -52,11 +56,13 @@ public sealed class VisitDetailQuery(AppDbContext db)
             visit.SubmittedAt, visit.ApprovedAt, visit.DecidedAt,
             visit.Tasks.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(task => new VisitTaskDto(
                 task.Id, task.Title, User(task.AssigneeId), task.Origin.ToString(), task.Status.ToString(), task.IsRequired, task.DueAt, task.Version,
+                task.ResolutionNote, task.ResolvedAt, task.ResolvedById.HasValue ? User(task.ResolvedById.Value) : null,
+                task.FollowUpTask is null ? null : new VisitTaskReferenceDto(task.FollowUpTask.Id, task.FollowUpTask.Title, task.FollowUpTask.Status.ToString(), task.FollowUpTask.DueAt),
                 task.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList())).ToList(),
             visit.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList(),
             visit.Report is null ? null : new VisitReportDto(visit.Report.Id,visit.Report.Summary,visit.Report.ActivitiesPerformed,visit.Report.Needs,visit.Report.Agreements,visit.Report.NextSteps,visit.Report.Observations,visit.Report.UpdatedAt),
             visit.Attachments.OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Select(item=>new VisitAttachmentDto(item.Id,item.OriginalName,item.ContentType,item.SizeBytes,item.Description,User(item.UploadedById)??new VisitActorDto(item.UploadedById,"Usuario no disponible"),item.CreatedAt)).ToList(),
             history,
-            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, false));
+            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport));
     }
 }
