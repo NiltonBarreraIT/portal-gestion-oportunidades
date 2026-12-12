@@ -2,7 +2,7 @@ import { Fragment, createContext, useContext, useEffect, useState } from 'react'
 import { InteractionStatus } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
 import { apiScope, entraConfigured, msal } from './authConfig'
-import { actorApi, authApi, apiErrorMessage, configureApiAuth, setDemoRole } from './api'
+import { actorApi, authApi, ApiError, apiErrorMessage, configureApiAuth, setDemoRole } from './api'
 
 type Actor={id:number;name:string;roles:string[]}
 type Session={actor:Actor|null;loading:boolean;setActor:(actor:Actor|null)=>void}
@@ -17,9 +17,9 @@ export function AuthenticationProvider({children}:{children:React.ReactNode}){co
 
 function LoginScreen() {
   const {instance,accounts,inProgress}=useMsal(),{setActor}=useContext(SessionContext)
-  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[manualBusy,setManualBusy]=useState(false)
+  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[changeRequired,setChangeRequired]=useState(false),[error,setError]=useState(''),[manualBusy,setManualBusy]=useState(false)
   if(accounts[0])return null
-  const submit=async(event:React.FormEvent)=>{event.preventDefault();setError('');setManualBusy(true);try{setActor(await authApi.login(email,password))}catch(reason){setError(apiErrorMessage(reason))}finally{setManualBusy(false)}}
+  const submit=async(event:React.FormEvent)=>{event.preventDefault();setError('');setManualBusy(true);try{setActor(changeRequired?await authApi.changeInitialPassword(email,password,newPassword,confirmation):await authApi.login(email,password))}catch(reason){if(reason instanceof ApiError&&reason.code==='password_change_required'){setChangeRequired(true);setError('Define una contraseña definitiva para continuar.')}else setError(apiErrorMessage(reason))}finally{setManualBusy(false)}}
   return <main className="login-page">
     <section className="login-brand-panel" aria-label="Portal de Oportunidades">
       <div className="login-brand"><span>O</span><div><strong>Oportunidades</strong><small>Gestión comercial</small></div></div>
@@ -30,9 +30,10 @@ function LoginScreen() {
       <div className="login-mark">O</div><h2>Ingresa al portal</h2><p>Usa tu cuenta corporativa o las credenciales del Portal de Cotizaciones.</p>
       <form className="manual-login" onSubmit={submit}>
         <label>Correo<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-        <label>Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <label>{changeRequired?'Contraseña temporal':'Contraseña'}<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        {changeRequired&&<><label>Nueva contraseña<input type="password" minLength={12} autoComplete="new-password" required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirmar nueva contraseña<input type="password" minLength={12} autoComplete="new-password" required value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></>}
         {error&&<div className="login-error" role="alert">{error}</div>}
-        <button type="submit" disabled={manualBusy}>{manualBusy?'Validando…':'Ingresar con correo y contraseña'}</button>
+        <button type="submit" disabled={manualBusy}>{manualBusy?'Validando…':changeRequired?'Cambiar contraseña e ingresar':'Ingresar con correo y contraseña'}</button>
       </form>
       <div className="login-divider"><span>o</span></div>
       <button className="microsoft-login" disabled={inProgress!==InteractionStatus.None} onClick={()=>instance.loginRedirect({scopes:[apiScope!]})}><span className="microsoft-mark" aria-hidden="true"><i/><i/><i/><i/></span>{inProgress!==InteractionStatus.None?'Iniciando sesión…':'Ingresar con Microsoft'}</button>

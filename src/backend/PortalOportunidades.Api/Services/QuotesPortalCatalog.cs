@@ -51,6 +51,21 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             ?? throw new System.Text.Json.JsonException("Empty authentication response.");
     }
 
+    public async Task<PortalAuthentication> ChangeInitialPasswordAsync(string email,string currentPassword,string newPassword,string confirmation,CancellationToken cancellationToken)
+    {
+        if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");
+        using var message=Request(HttpMethod.Post,"v1/change-initial-password");
+        message.Content=JsonContent.Create(new { email,currentPassword,newPassword,confirmation });
+        using var response=await http.SendAsync(message,cancellationToken);
+        if(!response.IsSuccessStatusCode)
+        {
+            var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);
+            throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);
+        }
+        return await response.Content.ReadFromJsonAsync<PortalAuthentication>(cancellationToken)
+            ?? throw new System.Text.Json.JsonException("Empty password change response.");
+    }
+
     public async Task<QuotePortalResponse> CreateQuoteRequestAsync(QuotePortalRequest payload,string idempotencyKey,string correlationId,CancellationToken cancellationToken)
     {
         if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");

@@ -46,11 +46,13 @@ export const setDemoRole=(role:string)=>{demoRole=role}
 export class ApiError extends Error {
   readonly status:number
   readonly errors?:Record<string,string[]>
-  constructor(status:number, message:string, errors?:Record<string,string[]>) {
+  readonly code?:string
+  constructor(status:number, message:string, errors?:Record<string,string[]>,code?:string) {
     super(message)
     this.name='ApiError'
     this.status=status
     this.errors=errors
+    this.code=code
   }
 }
 
@@ -78,14 +80,14 @@ export async function parseApiError(response:Response):Promise<ApiError> {
   if(status===401) {
     try {
       const body:unknown=await response.json()
-      if(isRecord(body)&&body.code==='invalid_credentials')return new ApiError(status,'Correo o contraseña incorrectos.')
+      if(isRecord(body)&&body.code==='invalid_credentials')return new ApiError(status,'Correo o contraseña incorrectos.',undefined,'invalid_credentials')
     } catch { /* Use the expired-session fallback. */ }
     return new ApiError(status,'Tu sesión ha expirado. Inicia sesión nuevamente.')
   }
   if(status===403||status===429) {
     try {
       const body:unknown=await response.json()
-      if(isRecord(body)&&body.code==='password_change_required')return new ApiError(status,'Debes cambiar tu contraseña inicial en el Portal de Cotizaciones.')
+      if(isRecord(body)&&body.code==='password_change_required')return new ApiError(status,'Debes definir una contraseña definitiva para continuar.',undefined,'password_change_required')
     } catch { /* Use the safe status fallback below. */ }
     return new ApiError(status,status===429?'Demasiados intentos. Inténtalo más tarde.':'No tienes permiso para realizar esta acción.')
   }
@@ -111,6 +113,9 @@ export async function parseApiError(response:Response):Promise<ApiError> {
       }
     }
     const messages=[...new Set(Object.values(errors).flat())]
+    const code=typeof problem.code==='string'?problem.code:undefined
+    const detail=safeMessage(problem.detail)
+    if(detail&&['weak_password','password_mismatch','password_reused'].includes(code??''))return new ApiError(status,detail,undefined,code)
     return new ApiError(status,messages.length?messages.join(' '):invalidRequest,messages.length?errors:undefined)
   }
   if(status===409)return new ApiError(status,safeMessage(problem.detail)||safeMessage(problem.title)||conflict)
@@ -151,6 +156,7 @@ const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,object
 export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me"), eligibleSellers:()=>request<EligibleSeller[]>('/actores/vendedores') }
 export const authApi={
   login:(email:string,password:string)=>request<{id:number;name:string;roles:string[]}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})}),
+  changeInitialPassword:(email:string,currentPassword:string,newPassword:string,confirmation:string)=>request<{id:number;name:string;roles:string[]}>('/auth/change-initial-password',{method:'POST',body:JSON.stringify({email,currentPassword,newPassword,confirmation})}),
   logout:()=>request<void>('/auth/logout',{method:'POST'})
 }
 export const directoryApi={list:()=>request<DirectoryUser[]>('/directorio/usuarios')}

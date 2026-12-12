@@ -146,6 +146,37 @@ app.MapPost("/api/auth/login", async (ManualLogin request,HttpContext http,AppDb
         return ApiProblem.Create(exception.StatusCode,exception.Code??"invalid_credentials",message);
     }
 });
+app.MapPost("/api/auth/change-initial-password",async(InitialPasswordChange request,HttpContext http,AppDbContext db,QuotesPortalCatalog quotes)=>
+{
+    if(!http.Request.Headers.TryGetValue("X-Requested-With",out var requestedWith)||requestedWith!="PortalOportunidades")
+        return ApiProblem.Create(400,"invalid_request","La solicitud no es válida.");
+    try
+    {
+        var authenticated=await quotes.ChangeInitialPasswordAsync(request.Email.Trim().ToLowerInvariant(),request.CurrentPassword,request.NewPassword,request.Confirmation,http.RequestAborted);
+        if(!UserRoleMapper.TryMap(authenticated.AccessRole,out var mappedRole))
+            return ApiProblem.Create(403,"role_not_allowed","Tu cuenta no tiene un rol habilitado para este portal.");
+        var normalizedEmail=authenticated.Email.Trim().ToLowerInvariant();
+        var user=await db.Users.SingleOrDefaultAsync(x=>x.Email.ToLower()==normalizedEmail,http.RequestAborted);
+        if(user is null)
+        {
+            user=new AppUser { EntraObjectId=$"quotes-{authenticated.UserId}",Email=normalizedEmail,DisplayName=authenticated.DisplayName,Role=mappedRole,IsActive=true };
+            db.Users.Add(user);
+        }
+        else
+        {
+            if(!user.IsActive)return ApiProblem.Create(403,"inactive_user","Tu cuenta no está habilitada en este portal.");
+            user.DisplayName=authenticated.DisplayName;user.Role=mappedRole;
+        }
+        await db.SaveChangesAsync(http.RequestAborted);
+        var claims=new[] { new Claim(ClaimTypes.NameIdentifier,user.Id.ToString()),new Claim(ClaimTypes.Email,user.Email),new Claim(ClaimTypes.Name,user.DisplayName),new Claim(ClaimTypes.Role,user.Role.ToString()) };
+        await http.SignInAsync("PortalSession",new ClaimsPrincipal(new ClaimsIdentity(claims,"PortalSession")));
+        return Results.Ok(new { id=user.Id,name=user.DisplayName,roles=new[]{user.Role.ToString()} });
+    }
+    catch(QuotePortalRequestException exception) when(exception.StatusCode is 400 or 401 or 409 or 429)
+    {
+        return ApiProblem.Create(exception.StatusCode,exception.Code??"password_change_failed",string.IsNullOrWhiteSpace(exception.Message)?"No fue posible cambiar la contraseña.":exception.Message);
+    }
+});
 app.MapPost("/api/auth/logout",async(HttpContext http)=>{await http.SignOutAsync("PortalSession");return Results.NoContent();});
 var secured = app.MapGroup("/api").RequireActiveActor();
 secured.MapGet("/me", IResult (HttpContext http) => {
@@ -635,6 +666,7 @@ record DecisionRequest(string Reason);
 record ClientRequest(string TaxId, string BusinessName, string? TradeName, string? Industry, string? Address, long? OwnerSellerId);
 record ContactRequest(string FullName, string? Position, string? Email, string? Phone);
 record ManualLogin(string Email,string Password);
+record InitialPasswordChange(string Email,string CurrentPassword,string NewPassword,string Confirmation);
 
 public partial class Program;
 
