@@ -27,6 +27,22 @@ public sealed class DelegatedVisitPlanningTests
         Assert.Equal(HttpStatusCode.OK, (await As(factory, role).PostAsJsonAsync($"/api/visitas/{visit.Id}/aprobar", new { additionalTasks = Array.Empty<object>() })).StatusCode);
     }
 
+    [Theory]
+    [InlineData("CommercialManager", 2)]
+    [InlineData("Administrator", 99)]
+    [InlineData("Board", 3)]
+    public async Task Supervisor_can_create_a_visit_assigned_to_self(string role, long userId)
+    {
+        await using var factory = new ApiFactory();
+
+        var response = await As(factory, role).PostAsJsonAsync("/api/visitas", Request(userId));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var visit = (await response.Content.ReadFromJsonAsync<Visit>())!;
+        Assert.Equal(userId, visit.SellerId);
+        Assert.Equal(userId, visit.CreatedById);
+    }
+
     [Fact]
     public async Task Seller_cannot_assign_a_visit_to_someone_else()
     {
@@ -44,7 +60,6 @@ public sealed class DelegatedVisitPlanningTests
     [Theory]
     [InlineData(404)]
     [InlineData(8)]
-    [InlineData(2)]
     public async Task Delegated_creation_rejects_an_ineligible_seller(long sellerId)
     {
         await using var factory = new ApiFactory();
@@ -84,7 +99,7 @@ public sealed class DelegatedVisitPlanningTests
     }
 
     [Fact]
-    public async Task Delegating_roles_list_only_active_sellers()
+    public async Task Delegating_roles_list_all_active_real_users()
     {
         await using var factory = new ApiFactory();
         await AddSeller(factory, 7, true);
@@ -94,7 +109,7 @@ public sealed class DelegatedVisitPlanningTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var sellers = await response.Content.ReadFromJsonAsync<List<EligibleSeller>>();
-        Assert.Equal([1L, 7L], sellers!.Select(x => x.Id).Order());
+        Assert.Equal([1L, 2L, 3L, 7L, 99L], sellers!.Select(x => x.Id).Order());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(factory, "Seller").GetAsync("/api/actores/vendedores")).StatusCode);
     }
 

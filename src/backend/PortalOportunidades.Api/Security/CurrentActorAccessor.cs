@@ -43,7 +43,7 @@ public sealed class CurrentActorAccessor(AppDbContext db) : ICurrentActorAccesso
 
         var directoryUser = await db.DirectoryUsers
             .SingleOrDefaultAsync(user => user.IsActive && user.Email.ToLower() == email, cancellationToken);
-        if (directoryUser is null || !TryMapRole(directoryUser.AccessRole ?? directoryUser.Role, out var mappedRole))
+        if (directoryUser is null || !UserRoleMapper.TryMap(directoryUser.AccessRole ?? directoryUser.Role, out var mappedRole))
             return null;
 
         var user = await db.Users.SingleOrDefaultAsync(item => item.Email.ToLower() == email, cancellationToken);
@@ -63,18 +63,5 @@ public sealed class CurrentActorAccessor(AppDbContext db) : ICurrentActorAccesso
         directoryUser.AppUserId=user.Id;
         await db.SaveChangesAsync(cancellationToken);
         return new CurrentActor(user.Id,user.EntraObjectId,user.DisplayName,user.Role);
-    }
-
-    private static bool TryMapRole(string? source, out UserRole role)
-    {
-        role = UserRole.Seller;
-        return source?.Trim().ToLowerInvariant() switch
-        {
-            "vendedor" or "seller" => true,
-            "gerente_comercial" or "gerente comercial" or "commercialmanager" => (role=UserRole.CommercialManager)==UserRole.CommercialManager,
-            "directorio" or "board" => (role=UserRole.Board)==UserRole.Board,
-            "admin" or "administrador" or "superadmin" or "administrator" => (role=UserRole.Administrator)==UserRole.Administrator,
-            _ => false
-        };
     }
 }

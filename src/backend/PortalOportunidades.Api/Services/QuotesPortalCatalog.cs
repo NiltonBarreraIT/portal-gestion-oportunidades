@@ -202,9 +202,11 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
 
     private static async Task ApplyUsersAsync(List<MasterDirectoryUser> master, AppDbContext db, CancellationToken cancellationToken)
     {
-        var appUsers=(await db.Users.AsNoTracking().ToListAsync(cancellationToken)).Where(x=>!string.IsNullOrWhiteSpace(x.Email)).GroupBy(x=>x.Email.Trim().ToLowerInvariant()).ToDictionary(x=>x.Key,x=>x.First());
+        var appUsers=(await db.Users.ToListAsync(cancellationToken)).Where(x=>!string.IsNullOrWhiteSpace(x.Email)).GroupBy(x=>x.Email.Trim().ToLowerInvariant()).ToDictionary(x=>x.Key,x=>x.First());
         var existing=await db.DirectoryUsers.ToDictionaryAsync(x=>x.ExternalId,cancellationToken); var now=DateTimeOffset.UtcNow;
-        foreach(var item in master) { if(!existing.TryGetValue(item.Id,out var user)) { user=new DirectoryUser { ExternalId=item.Id,DisplayName=item.DisplayName,Email=item.Email }; db.DirectoryUsers.Add(user); } user.DisplayName=item.DisplayName.Trim(); user.Email=item.Email.Trim().ToLowerInvariant(); user.Phone=item.Phone?.Trim(); user.Role=item.Role; user.AccessRole=item.AccessRole; user.IsActive=item.IsActive; user.SyncedAt=now; user.AppUserId=appUsers.TryGetValue(user.Email,out var appUser)?appUser.Id:null; }
+        foreach(var item in master) { if(!existing.TryGetValue(item.Id,out var user)) { user=new DirectoryUser { ExternalId=item.Id,DisplayName=item.DisplayName,Email=item.Email }; db.DirectoryUsers.Add(user); } user.DisplayName=item.DisplayName.Trim(); user.Email=item.Email.Trim().ToLowerInvariant(); user.Phone=item.Phone?.Trim(); user.Role=item.Role; user.AccessRole=item.AccessRole; user.IsActive=item.IsActive; user.SyncedAt=now;
+            if(UserRoleMapper.TryMap(item.AccessRole??item.Role,out var mappedRole)) { if(!appUsers.TryGetValue(user.Email,out var appUser)) { appUser=new AppUser { EntraObjectId=$"directory-{item.Id}",Email=user.Email,DisplayName=user.DisplayName,Role=mappedRole,IsActive=item.IsActive }; db.Users.Add(appUser); appUsers[user.Email]=appUser; } else { appUser.DisplayName=user.DisplayName;appUser.Role=mappedRole;appUser.IsActive=item.IsActive; } user.AppUser=appUser; }
+        }
         var activeIds=master.Select(x=>x.Id).ToHashSet(); foreach(var user in existing.Values.Where(x=>!activeIds.Contains(x.ExternalId))) { user.IsActive=false; user.SyncedAt=now; }
     }
 

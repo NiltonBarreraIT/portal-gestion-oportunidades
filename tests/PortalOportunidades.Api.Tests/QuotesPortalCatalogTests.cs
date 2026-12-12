@@ -83,6 +83,26 @@ public sealed class QuotesPortalCatalogTests
     }
 
     [Fact]
+    public async Task User_directory_provisions_active_assignable_users_before_first_login()
+    {
+        await using var db=new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"directory-provision-{Guid.NewGuid()}").Options);
+        var handler=new StubHandler(request=>request.RequestUri!.AbsolutePath switch
+        {
+            "/api/integration/users"=>"[{\"id\":44,\"displayName\":\"Ana Técnica\",\"email\":\"ana@its.cl\",\"phone\":null,\"role\":\"usuario\",\"accessRole\":\"vendedor\",\"isActive\":true},{\"id\":45,\"displayName\":\"Nilton Barrera\",\"email\":\"nilton@its.cl\",\"phone\":null,\"role\":\"superadmin\",\"accessRole\":\"superadmin\",\"isActive\":true}]",
+            _=>throw new InvalidOperationException(request.RequestUri.ToString())
+        });
+        using var http=new HttpClient(handler); var service=new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate());
+
+        Assert.True(await service.SynchronizeUsersAsync(db,CancellationToken.None));
+
+        var users=await db.Users.OrderBy(x=>x.Email).ToListAsync();
+        Assert.Collection(users,
+            user=>{Assert.Equal("ana@its.cl",user.Email);Assert.Equal(UserRole.Seller,user.Role);Assert.True(user.IsActive);},
+            user=>{Assert.Equal("nilton@its.cl",user.Email);Assert.Equal(UserRole.Administrator,user.Role);Assert.True(user.IsActive);});
+        Assert.All(await db.DirectoryUsers.ToListAsync(),user=>Assert.NotNull(user.AppUserId));
+    }
+
+    [Fact]
     public async Task Snapshot_synchronizes_master_data_and_reconciles_portfolios_in_one_call()
     {
         await using var db=new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"snapshot-{Guid.NewGuid()}").Options);

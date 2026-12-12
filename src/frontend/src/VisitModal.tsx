@@ -291,14 +291,14 @@ export default function VisitModal({
           )}
           {delegated && (
             <label>
-              Vendedor asignado
+              Responsable asignado
               <select
                 required
                 value={sellerId}
                 onChange={(e) => setSellerId(Number(e.target.value))}
               >
                 <option value={0} disabled>
-                  Selecciona un vendedor
+                  Selecciona un usuario
                 </option>
                 {sellers.map((s) => (
                   <option key={s.id} value={s.id}>

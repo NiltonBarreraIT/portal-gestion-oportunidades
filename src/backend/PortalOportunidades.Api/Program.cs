@@ -102,7 +102,7 @@ secured.MapGet("/me", IResult (HttpContext http) => {
     return Results.Ok(new { id = actor.Id, name = actor.DisplayName, roles = new[] { actor.Role.ToString() } });
 });
 secured.MapGet("/actores/vendedores", async (AppDbContext db) => Results.Ok(await db.Users.AsNoTracking()
-    .Where(x => x.Role == Seller && x.IsActive)
+    .Where(x => x.IsActive && !x.Email.EndsWith("@local"))
     .OrderBy(x => x.DisplayName)
     .Select(x => new { x.Id, x.DisplayName })
     .ToListAsync())).AllowRoles(CommercialManager, Administrator, Board);
@@ -525,14 +525,14 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
 }
 static Task<bool> CanUseClientAsync(long clientId, CurrentActor actor, AppDbContext db) => CanSellerUseClientAsync(clientId, actor.Id, db);
 static async Task<bool> CanSellerUseClientAsync(long clientId, long sellerId, AppDbContext db) {
-    var email = await db.Users.Where(x => x.Id == sellerId).Select(x => x.Email).SingleOrDefaultAsync();
-    if (email is null || email.EndsWith("@local")) return await db.Clients.AnyAsync(x => x.Id == clientId);
+    var assignee = await db.Users.Where(x => x.Id == sellerId).Select(x => new { x.Email,x.Role }).SingleOrDefaultAsync();
+    if (assignee is null || assignee.Role != Seller || assignee.Email.EndsWith("@local")) return await db.Clients.AnyAsync(x => x.Id == clientId);
     return await db.Clients.AnyAsync(x => x.Id == clientId && (x.ExternalId == null || db.ClientPortfolios.Any(p => p.ClientId == clientId && p.SellerId == sellerId)));
 }
 static async Task<long> ResolveSellerId(CreateVisitRequest request, CurrentActor actor, AppDbContext db, Dictionary<string,string[]> errors) {
     if (actor.Role == Seller) return actor.Id;
-    if (!request.SellerId.HasValue || !await db.Users.AnyAsync(x => x.Id == request.SellerId && x.Role == Seller && x.IsActive)) {
-        errors["sellerId"] = ["Selecciona un vendedor activo."];
+    if (!request.SellerId.HasValue || !await db.Users.AnyAsync(x => x.Id == request.SellerId && x.IsActive && !x.Email.EndsWith("@local"))) {
+        errors["sellerId"] = ["Selecciona un usuario activo."];
         return 0;
     }
     return request.SellerId.Value;

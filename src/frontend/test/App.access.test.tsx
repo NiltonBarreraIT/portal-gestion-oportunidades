@@ -210,13 +210,13 @@ test("a manager can review and open delegated visit planning", async () => {
   expect(screen.getByRole("button", { name: "Programar visita" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Programar visita" }));
   expect(await screen.findByRole("dialog")).toBeVisible();
-  expect(screen.getByLabelText("Vendedor asignado")).toHaveValue("1");
+  expect(screen.getByLabelText("Responsable asignado")).toHaveValue("1");
   await user.click(screen.getByRole("button",{name:"Cancelar"}));
   vi.mocked(visitApi.getDetail).mockResolvedValue({...detailFrom(visit(0)),capabilities:{...detailFrom(visit(0)).capabilities,canEditPlanning:false}})
   await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.click(await screen.findByText(client.businessName));
   expect(await screen.findByRole("dialog")).toBeVisible();
-  expect(screen.queryByLabelText("Vendedor asignado")).toBeNull();
+  expect(screen.queryByLabelText("Responsable asignado")).toBeNull();
 });
 
 test("retry after failed send uses the same new draft", async () => {
