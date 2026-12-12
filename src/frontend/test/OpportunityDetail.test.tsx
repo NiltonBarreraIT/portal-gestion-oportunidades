@@ -38,9 +38,10 @@ test("shows the commercial record, source visit and only its linked evidence", a
     await screen.findByRole("heading", { name: "Modernización de bombeo" }),
   ).toBeVisible();
   expect(screen.getByText("Visita #4")).toBeVisible();
-    expect(screen.getByText("AMSA Centinela")).toBeVisible();
-    expect(screen.getByText("Contacto cliente: Pedro Leiva")).toBeVisible();
+  expect(screen.getByText("AMSA Centinela")).toBeVisible();
+  expect(screen.getByText("Contacto cliente: Pedro Leiva")).toBeVisible();
   expect(screen.getByText("placa-equipo.png")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ver" })).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Descargar informe de visita" }),
   ).toBeVisible();

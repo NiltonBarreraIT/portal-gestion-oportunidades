@@ -15,6 +15,8 @@ import type {
 } from "./api";
 import VisitClosurePanel from "./VisitClosurePanel";
 import OpportunityDetail from "./OpportunityDetail";
+import AttachmentPreview from "./AttachmentPreview";
+import { canPreviewAttachment } from "./attachmentPreviewSupport";
 import { buildVisitReportPdf, downloadVisitReport } from "./visitReportPdf";
 
 const dateTime = new Intl.DateTimeFormat("es-CL", {
@@ -139,6 +141,9 @@ export default function VisitDetailModal({
     [attachmentDescription, setAttachmentDescription] = useState("");
   const [directory, setDirectory] = useState<DirectoryUser[]>([]),
     [attendeeChoice, setAttendeeChoice] = useState(0);
+  const [previewAttachment, setPreviewAttachment] = useState<
+    VisitDetail["attachments"][number] | null
+  >(null);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]),
     [opportunityOpen, setOpportunityOpen] = useState(false),
     [opportunityDetailId, setOpportunityDetailId] = useState<number | null>(
@@ -1233,6 +1238,14 @@ export default function VisitDetailModal({
                         {item.description && <p>{item.description}</p>}
                       </div>
                       <div className="attachment-actions">
+                        {canPreviewAttachment(item.contentType) && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewAttachment(item)}
+                          >
+                            Ver
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy === `download-${item.id}`}
@@ -1580,6 +1593,16 @@ export default function VisitDetailModal({
             )}
           </div>
         </footer>
+        {previewAttachment && (
+          <AttachmentPreview
+            name={previewAttachment.originalName}
+            contentType={previewAttachment.contentType}
+            load={() =>
+              visitApi.downloadAttachment(visitId, previewAttachment.id)
+            }
+            onClose={() => setPreviewAttachment(null)}
+          />
+        )}
       </section>
     </div>
   );

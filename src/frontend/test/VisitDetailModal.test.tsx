@@ -155,14 +155,12 @@ test("assigned seller manages attendees from the visit detail", async () => {
       role: "Técnica",
     },
   ]);
-  const add = vi
-    .spyOn(visitApi, "addAttendee")
-    .mockResolvedValue({
-      id: 12,
-      displayName: "Ana Técnica",
-      email: "ana@its.cl",
-      role: "Técnica",
-    });
+  const add = vi.spyOn(visitApi, "addAttendee").mockResolvedValue({
+    id: 12,
+    displayName: "Ana Técnica",
+    email: "ana@its.cl",
+    role: "Técnica",
+  });
   const user = userEvent.setup();
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });
@@ -189,27 +187,26 @@ test("creates another opportunity from a closed visit and inherits selected evid
     capabilities: { ...detail.capabilities, canCreateOpportunity: true },
   });
   vi.spyOn(opportunityApi, "list").mockResolvedValue([]);
-  const create = vi
-    .spyOn(opportunityApi, "createFromVisit")
-    .mockResolvedValue({
-      id: 9,
-      visitId: 4,
-      clientId: 1,
-      clientName: "El Abra",
-      sellerId: 1,
-      sellerName: "Vendedor Prueba",
-      title: "Nueva línea",
-      description: "Preparar propuesta",
-      needs: "",
-      estimatedAmount: null,
-      priority: 2,
-      stage: 0,
-      createdAt: "2026-12-12T12:00:00Z",
-      attachments: [],
-    });
+  const create = vi.spyOn(opportunityApi, "createFromVisit").mockResolvedValue({
+    id: 9,
+    visitId: 4,
+    clientId: 1,
+    clientName: "El Abra",
+    sellerId: 1,
+    sellerName: "Vendedor Prueba",
+    title: "Nueva línea",
+    description: "Preparar propuesta",
+    needs: "",
+    estimatedAmount: null,
+    priority: 2,
+    stage: 0,
+    createdAt: "2026-12-12T12:00:00Z",
+    attachments: [],
+  });
   const user = userEvent.setup();
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });
+  expect(screen.getByRole("button", { name: "Ver" })).toBeVisible();
   await user.click(
     screen.getAllByRole("button", { name: "Nueva oportunidad" })[0],
   );
@@ -304,23 +301,19 @@ test("supports close button, escape and safe loading errors", async () => {
 
 test("updates task state with its version and adds a general comment", async () => {
   vi.spyOn(visitApi, "getDetail").mockResolvedValue(detail);
-  const update = vi
-    .spyOn(visitApi, "updateTaskStatus")
-    .mockResolvedValue({
-      id: 8,
-      status: "InProgress",
-      version: 4,
-      visitStatus: "InPreparation",
-    });
-  const comment = vi
-    .spyOn(visitApi, "addVisitComment")
-    .mockResolvedValue({
-      id: 9,
-      text: "Nuevo avance",
-      authorUserId: 1,
-      createdAt: "2026-12-10T10:00:00Z",
-      visitStatus: "InPreparation",
-    });
+  const update = vi.spyOn(visitApi, "updateTaskStatus").mockResolvedValue({
+    id: 8,
+    status: "InProgress",
+    version: 4,
+    visitStatus: "InPreparation",
+  });
+  const comment = vi.spyOn(visitApi, "addVisitComment").mockResolvedValue({
+    id: 9,
+    text: "Nuevo avance",
+    authorUserId: 1,
+    createdAt: "2026-12-10T10:00:00Z",
+    visitStatus: "InPreparation",
+  });
   const user = userEvent.setup();
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });
@@ -348,19 +341,17 @@ test("board capability adds an obligatory task", async () => {
     tasks: [],
     capabilities: { ...detail.capabilities, canAddBoardTask: true },
   });
-  const add = vi
-    .spyOn(visitApi, "addBoardTask")
-    .mockResolvedValue({
-      id: 12,
-      text: "Confirmar costos",
-      authorUserId: 3,
-      createdAt: "2026-12-10T10:00:00Z",
-      visitStatus: "Approved",
-      version: 0,
-      origin: "Board",
-      isRequired: true,
-      assigneeId: 1,
-    });
+  const add = vi.spyOn(visitApi, "addBoardTask").mockResolvedValue({
+    id: 12,
+    text: "Confirmar costos",
+    authorUserId: 3,
+    createdAt: "2026-12-10T10:00:00Z",
+    visitStatus: "Approved",
+    version: 0,
+    origin: "Board",
+    isRequired: true,
+    assigneeId: 1,
+  });
   const user = userEvent.setup();
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });

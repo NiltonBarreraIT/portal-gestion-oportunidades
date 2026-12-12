@@ -6,6 +6,8 @@ import {
   type Opportunity,
 } from "./api";
 import { buildVisitReportPdf } from "./visitReportPdf";
+import AttachmentPreview from "./AttachmentPreview";
+import { canPreviewAttachment } from "./attachmentPreviewSupport";
 
 const priority: Record<string, string> = {
   0: "Baja",
@@ -47,7 +49,10 @@ export default function OpportunityDetail({
   const [item, setItem] = useState<Opportunity | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState("");
+    [busy, setBusy] = useState(""),
+    [preview, setPreview] = useState<Opportunity["attachments"][number] | null>(
+      null,
+    );
   useEffect(() => {
     let active = true;
     opportunityApi
@@ -113,10 +118,11 @@ export default function OpportunityDetail({
             <div>
               <span>Detectada</span>
               <h2>{item.title}</h2>
-          <p>{item.clientName}</p>
-          <p className="opportunity-contact">
-            Contacto cliente: {item.contactName || "Sin contacto específico"}
-          </p>
+              <p>{item.clientName}</p>
+              <p className="opportunity-contact">
+                Contacto cliente:{" "}
+                {item.contactName || "Sin contacto específico"}
+              </p>
             </div>
             <dl>
               <div>
@@ -187,17 +193,24 @@ export default function OpportunityDetail({
                       <strong>{file.originalName}</strong>
                       <span>{file.description || "Sin descripción"}</span>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy === `evidence-${file.id}`}
-                      onClick={() =>
-                        downloadEvidence(file.id, file.originalName)
-                      }
-                    >
-                      {busy === `evidence-${file.id}`
-                        ? "Descargando…"
-                        : "Descargar"}
-                    </button>
+                    <div className="opportunity-evidence-actions">
+                      {canPreviewAttachment(file.contentType) && (
+                        <button type="button" onClick={() => setPreview(file)}>
+                          Ver
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy === `evidence-${file.id}`}
+                        onClick={() =>
+                          downloadEvidence(file.id, file.originalName)
+                        }
+                      >
+                        {busy === `evidence-${file.id}`
+                          ? "Descargando…"
+                          : "Descargar"}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -208,6 +221,14 @@ export default function OpportunityDetail({
             )}
           </section>
         </>
+      )}
+      {preview && item && (
+        <AttachmentPreview
+          name={preview.originalName}
+          contentType={preview.contentType}
+          load={() => visitApi.downloadAttachment(item.visitId, preview.id)}
+          onClose={() => setPreview(null)}
+        />
       )}
     </section>
   );
