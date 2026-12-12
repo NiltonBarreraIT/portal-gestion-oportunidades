@@ -75,8 +75,20 @@ function safeMessage(value:unknown):string|undefined {
 
 export async function parseApiError(response:Response):Promise<ApiError> {
   const status=response.status
-  if(status===401)return new ApiError(status,'Tu sesión ha expirado. Inicia sesión nuevamente.')
-  if(status===403)return new ApiError(status,'No tienes permiso para realizar esta acción.')
+  if(status===401) {
+    try {
+      const body:unknown=await response.json()
+      if(isRecord(body)&&body.code==='invalid_credentials')return new ApiError(status,'Correo o contraseña incorrectos.')
+    } catch { /* Use the expired-session fallback. */ }
+    return new ApiError(status,'Tu sesión ha expirado. Inicia sesión nuevamente.')
+  }
+  if(status===403||status===429) {
+    try {
+      const body:unknown=await response.json()
+      if(isRecord(body)&&body.code==='password_change_required')return new ApiError(status,'Debes cambiar tu contraseña inicial en el Portal de Cotizaciones.')
+    } catch { /* Use the safe status fallback below. */ }
+    return new ApiError(status,status===429?'Demasiados intentos. Inténtalo más tarde.':'No tienes permiso para realizar esta acción.')
+  }
   if(status===404)return new ApiError(status,'No se encontró el recurso solicitado.')
   if(status===413)return new ApiError(status,'El archivo supera el máximo permitido de 10 MB.')
   let problem:Record<string,unknown>={}
@@ -111,7 +123,7 @@ async function request<T>(path:string, init?:RequestInit):Promise<T> {
   try {
     const provider=accessTokenProvider
     const token=provider?await provider():null
-    const response = await fetch(`${base}${path}`, { ...init, headers:{...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}), ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...init?.headers} })
+    const response = await fetch(`${base}${path}`, { ...init, credentials:'same-origin', headers:{...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}), ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...(init?.method&&init.method!=='GET'?{'X-Requested-With':'PortalOportunidades'}:{}), ...init?.headers} })
     if(provider && provider===accessTokenProvider) {
       if(response.status===401)sessionLost?.()
       if(response.status===403 && path!=='/me')refreshRole?.()
@@ -137,6 +149,10 @@ async function requestBlob(path:string):Promise<Blob> {
 const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
 const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks,attendeeIds}:VisitInput):VisitInput=>({...(sellerId===undefined?{}:{sellerId}),clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload),attendeeIds})
 export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me"), eligibleSellers:()=>request<EligibleSeller[]>('/actores/vendedores') }
+export const authApi={
+  login:(email:string,password:string)=>request<{id:number;name:string;roles:string[]}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})}),
+  logout:()=>request<void>('/auth/logout',{method:'POST'})
+}
 export const directoryApi={list:()=>request<DirectoryUser[]>('/directorio/usuarios')}
 export const clientApi = {
   list: (search='', responsibleId?:number) => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}${responsibleId?`&responsibleId=${responsibleId}`:''}`),

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Identity.Web;
+using System.Security.Claims;
 using static PortalOportunidades.Api.Domain.UserRole;
 using System.Text.Json.Serialization;
 using PortalOportunidades.Api.Data;
@@ -32,9 +34,21 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
 var developmentAuth = builder.Environment.IsDevelopment() && builder.Configuration["Authentication:Mode"] == "Development";
 if (developmentAuth)
-    builder.Services.AddAuthentication(DevelopmentAuthHandler.AuthenticationScheme).AddScheme<AuthenticationSchemeOptions, DevelopmentAuthHandler>(DevelopmentAuthHandler.AuthenticationScheme, null);
+    builder.Services.AddAuthentication(DevelopmentAuthHandler.AuthenticationScheme)
+        .AddScheme<AuthenticationSchemeOptions, DevelopmentAuthHandler>(DevelopmentAuthHandler.AuthenticationScheme, null)
+        .AddCookie("PortalSession", ConfigurePortalCookie);
 else
-    builder.Services.AddAuthentication().AddMicrosoftIdentityWebApi(builder.Configuration, "AzureAd");
+{
+    var authentication=builder.Services.AddAuthentication(options=>
+    {
+        options.DefaultScheme="PortalAuthentication";
+        options.DefaultChallengeScheme="PortalAuthentication";
+    });
+    authentication.AddPolicyScheme("PortalAuthentication",null,options=>options.ForwardDefaultSelector=context=>
+        context.Request.Headers.Authorization.ToString().StartsWith("Bearer ",StringComparison.OrdinalIgnoreCase)?"Bearer":"PortalSession");
+    authentication.AddCookie("PortalSession",ConfigurePortalCookie);
+    authentication.AddMicrosoftIdentityWebApi(builder.Configuration.GetSection("AzureAd"),jwtBearerScheme:"Bearer");
+}
 builder.Services.AddAuthorization();
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddScoped<ICurrentActorAccessor, CurrentActorAccessor>();
@@ -96,6 +110,43 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "PortalOportunidades.Api" }));
+app.MapPost("/api/auth/login", async (ManualLogin request,HttpContext http,AppDbContext db,QuotesPortalCatalog quotes) =>
+{
+    if(!http.Request.Headers.TryGetValue("X-Requested-With",out var requestedWith)||requestedWith!="PortalOportunidades")
+        return ApiProblem.Create(400,"invalid_request","La solicitud no es válida.");
+    var email=request.Email?.Trim().ToLowerInvariant()??"";
+    if(email.Length is < 3 or > 254||string.IsNullOrEmpty(request.Password))
+        return ApiProblem.Create(401,"invalid_credentials","Correo o contraseña incorrectos.");
+    try
+    {
+        var authenticated=await quotes.AuthenticateAsync(email,request.Password,http.RequestAborted);
+        if(!UserRoleMapper.TryMap(authenticated.AccessRole,out var mappedRole))
+            return ApiProblem.Create(403,"role_not_allowed","Tu cuenta no tiene un rol habilitado para este portal.");
+        var normalizedEmail=authenticated.Email.Trim().ToLowerInvariant();
+        var user=await db.Users.SingleOrDefaultAsync(x=>x.Email.ToLower()==normalizedEmail,http.RequestAborted);
+        if(user is null)
+        {
+            user=new AppUser { EntraObjectId=$"quotes-{authenticated.UserId}",Email=normalizedEmail,DisplayName=authenticated.DisplayName,Role=mappedRole,IsActive=true };
+            db.Users.Add(user);
+        }
+        else
+        {
+            if(!user.IsActive)return ApiProblem.Create(403,"inactive_user","Tu cuenta no está habilitada en este portal.");
+            user.DisplayName=authenticated.DisplayName;
+            user.Role=mappedRole;
+        }
+        await db.SaveChangesAsync(http.RequestAborted);
+        var claims=new[] { new Claim(ClaimTypes.NameIdentifier,user.Id.ToString()),new Claim(ClaimTypes.Email,user.Email),new Claim(ClaimTypes.Name,user.DisplayName),new Claim(ClaimTypes.Role,user.Role.ToString()) };
+        await http.SignInAsync("PortalSession",new ClaimsPrincipal(new ClaimsIdentity(claims,"PortalSession")));
+        return Results.Ok(new { id=user.Id,name=user.DisplayName,roles=new[]{user.Role.ToString()} });
+    }
+    catch(QuotePortalRequestException exception) when(exception.StatusCode is 401 or 403 or 429)
+    {
+        var message=exception.Code=="password_change_required"?"Debes cambiar tu contraseña inicial en el Portal de Cotizaciones.":exception.StatusCode==429?"Demasiados intentos. Inténtalo más tarde.":"Correo o contraseña incorrectos.";
+        return ApiProblem.Create(exception.StatusCode,exception.Code??"invalid_credentials",message);
+    }
+});
+app.MapPost("/api/auth/logout",async(HttpContext http)=>{await http.SignOutAsync("PortalSession");return Results.NoContent();});
 var secured = app.MapGroup("/api").RequireActiveActor();
 secured.MapGet("/me", IResult (HttpContext http) => {
     var actor = http.Actor();
@@ -561,6 +612,18 @@ static IResult InteractionHttpResult(InteractionResult result) => result.Error s
     InteractionError.Conflict => ApiProblem.Create(409, "idempotency_conflict", "La clave de idempotencia ya fue utilizada con datos diferentes."),
     _ => Results.Ok(result.Payload)
 };
+static void ConfigurePortalCookie(CookieAuthenticationOptions options)
+{
+    options.Cookie.Name="__Host-OportunidadesSession";
+    options.Cookie.HttpOnly=true;
+    options.Cookie.SecurePolicy=CookieSecurePolicy.Always;
+    options.Cookie.SameSite=SameSiteMode.Strict;
+    options.Cookie.Path="/";
+    options.ExpireTimeSpan=TimeSpan.FromHours(8);
+    options.SlidingExpiration=false;
+    options.Events.OnRedirectToLogin=context=>{context.Response.StatusCode=401;return Task.CompletedTask;};
+    options.Events.OnRedirectToAccessDenied=context=>{context.Response.StatusCode=403;return Task.CompletedTask;};
+}
 app.Run();
 
 record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks, long? SellerId = null,List<long>? AttendeeIds=null);
@@ -571,6 +634,7 @@ record ApprovalRequest(List<ApprovalTaskRequest> AdditionalTasks);
 record DecisionRequest(string Reason);
 record ClientRequest(string TaxId, string BusinessName, string? TradeName, string? Industry, string? Address, long? OwnerSellerId);
 record ContactRequest(string FullName, string? Position, string? Email, string? Phone);
+record ManualLogin(string Email,string Password);
 
 public partial class Program;
 

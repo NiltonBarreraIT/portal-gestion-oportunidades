@@ -81,6 +81,14 @@
 .login-card > button:hover:not(:disabled) { background: #125848; }
 .login-card > button:disabled { opacity: .65; cursor: wait; }
 .login-card > small { display: block; margin-top: 18px; text-align: center; color: #7b8b87; }
+.manual-login { display: grid; gap: 14px; }
+.manual-login label { display: grid; gap: 7px; color: #28433e; font-size: 13px; font-weight: 700; }
+.manual-login input { min-height: 44px; border: 1px solid #b9c9c4; border-radius: 5px; padding: 0 12px; font: inherit; color: #18312d; background: white; }
+.manual-login input:focus { outline: 2px solid #9fd0c1; border-color: #176c5a; }
+.manual-login button, .microsoft-login { min-height: 48px; border: 1px solid #176c5a; border-radius: 6px; background: #176c5a; color: white; font-weight: 700; }
+.login-error { padding: 10px 12px; border-left: 3px solid #bd3f34; background: #fff0ee; color: #8e2d25; font-size: 13px; }
+.login-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: #7b8b87; font-size: 12px; }
+.login-divider::before,.login-divider::after { content: ""; flex: 1; height: 1px; background: #dbe3df; }
 .microsoft-mark { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; }
 .microsoft-mark i { width: 8px; height: 8px; background: white; }
 @media (max-width: 800px) {

@@ -20,6 +20,7 @@ public sealed record MasterSnapshot(string ContractVersion,DateTimeOffset Genera
 public sealed record QuotePortalContact(long? Id,string Name,string Position,string Email,string? Phone);
 public sealed record QuotePortalRequest(string ContractVersion,long OpportunityId,long ClientId,string QuoteType,DateOnly? DueDate,string SellerEmail,string Description,QuotePortalContact Contact);
 public sealed record QuotePortalResponse(string ContractVersion,long InternalId,string Number,string Status,DateTimeOffset ReceivedAt,string CorrelationId,bool Replayed);
+public sealed record PortalAuthentication(string ContractVersion,long UserId,string DisplayName,string Email,string AccessRole);
 
 public sealed class QuotesPortalSyncGate
 {
@@ -34,6 +35,21 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
 {
     private readonly QuotesPortalOptions options = configuration.Value;
     public bool IsConfigured => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _) && !string.IsNullOrWhiteSpace(options.ApiToken);
+
+    public async Task<PortalAuthentication> AuthenticateAsync(string email,string password,CancellationToken cancellationToken)
+    {
+        if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");
+        using var message=Request(HttpMethod.Post,"v1/authenticate");
+        message.Content=JsonContent.Create(new { email,password });
+        using var response=await http.SendAsync(message,cancellationToken);
+        if(!response.IsSuccessStatusCode)
+        {
+            var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);
+            throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);
+        }
+        return await response.Content.ReadFromJsonAsync<PortalAuthentication>(cancellationToken)
+            ?? throw new System.Text.Json.JsonException("Empty authentication response.");
+    }
 
     public async Task<QuotePortalResponse> CreateQuoteRequestAsync(QuotePortalRequest payload,string idempotencyKey,string correlationId,CancellationToken cancellationToken)
     {

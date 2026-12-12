@@ -24,6 +24,15 @@ public sealed class CurrentActorAccessor(AppDbContext db) : ICurrentActorAccesso
             return new CurrentActor(id, nameIdentifier, identity.Name ?? nameIdentifier, role);
         }
 
+        if (identity.AuthenticationType == "PortalSession")
+        {
+            var nameIdentifier=identity.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if(!long.TryParse(nameIdentifier,out var id)||id<=0)return null;
+            return await db.Users.Where(user=>user.Id==id&&user.IsActive)
+                .Select(user=>new CurrentActor(user.Id,user.EntraObjectId,user.DisplayName,user.Role))
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
         var externalId = identity.FindFirst(ClaimConstants.Oid)?.Value ??
             identity.FindFirst(ClaimConstants.ObjectId)?.Value;
         if (string.IsNullOrWhiteSpace(externalId))

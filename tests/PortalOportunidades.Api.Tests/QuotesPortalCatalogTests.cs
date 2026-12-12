@@ -13,6 +13,27 @@ namespace PortalOportunidades.Api.Tests;
 public sealed class QuotesPortalCatalogTests
 {
     [Fact]
+    public async Task Manual_authentication_sends_credentials_only_to_protected_integration_endpoint()
+    {
+        var handler=new StubHandler(request=>
+        {
+            Assert.Equal(HttpMethod.Post,request.Method);
+            Assert.Equal("/api/integration/v1/authenticate",request.RequestUri!.AbsolutePath);
+            var body=request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            Assert.Contains("ana@its.cl",body);
+            Assert.Contains("secreta",body);
+            return "{\"contractVersion\":\"1.0\",\"userId\":44,\"displayName\":\"Ana Técnica\",\"email\":\"ana@its.cl\",\"accessRole\":\"Vendedor\"}";
+        });
+        using var http=new HttpClient(handler);
+        var service=new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate());
+
+        var result=await service.AuthenticateAsync("ana@its.cl","secreta",CancellationToken.None);
+
+        Assert.Equal(44,result.UserId);
+        Assert.Equal("Vendedor",result.AccessRole);
+    }
+
+    [Fact]
     public async Task Sync_reuses_existing_client_and_populates_contacts_and_portfolio()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
