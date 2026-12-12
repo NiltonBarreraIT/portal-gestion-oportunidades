@@ -66,11 +66,10 @@ test("clears only the inherited next action and reports the saved update", async
   await user.click(await screen.findByText("Historial comercial"));
   expect(screen.getByText("Motivo: Cliente pidió esperar")).toBeVisible();
   await user.click(await screen.findByRole("button",{name:"Actualizar seguimiento"}));
+  await user.selectOptions(screen.getByLabelText("Etapa"),"1");
   const nextAction=screen.getByLabelText("Próxima acción");
-  await user.click(nextAction);
   expect(nextAction).toHaveValue("");
   await user.type(nextAction,"Reunión técnica");
-  await user.selectOptions(screen.getByLabelText("Etapa"),"1");
   await user.click(screen.getByRole("button",{name:"Guardar seguimiento"}));
   expect(update).toHaveBeenCalledWith(7,expect.objectContaining({stage:1,reason:null}));
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({stage:1,nextAction:"Reunión técnica"}));
