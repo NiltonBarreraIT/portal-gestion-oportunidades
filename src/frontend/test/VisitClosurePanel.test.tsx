@@ -8,7 +8,7 @@ const detail:VisitDetail={id:7,status:'ReportPending',client:{id:1,businessName:
 afterEach(()=>vi.restoreAllMocks())
 
 test('precarga el informe y guía la resolución obligatoria',async()=>{
- render(<VisitClosurePanel detail={detail} onClosed={vi.fn()}/>);const user=userEvent.setup()
+ render(<VisitClosurePanel detail={detail} onClosed={vi.fn()} onCancel={vi.fn()}/>);const user=userEvent.setup()
  expect(screen.getByLabelText('Resumen de cierre')).toHaveValue('Resumen existente')
  await user.click(screen.getByRole('button',{name:'Continuar'}))
  await user.selectOptions(screen.getByLabelText('Resolución de Revisar equipo'),'Rescheduled')
@@ -22,7 +22,7 @@ test('precarga el informe y guía la resolución obligatoria',async()=>{
 test('evita doble envío y conserva los datos cuando falla',async()=>{
  let reject!: (reason?:unknown)=>void
  vi.spyOn(visitApi,'close').mockImplementation(()=>new Promise((_,r)=>{reject=r}))
- render(<VisitClosurePanel detail={detail} onClosed={vi.fn()}/>);const user=userEvent.setup()
+ render(<VisitClosurePanel detail={detail} onClosed={vi.fn()} onCancel={vi.fn()}/>);const user=userEvent.setup()
  await user.click(screen.getByRole('button',{name:'Continuar'}));await user.click(screen.getByRole('button',{name:'Continuar'}))
  await user.click(screen.getByRole('checkbox'));const submit=screen.getByRole('button',{name:'Cerrar visita definitivamente'})
  await user.click(submit);expect(submit).toBeDisabled();expect(visitApi.close).toHaveBeenCalledOnce()
