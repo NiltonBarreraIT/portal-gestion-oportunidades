@@ -53,16 +53,18 @@ test("clears only the inherited next action and reports the saved update", async
     id: 7, visitId: 4, clientId: 1, clientName: "AMSA Centinela", contactId: 2,
     contactName: "Pedro Leiva", sellerId: 1, sellerName: "Vendedor", title: "Modernización",
     description: "Preparar solución", needs: "", estimatedAmount: null, priority: 1,
-    estimatedCloseDate: null, stage: 0, nextAction: "Definir próximo paso comercial",
-    followUpAt: "2027-01-15T15:00:00Z", outcomeReason: null, version: 0,
+    estimatedCloseDate: null, stage: 5, nextAction: "Definir próximo paso comercial",
+    followUpAt: "2027-01-15T15:00:00Z", outcomeReason: "Cliente pidió esperar", version: 1,
     createdAt: "2026-12-12T12:00:00Z", updatedAt: "2026-12-12T12:00:00Z",
-    attachments: [], stageHistory: [],
+    attachments: [], stageHistory: [{id:1,fromStage:1,toStage:5,nextAction:"Definir próximo paso comercial",followUpAt:"2027-01-15T15:00:00Z",reason:"Cliente pidió esperar",changedByName:"Vendedor",createdAt:"2026-12-13T12:00:00Z"}],
   };
   vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
-  const update=vi.spyOn(opportunityApi,"updateTracking").mockResolvedValue({...opportunity,stage:1,nextAction:"Reunión técnica"});
+  const update=vi.spyOn(opportunityApi,"updateTracking").mockResolvedValue({...opportunity,stage:1,nextAction:"Reunión técnica",outcomeReason:null});
   const onUpdated=vi.fn();
   const user=userEvent.setup();
   render(<OpportunityDetail opportunityId={7} onBack={vi.fn()} onUpdated={onUpdated}/>);
+  await user.click(await screen.findByText("Historial comercial"));
+  expect(screen.getByText("Motivo: Cliente pidió esperar")).toBeVisible();
   await user.click(await screen.findByRole("button",{name:"Actualizar seguimiento"}));
   const nextAction=screen.getByLabelText("Próxima acción");
   await user.click(nextAction);
@@ -70,6 +72,6 @@ test("clears only the inherited next action and reports the saved update", async
   await user.type(nextAction,"Reunión técnica");
   await user.selectOptions(screen.getByLabelText("Etapa"),"1");
   await user.click(screen.getByRole("button",{name:"Guardar seguimiento"}));
-  expect(update).toHaveBeenCalled();
+  expect(update).toHaveBeenCalledWith(7,expect.objectContaining({stage:1,reason:null}));
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({stage:1,nextAction:"Reunión técnica"}));
 });

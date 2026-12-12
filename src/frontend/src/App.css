@@ -3127,3 +3127,62 @@ legend {
     transition: none;
   }
 }
+.opportunity-history {
+  border: 1px solid #cfdfda;
+  background: #fff;
+}
+.opportunity-history summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 17px;
+  cursor: pointer;
+  color: #173f37;
+  font-weight: 700;
+}
+.opportunity-history summary small {
+  color: #63786f;
+  font-weight: 400;
+}
+.opportunity-history ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 18px 18px 28px;
+}
+.opportunity-history li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 10px;
+  padding-bottom: 18px;
+}
+.opportunity-history li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 14px;
+  bottom: 0;
+  border-left: 1px solid #9fc6bb;
+}
+.opportunity-history-marker {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #147862;
+}
+.opportunity-history li p {
+  margin: 5px 0;
+  color: #263b35;
+}
+.opportunity-history li blockquote {
+  margin: 7px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #b7791f;
+  background: #fff8e8;
+  color: #624610;
+  font-size: 13px;
+}
+.opportunity-history li small {
+  color: #63786f;
+}
