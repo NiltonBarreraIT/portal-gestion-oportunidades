@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { actorApi, apiErrorMessage, clientApi, visitApi } from './api'
-import type { Client, EligibleSeller, Visit, VisitInput, VisitTaskInput } from './api'
+import { actorApi, apiErrorMessage, clientApi, directoryApi, visitApi } from './api'
+import type { Client, DirectoryUser, EligibleSeller, Visit, VisitInput, VisitTaskInput } from './api'
 import { canEditVisit, visitNotEditableMessage } from './access'
 import type { AppRole } from './access'
 import { fromChileFormParts, toChileFormParts } from './visitDateTime'
@@ -14,6 +14,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,role='
  const delegated=role!==null&&role!=='Seller'
  const [clients,setClients]=useState<Client[]>([]),[clientQuery,setClientQuery]=useState(initialClient||visit?.client?.tradeName||visit?.client?.businessName||''),[clientListOpen,setClientListOpen]=useState(false),[sellers,setSellers]=useState<EligibleSeller[]>([]),[sellerId,setSellerId]=useState(visit?.sellerId||0),[clientId,setClientId]=useState(visit?.clientId||visit?.client?.id||0),[contactId,setContactId]=useState(visit?.contactId||0),[date,setDate]=useState(initialDate||visitStart?.date||''),[start,setStart]=useState(visitStart?.time||''),[end,setEnd]=useState(visitEnd?.time||''),[location,setLocation]=useState(visit?.location||''),[objective,setObjective]=useState(visit?.objective||''),[activities,setActivities]=useState(visit?.plannedActivities||''),[tasks,setTasks]=useState<VisitTaskInput[]>(visit?.tasks?.map(x=>({title:x.title,dueAt:x.dueAt}))||[]),[taskText,setTaskText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [showContactForm,setShowContactForm]=useState(false),[contactBusy,setContactBusy]=useState(false),[contactDraft,setContactDraft]=useState({fullName:'',position:'',email:'',phone:''})
+ const [directory,setDirectory]=useState<DirectoryUser[]>([]),[attendeeIds,setAttendeeIds]=useState<number[]>(visit?.attendees?.map(x=>x.directoryUserId)||visit?.attendeeIds||[]),[attendeeChoice,setAttendeeChoice]=useState(0)
  useEffect(()=>{
   let active=true
   clientApi.list().then(data=>{
@@ -24,6 +25,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,role='
   return ()=>{active=false}
  },[initialClient])
  useEffect(()=>{if(!delegated)return;let active=true;actorApi.eligibleSellers().then(data=>{if(active){setSellers(data);if(!sellerId&&data.length===1)setSellerId(data[0].id)}}).catch(e=>{if(active){setSellers([]);setError(apiErrorMessage(e))}});return()=>{active=false}},[delegated,sellerId])
+ useEffect(()=>{let active=true;directoryApi.list().then(data=>{if(active)setDirectory(data)}).catch(()=>{if(active)setDirectory([])});return()=>{active=false}},[])
  const selected=useMemo(()=>clients.find(c=>c.id===clientId),[clients,clientId])
  const clientMatches=useMemo(()=>{const query=searchable(clientQuery.trim());return clients.filter(c=>c.isActive&&(!query||searchable(`${c.tradeName||''} ${c.businessName} ${c.taxId}`).includes(query))).slice(0,20)},[clients,clientQuery])
  const chooseClient=(client:Client)=>{setClientId(client.id);setClientQuery(client.tradeName||client.businessName);setContactId(0);setShowContactForm(false);setContactDraft({fullName:'',position:'',email:'',phone:''});setClientListOpen(false)}
@@ -37,7 +39,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,role='
   }catch(e){setError(`No se pudo crear el contacto. ${apiErrorMessage(e)}`)}finally{setContactBusy(false)}
  }
  const addTask=()=>{if(!taskText.trim())return;setTasks(x=>[...x,{title:taskText.trim(),dueAt:date?`${date}T18:00:00-03:00`:null}]);setTaskText('')}
- const payload=():VisitInput=>({...(delegated?{sellerId}:{}),clientId,contactId:contactId||null,startsAt:fromChileFormParts(date,start),endsAt:fromChileFormParts(date,end),location,objective,plannedActivities:activities,tasks})
+ const payload=():VisitInput=>({...(delegated?{sellerId}:{}),clientId,contactId:contactId||null,startsAt:fromChileFormParts(date,start),endsAt:fromChileFormParts(date,end),location,objective,plannedActivities:activities,tasks,attendeeIds})
  const persist = async (send: boolean) => {
   if (visit && !canEditVisit(visit.status)) {
    setError(visitNotEditableMessage)
@@ -73,6 +75,7 @@ export default function VisitModal({initialDate='',initialClient='',visit,role='
   {selected&&showContactForm&&<section className="quick-contact" aria-label="Nuevo contacto"><div><strong>Nuevo contacto para {selected.tradeName||selected.businessName}</strong><small>Se guardará también en el portal de cotizaciones.</small></div><div className="quick-contact-grid"><label>Nombre completo<input required value={contactDraft.fullName} onChange={e=>setContactDraft({...contactDraft,fullName:e.target.value})}/></label><label>Cargo<input value={contactDraft.position} onChange={e=>setContactDraft({...contactDraft,position:e.target.value})}/></label><label>Correo<input type="email" value={contactDraft.email} onChange={e=>setContactDraft({...contactDraft,email:e.target.value})}/></label><label>Teléfono<input value={contactDraft.phone} onChange={e=>setContactDraft({...contactDraft,phone:e.target.value})}/></label></div><button type="button" className="primary quick-contact-save" disabled={contactBusy||!contactDraft.fullName.trim()} onClick={createContact}>{contactBusy?'Guardando…':'Guardar y seleccionar'}</button></section>}
   <div className="form-grid"><label>Fecha<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label><div className="time-pair"><label>Desde<input type="time" required value={start} onChange={e=>setStart(e.target.value)}/></label><label>Hasta<input type="time" required value={end} onChange={e=>setEnd(e.target.value)}/></label></div></div>
   <label>Lugar o modalidad<input required value={location} onChange={e=>setLocation(e.target.value)} placeholder="Dirección, oficina o videollamada"/></label><label>Objetivo de la visita<textarea required value={objective} onChange={e=>setObjective(e.target.value)} placeholder="¿Qué resultado esperas obtener?"/></label><label>Actividades planificadas<textarea value={activities} onChange={e=>setActivities(e.target.value)} placeholder="Describe lo que realizarás con el cliente"/></label>
+  <fieldset className="attendee-fieldset"><legend>Asistentes internos <small>Opcional</small></legend><p>Puedes definirlos ahora o incorporarlos posteriormente desde el detalle de la visita.</p><div className="attendee-add"><select aria-label="Seleccionar asistente" value={attendeeChoice} onChange={e=>setAttendeeChoice(Number(e.target.value))}><option value={0}>Selecciona una persona</option>{directory.filter(user=>!attendeeIds.includes(user.id)).map(user=><option key={user.id} value={user.id}>{user.displayName} — {user.role||user.email}</option>)}</select><button type="button" disabled={!attendeeChoice} onClick={()=>{setAttendeeIds(current=>[...current,attendeeChoice]);setAttendeeChoice(0)}}>Agregar</button></div><div className="attendee-chips">{attendeeIds.map(id=>{const user=directory.find(item=>item.id===id);return <span key={id}><b>{user?.displayName||`Usuario #${id}`}</b><small>{user?.role||user?.email}</small><button type="button" aria-label={`Quitar ${user?.displayName||'asistente'}`} onClick={()=>setAttendeeIds(current=>current.filter(value=>value!==id))}>×</button></span>})}</div></fieldset>
   <fieldset><legend>Mis tareas de preparación</legend><div className="inline"><input value={taskText} onChange={e=>setTaskText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addTask()}}} placeholder="Ej. Preparar muestras"/><button type="button" onClick={addTask}>Agregar</button></div><div className="task-chips">{tasks.map((t,i)=><span key={`${t.title}-${i}`}>{t.title}<button type="button" onClick={()=>setTasks(x=>x.filter((_,n)=>n!==i))} aria-label={`Quitar ${t.title}`}>×</button></span>)}</div></fieldset>
   <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancelar</button><button className="secondary" disabled={busy}>Guardar borrador</button><button type="button" className="primary" disabled={busy} onClick={()=>persist(true)}>{busy?'Guardando…':'Enviar para aprobación'}</button></div>
  </form></section></div>

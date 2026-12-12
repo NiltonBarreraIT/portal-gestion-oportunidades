@@ -13,6 +13,7 @@ export async function buildVisitReportPdf(detail:VisitDetail):Promise<Blob>{
  doc.setTextColor(17,54,47);write('IT SOLUTIONS',9,true);write('INFORME DE VISITA',18,true);write(detail.client.tradeName||detail.client.businessName,15,true);doc.setTextColor(40,55,51)
  write(`Visita #${detail.id} · ${chileDate.format(new Date(detail.startsAt))} – ${chileDate.format(new Date(detail.endsAt))}`)
  write(`Lugar: ${detail.location}`);write(`Contacto: ${detail.contact?.fullName||'Sin contacto específico'} · Vendedor: ${detail.seller.displayName}`)
+ write(`Asistentes: ${detail.attendees.length?detail.attendees.map(item=>item.displayName).join(', '):'Sin asistentes registrados'}`)
  section('Planificación');write(`Objetivo: ${detail.objective}`);write(`Actividades planificadas: ${detail.plannedActivities||'Sin actividades adicionales.'}`)
  section('Informe de visita');write(`Resumen: ${detail.report?.summary||'Sin información.'}`);write(`Actividades realizadas: ${detail.report?.activitiesPerformed||'Sin información.'}`);write(`Necesidades detectadas: ${detail.report?.needs||'Sin información.'}`);write(`Acuerdos: ${detail.report?.agreements||'Sin información.'}`);write(`Próximos pasos: ${detail.report?.nextSteps||'Sin información.'}`);write(`Observaciones: ${detail.report?.observations||'Sin información.'}`)
  section('Resolución de tareas');

@@ -2,8 +2,9 @@ export type Contact = { id:number; fullName:string; position?:string; email?:str
 export type Client = { id:number; taxId:string; businessName:string; tradeName?:string; industry?:string; address?:string; isActive:boolean; contacts:Contact[] }
 export type ClientInput = Omit<Client, 'id'|'isActive'|'contacts'> & { ownerSellerId?:number }
 export type VisitTaskInput = { title:string; dueAt?:string|null }
-export type VisitInput = { sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[] }
-export type Visit = Omit<VisitInput, 'tasks'> & { id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}> }
+export type DirectoryUser = { id:number; externalId:number; displayName:string; email:string; phone?:string|null; role?:string|null }
+export type VisitInput = { sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[]; attendeeIds:number[] }
+export type Visit = Omit<VisitInput, 'tasks'> & { id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
 export type EligibleSeller = { id:number; displayName:string }
 export type VisitActor = { id:number; displayName:string }
 export type VisitComment = { id:number; text:string; author:VisitActor; createdAt:string }
@@ -15,9 +16,10 @@ export type TaskResolutionInput = { taskId:number; version:number; status:'Compl
 export type VisitClosureInput = VisitReportInput & { resolutions:TaskResolutionInput[]; newTasks:Array<{title:string;dueAt?:string|null}> }
 export type VisitClosureResult = { visitId:number; status:string; closedAt:string }
 export type VisitAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null; uploadedBy:VisitActor; createdAt:string }
-export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean }
+export type VisitAttendee = { id:number; displayName:string; email:string; phone?:string|null; role?:string|null }
+export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean; canManageAttendees:boolean }
 export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
-export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
+export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; attendees:VisitAttendee[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
 export type TaskMutationPayload = { id:number; status:string; version:number; visitStatus:string }
 export type InteractionPayload = { id:number; text:string; authorUserId:number; createdAt:string; visitStatus:string; version?:number|null; origin?:string|null; isRequired?:boolean|null; assigneeId?:number|null }
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
@@ -126,8 +128,9 @@ async function requestBlob(path:string):Promise<Blob> {
 }
 
 const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
-const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks}:VisitInput):VisitInput=>({...(sellerId===undefined?{}:{sellerId}),clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload)})
+const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks,attendeeIds}:VisitInput):VisitInput=>({...(sellerId===undefined?{}:{sellerId}),clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload),attendeeIds})
 export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me"), eligibleSellers:()=>request<EligibleSeller[]>('/actores/vendedores') }
+export const directoryApi={list:()=>request<DirectoryUser[]>('/directorio/usuarios')}
 export const clientApi = {
   list: (search='') => request<Client[]>(`/clientes?search=${encodeURIComponent(search)}`),
   create: (data:ClientInput) => request<Client>('/clientes', {method:'POST', body:JSON.stringify(data)}),
@@ -156,5 +159,7 @@ export const visitApi = {
   uploadAttachment: (visitId:number,file:File,description:string) => {const data=new FormData();data.append('file',file);if(description.trim())data.append('description',description.trim());return request<VisitAttachment>(`/visitas/${visitId}/adjuntos`,{method:'POST',body:data})},
   downloadAttachment: (visitId:number,attachmentId:number) => requestBlob(`/visitas/${visitId}/adjuntos/${attachmentId}`),
   deleteAttachment: (visitId:number,attachmentId:number) => request<void>(`/visitas/${visitId}/adjuntos/${attachmentId}`,{method:'DELETE'}),
+  addAttendee:(visitId:number,directoryUserId:number)=>request<VisitAttendee>(`/visitas/${visitId}/asistentes`,{method:'POST',body:JSON.stringify({directoryUserId})}),
+  removeAttendee:(visitId:number,directoryUserId:number)=>request<void>(`/visitas/${visitId}/asistentes/${directoryUserId}`,{method:'DELETE'}),
 }
 export const notificationApi = { list:()=>request<Notification[]>('/notificaciones'), markRead:(id:number)=>request<void>(`/notificaciones/${id}/leer`,{method:'POST'}) }

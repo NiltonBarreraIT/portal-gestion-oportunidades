@@ -17,6 +17,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
             .Include(x => x.Comments)
             .Include(x => x.Report)
             .Include(x => x.Attachments)
+            .Include(x => x.Attendees).ThenInclude(x=>x.DirectoryUser)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (visit is null || visit.Client is null) return null;
 
@@ -44,6 +45,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var canEditReport = sellerOwns && DateTimeOffset.UtcNow >= visit.StartsAt && operational;
         var canClose = sellerOwns && visit.Status == VisitStatus.ReportPending && DateTimeOffset.UtcNow >= visit.EndsAt;
         var canDownloadReport = visit.Status == VisitStatus.Closed;
+        var canManageAttendees=sellerOwns&&visit.Status is not (VisitStatus.Closed or VisitStatus.Cancelled or VisitStatus.Rejected);
 
         return new VisitDetailDto(
             visit.Id, visit.Status,
@@ -62,7 +64,8 @@ public sealed class VisitDetailQuery(AppDbContext db)
             visit.Comments.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(comment => new VisitCommentDto(comment.Id, comment.Text, User(comment.AuthorUserId) ?? new VisitActorDto(comment.AuthorUserId, "Usuario no disponible"), comment.CreatedAt)).ToList(),
             visit.Report is null ? null : new VisitReportDto(visit.Report.Id,visit.Report.Summary,visit.Report.ActivitiesPerformed,visit.Report.Needs,visit.Report.Agreements,visit.Report.NextSteps,visit.Report.Observations,visit.Report.UpdatedAt),
             visit.Attachments.OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Select(item=>new VisitAttachmentDto(item.Id,item.OriginalName,item.ContentType,item.SizeBytes,item.Description,User(item.UploadedById)??new VisitActorDto(item.UploadedById,"Usuario no disponible"),item.CreatedAt)).ToList(),
+            visit.Attendees.Where(x=>x.DirectoryUser!=null).OrderBy(x=>x.DirectoryUser!.DisplayName).Select(x=>new VisitAttendeeDto(x.DirectoryUserId,x.DirectoryUser!.DisplayName,x.DirectoryUser.Email,x.DirectoryUser.Phone,x.DirectoryUser.AccessRole??x.DirectoryUser.Role)).ToList(),
             history,
-            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport));
+            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport,canManageAttendees));
     }
 }

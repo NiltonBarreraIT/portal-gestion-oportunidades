@@ -68,6 +68,20 @@ public sealed class QuotesPortalCatalogTests
         Assert.Empty(await db.ClientPortfolios.ToListAsync());
     }
 
+    [Fact]
+    public async Task User_directory_is_cached_locally_and_links_matching_app_user()
+    {
+        await using var db=new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"directory-{Guid.NewGuid()}").Options);
+        db.Users.Add(new AppUser { Id=9,EntraObjectId="user-9",Email="ana@its.cl",DisplayName="Ana local",Role=UserRole.Seller }); await db.SaveChangesAsync();
+        var handler=new StubHandler(request=>request.RequestUri!.AbsolutePath switch { "/api/integration/users"=>"[{\"id\":44,\"displayName\":\"Ana Técnica\",\"email\":\"ana@its.cl\",\"phone\":\"+5691\",\"role\":\"usuario\",\"accessRole\":\"vendedor\",\"isActive\":true}]",_=>throw new InvalidOperationException(request.RequestUri.ToString()) });
+        using var http=new HttpClient(handler); var service=new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token",RefreshMinutes=5 }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate());
+
+        Assert.True(await service.SynchronizeUsersAsync(db,CancellationToken.None));
+        Assert.True(await service.SynchronizeUsersAsync(db,CancellationToken.None));
+
+        var user=await db.DirectoryUsers.SingleAsync(); Assert.Equal(44,user.ExternalId); Assert.Equal(9,user.AppUserId); Assert.Equal("Ana Técnica",user.DisplayName); Assert.Equal(1,handler.Calls);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
     {
         public int Calls { get; private set; }

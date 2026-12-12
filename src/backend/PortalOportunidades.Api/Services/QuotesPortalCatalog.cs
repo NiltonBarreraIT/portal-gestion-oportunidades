@@ -14,6 +14,7 @@ public sealed record MasterClient(long Id, string Name, string TaxId, bool IsAct
 public sealed record MasterContact(long Id, long ClientId, string FullName, string? Position, string? Email, string? Phone, bool IsPrimary, bool IsActive);
 public sealed record MasterCatalogClient(long Id, string Name, string TaxId, bool IsActive, List<MasterContact> Contacts);
 public sealed record MasterContactInput(string FullName,string? Position,string? Email,string? Phone);
+public sealed record MasterDirectoryUser(long Id,string DisplayName,string Email,string? Phone,string? Role,string? AccessRole,bool IsActive);
 
 public sealed class QuotesPortalSyncGate
 {
@@ -102,6 +103,48 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         using var response = await http.SendAsync(message, cancellationToken);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<MasterContact>(cancellationToken);
+    }
+
+    public async Task<bool> SynchronizeUsersAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        if (!IsConfigured) return false;
+        const string cacheKey = "directory-users";
+        var freshness = TimeSpan.FromMinutes(Math.Clamp(options.RefreshMinutes,1,60));
+        if (gate.IsFresh(cacheKey,freshness)) return true;
+        var syncLock=gate.LockFor(cacheKey);
+        await syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (gate.IsFresh(cacheKey,freshness)) return true;
+            var master=await GetAsync<List<MasterDirectoryUser>>("users",cancellationToken)??[];
+            var appUsers=(await db.Users.AsNoTracking().ToListAsync(cancellationToken))
+                .Where(x=>!string.IsNullOrWhiteSpace(x.Email))
+                .GroupBy(x=>x.Email.Trim().ToLowerInvariant())
+                .ToDictionary(x=>x.Key,x=>x.First());
+            var existing=await db.DirectoryUsers.ToDictionaryAsync(x=>x.ExternalId,cancellationToken);
+            var now=DateTimeOffset.UtcNow;
+            foreach(var item in master)
+            {
+                if(!existing.TryGetValue(item.Id,out var user))
+                {
+                    user=new DirectoryUser { ExternalId=item.Id,DisplayName=item.DisplayName,Email=item.Email };
+                    db.DirectoryUsers.Add(user);
+                }
+                user.DisplayName=item.DisplayName.Trim(); user.Email=item.Email.Trim().ToLower(); user.Phone=item.Phone?.Trim(); user.Role=item.Role; user.AccessRole=item.AccessRole; user.IsActive=item.IsActive; user.SyncedAt=now;
+                user.AppUserId=appUsers.TryGetValue(user.Email,out var appUser)?appUser.Id:null;
+            }
+            var activeIds=master.Select(x=>x.Id).ToHashSet();
+            foreach(var user in existing.Values.Where(x=>!activeIds.Contains(x.ExternalId))) { user.IsActive=false; user.SyncedAt=now; }
+            await db.SaveChangesAsync(cancellationToken);
+            gate.MarkFresh(cacheKey);
+            return true;
+        }
+        catch(Exception exception) when(exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            logger.LogWarning("No fue posible sincronizar el directorio de usuarios de Cotizaciones: {ErrorType}",exception.GetType().Name);
+            return false;
+        }
+        finally { syncLock.Release(); }
     }
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)

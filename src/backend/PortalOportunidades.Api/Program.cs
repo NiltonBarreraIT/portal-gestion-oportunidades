@@ -48,6 +48,7 @@ builder.Services.AddScoped<VisitAttachmentService>();
 builder.Services.AddScoped<VisitDeadlineProcessor>();
 builder.Services.AddScoped<VisitClosureService>();
 builder.Services.AddHostedService<VisitDeadlineWorker>();
+builder.Services.AddHostedService<DirectorySyncWorker>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
 builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
@@ -102,6 +103,12 @@ secured.MapGet("/actores/vendedores", async (AppDbContext db) => Results.Ok(awai
     .OrderBy(x => x.DisplayName)
     .Select(x => new { x.Id, x.DisplayName })
     .ToListAsync())).AllowRoles(CommercialManager, Administrator, Board);
+var directory=secured.MapGroup("/directorio").AllowRoles(Seller,CommercialManager,Administrator,Board);
+directory.MapGet("/usuarios",async(AppDbContext db,QuotesPortalCatalog catalog,HttpContext http)=>{
+    if(!await db.DirectoryUsers.AnyAsync(http.RequestAborted))
+        await catalog.SynchronizeUsersAsync(db,http.RequestAborted);
+    return Results.Ok(await db.DirectoryUsers.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.DisplayName).Select(x=>new { id=x.Id,externalId=x.ExternalId,displayName=x.DisplayName,email=x.Email,phone=x.Phone,role=x.AccessRole??x.Role }).ToListAsync(http.RequestAborted));
+});
 var notifications = secured.MapGroup("/notificaciones");
 notifications.MapGet("/", async (HttpContext http, AppDbContext db) =>
     Results.Ok(await RecipientNotifications(db, http.Actor()).AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(50).ToListAsync()));
@@ -176,13 +183,31 @@ clients.MapDelete("/{clientId:long}/contactos/{id:long}", async (long clientId, 
 var visits = secured.MapGroup("/visitas").AllowRoles(Seller, CommercialManager, Administrator, Board);
 visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status) => {
     var actor = http.Actor();
-    var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).AsQueryable();
+    var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).Include(x=>x.Attendees).AsQueryable();
     if(status.HasValue)query=query.Where(x=>x.Status==status.Value);
     return Results.Ok(await query.OrderBy(x=>x.StartsAt).ToListAsync());
 });
 visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery query) => {
     var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
+});
+visits.MapPost("/{visitId:long}/asistentes",async(long visitId,DirectoryAttendeeRequest request,HttpContext http,AppDbContext db,EventRecorder events)=>{
+    var actor=http.Actor(); var visit=await db.Visits.Include(x=>x.Attendees).SingleOrDefaultAsync(x=>x.Id==visitId);
+    if(visit is null||actor.Role!=Seller||visit.SellerId!=actor.Id)return Results.NotFound();
+    if(visit.Status is VisitStatus.Closed or VisitStatus.Cancelled or VisitStatus.Rejected)return ApiProblem.Create(409,"visit_attendees_locked","La lista de asistentes ya no puede modificarse.");
+    var user=await db.DirectoryUsers.SingleOrDefaultAsync(x=>x.Id==request.DirectoryUserId&&x.IsActive); if(user is null)return Results.ValidationProblem(new Dictionary<string,string[]>{{"directoryUserId",["Selecciona un asistente activo."]}});
+    if(visit.Attendees.Any(x=>x.DirectoryUserId==user.Id))return Results.Ok(new { id=user.Id,user.DisplayName,user.Email,user.Phone,role=user.AccessRole??user.Role });
+    visit.Attendees.Add(new VisitAttendee { DirectoryUserId=user.Id,AddedById=actor.Id });
+    if(user.AppUserId.HasValue)
+        events.Record(actor,"visit.attendee_added","Visit",visit.Id,"Te agregaron a una visita",$"Fuiste agregado como asistente a la visita #{visit.Id}.",recipientUserId:user.AppUserId,sendEmail:true);
+    await db.SaveChangesAsync(); return Results.Created($"/api/visitas/{visit.Id}/asistentes/{user.Id}",new { id=user.Id,user.DisplayName,user.Email,user.Phone,role=user.AccessRole??user.Role });
+});
+visits.MapDelete("/{visitId:long}/asistentes/{directoryUserId:long}",async(long visitId,long directoryUserId,HttpContext http,AppDbContext db)=>{
+    var actor=http.Actor(); var visit=await db.Visits.SingleOrDefaultAsync(x=>x.Id==visitId);
+    if(visit is null||actor.Role!=Seller||visit.SellerId!=actor.Id)return Results.NotFound();
+    if(visit.Status is VisitStatus.Closed or VisitStatus.Cancelled or VisitStatus.Rejected)return ApiProblem.Create(409,"visit_attendees_locked","La lista de asistentes ya no puede modificarse.");
+    var item=await db.VisitAttendees.SingleOrDefaultAsync(x=>x.VisitId==visitId&&x.DirectoryUserId==directoryUserId); if(item is null)return Results.NoContent();
+    db.VisitAttendees.Remove(item); await db.SaveChangesAsync(); return Results.NoContent();
 });
 visits.MapPost("/{visitId:long}/adjuntos", async (long visitId, HttpContext http, VisitAttachmentService service) => {
     if (!http.Request.HasFormContentType) return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
@@ -273,12 +298,13 @@ planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDb
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
     errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = sellerId, CreatedById = actor.Id, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location.Trim(), Objective = request.Objective.Trim(), PlannedActivities = request.PlannedActivities.Trim() };
+    foreach(var attendeeId in request.AttendeeIds?.Distinct()??[])visit.Attendees.Add(new VisitAttendee { DirectoryUserId=attendeeId,AddedById=actor.Id });
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title.Trim(), AssigneeId = sellerId, CreatedById = actor.Id, DueAt = item.DueAt?.ToUniversalTime() });
     db.Visits.Add(visit); await db.SaveChangesAsync(); return Results.Created($"/api/visitas/{visit.Id}", visit);
 });
 planning.MapPut("/{id:long}", async (long id, CreateVisitRequest request, HttpContext http, AppDbContext db) => {
     var actor = http.Actor();
-    var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
+    var visit = await db.Visits.Include(x => x.Tasks).Include(x=>x.Attendees).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (!VisitAccess.CanManageDraft(actor, visit)) return Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_editable", "La visita no se puede editar en su estado actual.");
     var errors = new Dictionary<string,string[]>();
@@ -289,6 +315,7 @@ planning.MapPut("/{id:long}", async (long id, CreateVisitRequest request, HttpCo
     db.Entry(visit).Property(x => x.Objective).IsModified = true;
     db.VisitTasks.RemoveRange(visit.Tasks.Where(x => x.Origin == TaskOrigin.Seller));
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title=item.Title.Trim(), AssigneeId=visit.SellerId, CreatedById=actor.Id, DueAt=item.DueAt?.ToUniversalTime() });
+    db.VisitAttendees.RemoveRange(visit.Attendees); foreach(var attendeeId in request.AttendeeIds?.Distinct()??[])visit.Attendees.Add(new VisitAttendee { DirectoryUserId=attendeeId,AddedById=actor.Id });
     await db.SaveChangesAsync(); return Results.Ok(visit);
 });
 planning.MapDelete("/{id:long}", async (long id, HttpContext http, AppDbContext db) => {
@@ -307,10 +334,13 @@ planning.MapPost("/{id:long}/enviar", async (long id, HttpContext http, AppDbCon
 });
 visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, HttpContext http, AppDbContext db, EventRecorder events) => {
     var actor = http.Actor();
-    var visit = await db.Visits.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
+    var visit = await db.Visits.Include(x => x.Tasks).Include(x=>x.Attendees).ThenInclude(x=>x.DirectoryUser).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (visit.Status != VisitStatus.PendingApproval) return VisitNotPending();
     foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = visit.SellerId, CreatedById = actor.Id, Origin = TaskOrigin.Manager, DueAt = item.DueAt?.ToUniversalTime(), IsRequired = true });
-    visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = actor.Id; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(actor,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false); return await SaveDecision(db, visit);
+    visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = actor.Id; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(actor,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false);
+    foreach(var attendeeUserId in visit.Attendees.Select(x=>x.DirectoryUser?.AppUserId).Where(x=>x.HasValue&&x!=visit.SellerId).Select(x=>x!.Value))
+        events.Record(actor,"visit.approved.attendee","Visit",visit.Id,"Visita confirmada",$"Participas como asistente en la visita del {visit.StartsAt:dd-MM-yyyy HH:mm}.",recipientUserId:attendeeUserId,sendEmail:true);
+    return await SaveDecision(db, visit);
 }).AllowRoles(CommercialManager, Administrator, Board);
 visits.MapPost("/{id:long}/solicitar-correccion", async (long id, DecisionRequest request, HttpContext http, AppDbContext db, EventRecorder events) => {
     var actor = http.Actor();
@@ -366,6 +396,9 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
     if(string.IsNullOrWhiteSpace(request.Objective)) errors["objective"]=["El objetivo es obligatorio."];
     if(string.IsNullOrWhiteSpace(request.Location)) errors["location"]=["El lugar o modalidad es obligatorio."];
     if(request.Tasks.Any(x=>string.IsNullOrWhiteSpace(x.Title))) errors["tasks"]=["Todas las tareas deben tener una descripción."];
+    var attendeeIds=request.AttendeeIds?.Distinct().ToArray()??[];
+    if(attendeeIds.Length>20)errors["attendeeIds"]=["Una visita admite hasta 20 asistentes."];
+    else if(attendeeIds.Length>0&&await db.DirectoryUsers.CountAsync(x=>attendeeIds.Contains(x.Id)&&x.IsActive)!=attendeeIds.Length)errors["attendeeIds"]=["Uno o más asistentes ya no están disponibles."];
     return errors;
 }
 static Task<bool> CanUseClientAsync(long clientId, CurrentActor actor, AppDbContext db) => CanSellerUseClientAsync(clientId, actor.Id, db);
@@ -403,7 +436,8 @@ static IResult InteractionHttpResult(InteractionResult result) => result.Error s
 };
 app.Run();
 
-record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks, long? SellerId = null);
+record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks, long? SellerId = null,List<long>? AttendeeIds=null);
+record DirectoryAttendeeRequest(long DirectoryUserId);
 record TaskRequest(string Title, DateTimeOffset? DueAt);
 record ApprovalTaskRequest(string Title, DateTimeOffset? DueAt);
 record ApprovalRequest(List<ApprovalTaskRequest> AdditionalTasks);
