@@ -44,7 +44,9 @@ services:
         VITE_ENTRA_CLIENT_ID: ${VITE_ENTRA_CLIENT_ID:-}
         VITE_ENTRA_TENANT_ID: ${VITE_ENTRA_TENANT_ID:-}
         VITE_ENTRA_API_SCOPE: ${VITE_ENTRA_API_SCOPE:-}
-    ports: ["${WEB_PORT:-8080}:80"]
+    # Nginx is the only public entry point. Binding to loopback prevents direct
+    # HTTP access through the VPS IP while preserving the local reverse proxy.
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
     depends_on: [api]
 volumes:
   portal_pgdata:
