@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import NotificationsPanel from '../src/NotificationsPanel'
 import { ApiError, notificationApi } from '../src/api'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.useRealTimers();vi.restoreAllMocks() })
 
 test('the menu closes outside and Escape returns focus to the bell', async () => {
   vi.spyOn(notificationApi, 'list').mockResolvedValue([])
@@ -50,4 +50,16 @@ test('opening the menu refreshes notifications created after the page loaded', a
 
   expect(await screen.findByText('Informe de visita pendiente')).toBeVisible()
   expect(list).toHaveBeenCalledTimes(2)
+})
+test('refreshes the unread counter automatically while the tab is visible', async () => {
+  const list=vi.spyOn(notificationApi,'list')
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([{id:3,type:'opportunity_follow_up_overdue',title:'Seguimiento de oportunidad vencido',message:'Llamar al cliente',link:'/oportunidades/7',createdAt:'2026-12-12T19:00:00Z'}])
+  vi.useFakeTimers()
+  render(<NotificationsPanel />)
+  await act(async()=>{await Promise.resolve()})
+  expect(screen.getByRole('button',{name:'0 notificaciones sin leer'})).toBeVisible()
+  expect(list).toHaveBeenCalledTimes(1)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000)})
+  expect(screen.getByRole('button',{name:'1 notificaciones sin leer'})).toBeVisible()
 })

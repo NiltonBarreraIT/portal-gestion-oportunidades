@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import OpportunitiesPage from "../src/OpportunitiesPage";
 import { opportunityApi } from "../src/api";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {vi.useRealTimers();vi.restoreAllMocks()});
 
 test("lists opportunities from the current commercial scope", async () => {
   vi.spyOn(opportunityApi, "list").mockResolvedValue([
@@ -73,4 +73,16 @@ test("opens the selected opportunity", async () => {
     await screen.findByRole("button", { name: "Modernización de bombeo" }),
   );
   expect(open).toHaveBeenCalledWith(7);
+});
+
+test("marks a follow-up overdue without reloading the module", async()=>{
+  const now=Date.now();
+  vi.spyOn(opportunityApi,"list").mockResolvedValue([{id:8,visitId:4,clientId:1,clientName:"Cliente",contactName:"Contacto",sellerId:1,sellerName:"Vendedor",title:"Prueba alerta",description:"",needs:"",priority:1,stage:1,nextAction:"Llamar",followUpAt:new Date(now+20_000).toISOString(),version:0,createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),attachments:[],stageHistory:[]}]);
+  vi.useFakeTimers();vi.setSystemTime(now);
+  render(<OpportunitiesPage/>);
+  await act(async()=>{await Promise.resolve()});
+  expect(screen.getByText(/Seguimiento ·/)).toBeVisible();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000)});
+  expect(screen.getByText(/Vencida ·/)).toBeVisible();
+  expect(screen.getByText("1",{selector:".has-overdue strong"})).toBeVisible();
 });

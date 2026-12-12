@@ -17,9 +17,16 @@ export default function NotificationsPanel({ onOpenVisit,onOpenOpportunity }: { 
     } catch (e) { setError(apiErrorMessage(e)) }
   }, [])
   useEffect(() => {
-    notificationApi.list().then(setItems).catch(e => setError(apiErrorMessage(e)))
-    return () => visitRequest.current?.abort()
-  }, [])
+    notificationApi.list().then(setItems).catch(e=>setError(apiErrorMessage(e)))
+    const refreshWhenVisible=()=>{if(document.visibilityState==='visible')void refresh()}
+    const timer=window.setInterval(refreshWhenVisible,30_000)
+    document.addEventListener('visibilitychange',refreshWhenVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange',refreshWhenVisible)
+      visitRequest.current?.abort()
+    }
+  }, [refresh])
   function close(restoreFocus = false) {
     visitRequest.current?.abort()
     visitRequest.current = null

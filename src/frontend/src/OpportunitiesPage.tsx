@@ -19,8 +19,14 @@ function Card({item,onOpen,now}:{item:Opportunity;onOpen?:(id:number)=>void;now:
 
 export default function OpportunitiesPage({onOpen}:{onOpen?:(id:number)=>void}){
   const [items,setItems]=useState<Opportunity[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
-  const [now]=useState(()=>Date.now());
+  const [now,setNow]=useState(()=>Date.now());
   useEffect(()=>{opportunityApi.list().then(setItems).catch(e=>setError(apiErrorMessage(e))).finally(()=>setLoading(false))},[]);
+  useEffect(()=>{
+    const updateClock=()=>{if(document.visibilityState==="visible")setNow(Date.now())};
+    const timer=window.setInterval(updateClock,30_000);
+    document.addEventListener("visibilitychange",updateClock);
+    return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",updateClock)};
+  },[]);
   const active=items.filter(x=>stageNumber(x.stage)<5),paused=items.filter(x=>stageNumber(x.stage)===5),lost=items.filter(x=>stageNumber(x.stage)===6),overdue=active.filter(x=>new Date(x.followUpAt).getTime()<now).length;
   return <section className="opportunities-page">
     <div className="pipeline-heading"><div><p>Gestión comercial</p><h2>Embudo de oportunidades</h2><span>La próxima acción mantiene cada negocio en movimiento.</span></div><div><strong>{active.length}</strong><span>abiertas</span></div><div className={overdue?"has-overdue":""}><strong>{overdue}</strong><span>vencidas</span></div></div>
