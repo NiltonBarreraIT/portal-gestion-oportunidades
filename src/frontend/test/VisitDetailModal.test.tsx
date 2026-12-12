@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import VisitDetailModal from '../src/VisitDetailModal'
 import { visitApi } from '../src/api'
 import type { VisitDetail } from '../src/api'
+import * as reportPdf from '../src/visitReportPdf'
 
 const detail:VisitDetail={id:4,status:4,client:{id:1,businessName:'El Abra'},contact:{id:2,fullName:'Mario',isActive:true},seller:{id:1,displayName:'Vendedor Prueba'},creator:{id:2,displayName:'Gerente Prueba'},approver:{id:2,displayName:'Gerente Prueba'},startsAt:'2026-12-10T13:00:00Z',endsAt:'2026-12-10T15:00:00Z',location:'Faena',objective:'Levantar requerimientos',plannedActivities:'Revisar antecedentes',tasks:[{id:8,title:'Preparar propuesta',assignee:{id:1,displayName:'Vendedor Prueba'},origin:'Manager',status:'Pending',isRequired:true,version:3,comments:[{id:1,text:'En preparación',author:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-09T12:00:00Z'}]}],comments:[{id:2,text:'Cliente confirmó',author:{id:1,displayName:'Vendedor Prueba'},createdAt:'2026-12-09T13:00:00Z'}],history:[{id:2,action:'visit.approved',entityType:'Visit',entityId:'4',actorName:'Gerente Prueba',createdAt:'2026-12-09T14:00:00Z'}],capabilities:{canEditPlanning:false,canDecide:false,canUpdateTasks:true,canAddBoardTask:false,canComment:true,canClose:false}}
 afterEach(()=>vi.restoreAllMocks())
@@ -27,6 +28,15 @@ test('shows the guided closure only when the assigned seller can close',async()=
  vi.spyOn(visitApi,'getDetail').mockResolvedValue({...detail,status:'ReportPending',capabilities:{...detail.capabilities,canClose:true}})
  render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>)
  expect(await screen.findByRole('heading',{name:'Cerrar visita'})).toBeVisible()
+})
+
+test('offers the PDF report only for a closed visit',async()=>{
+ vi.spyOn(visitApi,'getDetail').mockResolvedValue({...detail,status:'Closed',capabilities:{...detail.capabilities,canDownloadReport:true}})
+ vi.spyOn(reportPdf,'buildVisitReportPdf').mockResolvedValue(new Blob(['pdf'],{type:'application/pdf'}))
+ const download=vi.spyOn(reportPdf,'downloadVisitReport').mockImplementation(()=>{})
+ render(<VisitDetailModal visitId={4} onClose={vi.fn()}/>);await screen.findByRole('heading',{name:'El Abra'})
+ await userEvent.click(screen.getByRole('button',{name:'Descargar informe PDF'}))
+ expect(download).toHaveBeenCalledWith(expect.any(Blob),4)
 })
 
 test('organizes secondary content in accessible accordions',async()=>{
