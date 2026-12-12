@@ -75,6 +75,25 @@ test("clears only the inherited next action and reports the saved update", async
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({stage:1,nextAction:"Reunión técnica"}));
 });
 
+test("clears the previous next action when changing between active stages", async () => {
+  const opportunity = {
+    id: 7, visitId: 4, clientId: 1, clientName: "AMSA Centinela", contactId: 2,
+    contactName: "Pedro Leiva", sellerId: 1, sellerName: "Vendedor", title: "Modernización",
+    description: "Preparar solución", needs: "", estimatedAmount: null, priority: 1,
+    estimatedCloseDate: null, stage: 3, nextAction: "Validar solución anterior",
+    followUpAt: "2027-01-15T15:00:00Z", outcomeReason: null, version: 2,
+    createdAt: "2026-12-12T12:00:00Z", updatedAt: "2026-12-12T12:00:00Z",
+    attachments: [], stageHistory: [],
+  };
+  vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
+  const user=userEvent.setup();
+  render(<OpportunityDetail opportunityId={7} onBack={vi.fn()}/>);
+  await user.click(await screen.findByRole("button",{name:"Actualizar seguimiento"}));
+  expect(screen.getByLabelText("Próxima acción")).toHaveValue("Validar solución anterior");
+  await user.selectOptions(screen.getByLabelText("Etapa"),"4");
+  expect(screen.getByLabelText("Próxima acción")).toHaveValue("");
+});
+
 test("uses the Cotizaciones fields and submits the prefilled opportunity", async () => {
   const opportunity = {
     id: 9, visitId: 5, clientId: 2, clientName: "AMSA Puerto Michilla", contactId: 3,
