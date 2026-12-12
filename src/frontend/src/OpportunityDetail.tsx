@@ -113,10 +113,10 @@ export default function OpportunityDetail({
             <div>
               <span>Detectada</span>
               <h2>{item.title}</h2>
-              <p>
-                {item.clientName}
-                {item.contactName ? ` · ${item.contactName}` : ""}
-              </p>
+          <p>{item.clientName}</p>
+          <p className="opportunity-contact">
+            Contacto cliente: {item.contactName || "Sin contacto específico"}
+          </p>
             </div>
             <dl>
               <div>

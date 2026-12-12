@@ -32,7 +32,8 @@ test("lists opportunities from the current commercial scope", async () => {
   expect(
     await screen.findByRole("heading", { name: "Modernización de bombeo" }),
   ).toBeVisible();
-  expect(screen.getByText(/AMSA Centinela · Pedro Leiva/)).toBeVisible();
+  expect(screen.getByText("AMSA Centinela")).toBeVisible();
+  expect(screen.getByText("Contacto cliente: Pedro Leiva")).toBeVisible();
   expect(screen.getByText(/Prioridad Alta/)).toBeVisible();
 });
 

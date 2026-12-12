@@ -2823,6 +2823,13 @@ legend {
   margin: 0;
   color: #60766e;
 }
+.opportunity-detail-head .opportunity-contact,
+.opportunity-list .opportunity-contact {
+  margin-top: 4px;
+  color: #365d52;
+  font-size: 13px;
+  font-weight: 650;
+}
 .opportunity-detail-head dl {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

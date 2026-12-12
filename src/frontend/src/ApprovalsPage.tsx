@@ -122,16 +122,18 @@ export default function ApprovalsPage({
                 <small>DIC</small>
               </time>
               <span>
-                <strong>{v.client?.tradeName || v.client?.businessName}</strong>
+                <strong>
+                  Cliente: {v.client?.tradeName || v.client?.businessName}
+                </strong>
                 <small>
-                  {new Date(v.startsAt).toLocaleTimeString("es-CL", {
+                  Hora: {new Date(v.startsAt).toLocaleTimeString("es-CL", {
                     hour: "2-digit",
                     minute: "2-digit",
                     timeZone: "America/Santiago",
                   })}{" "}
-                  · {v.location}
+                  · Lugar: {v.location}
                 </small>
-                <small>Vendedor #{v.sellerId}</small>
+                <small>Vendedor asignado: #{v.sellerId}</small>
               </span>
             </button>
           ))}
@@ -141,19 +143,19 @@ export default function ApprovalsPage({
             <>
               <div className="review-title">
                 <div>
-                  <small>Solicitud #{selected.id}</small>
+                  <small>Solicitud de visita #{selected.id}</small>
                   <h2>
-                    {selected.client?.tradeName ||
+                    Cliente: {selected.client?.tradeName ||
                       selected.client?.businessName}
                   </h2>
                   <p>
-                    {new Date(selected.startsAt).toLocaleDateString("es-CL", {
+                    Fecha: {new Date(selected.startsAt).toLocaleDateString("es-CL", {
                       weekday: "long",
                       day: "numeric",
                       month: "long",
                       timeZone: "America/Santiago",
                     })}{" "}
-                    · {selected.location}
+                    · Lugar: {selected.location}
                   </p>
                 </div>
                 <span className="status pending">Pendiente</span>

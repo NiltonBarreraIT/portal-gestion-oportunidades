@@ -976,7 +976,7 @@ export default function VisitDetailModal({
               >
                 <dl className="visit-facts">
                   <div>
-                    <dt>Contacto</dt>
+                    <dt>Contacto cliente</dt>
                     <dd>
                       {detail.contact?.fullName || "Sin contacto específico"}
                     </dd>

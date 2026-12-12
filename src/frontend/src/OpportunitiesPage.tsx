@@ -83,9 +83,9 @@ export default function OpportunitiesPage({
                 item.title
               )}
             </h3>
-            <p>
-              {item.clientName}
-              {item.contactName ? ` · ${item.contactName}` : ""}
+            <p>{item.clientName}</p>
+            <p className="opportunity-contact">
+              Contacto cliente: {item.contactName || "Sin contacto específico"}
             </p>
             <p className="opportunity-description">{item.description}</p>
             <div>

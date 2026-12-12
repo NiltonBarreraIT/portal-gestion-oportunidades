@@ -193,9 +193,9 @@ export default function ClientsPage({
               </span>
               <span>
                 <strong>{c.tradeName || c.businessName}</strong>
-                <small>{c.businessName}</small>
+                <small>Razón social: {c.businessName}</small>
                 <small>
-                  {c.industry} · {c.contacts.filter((x) => x.isActive).length}{" "}
+                  Industria: {c.industry || "Sin registrar"} · {c.contacts.filter((x) => x.isActive).length}{" "}
                   contacto
                   {c.contacts.filter((x) => x.isActive).length === 1 ? "" : "s"}
                 </small>
@@ -209,10 +209,10 @@ export default function ClientsPage({
             <>
               <div className="client-title">
                 <div>
-                  <small>RUT {selected.taxId}</small>
+                  <small>RUT: {selected.taxId || "Sin registrar"}</small>
                   <h2>{selected.businessName}</h2>
                   <p>
-                    {selected.industry} · {selected.address}
+                    Industria: {selected.industry || "Sin registrar"} · Dirección: {selected.address || "Sin registrar"}
                   </p>
                 </div>
                 {!readOnly && (

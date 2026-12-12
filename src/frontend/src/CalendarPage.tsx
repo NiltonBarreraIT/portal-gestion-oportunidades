@@ -120,6 +120,7 @@ export default function CalendarPage({
                           <button
                             className={`calendar-event ${tone(v.status)}`}
                             key={v.id}
+                            aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
                             onClick={(event) => {
                               event.stopPropagation();
                               onOpenVisit(v);
@@ -189,6 +190,7 @@ export default function CalendarPage({
                         <button
                           className={`week-event ${tone(v.status)}`}
                           key={v.id}
+                          aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
                           onClick={() => onOpenVisit(v)}
                         >
                           <b>{v.client?.tradeName || v.client?.businessName}</b>

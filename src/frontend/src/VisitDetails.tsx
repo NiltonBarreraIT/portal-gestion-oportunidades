@@ -28,8 +28,8 @@ export default function VisitDetails({ visit, onClose }: { visit: Visit; onClose
         </div>
         <div className="review-block">
           <h3>Horario y lugar</h3>
-          <p>{dateTime.formatRange(new Date(visit.startsAt), new Date(visit.endsAt))}</p>
-          <p>{visit.location}</p>
+          <p><strong>Horario:</strong> {dateTime.formatRange(new Date(visit.startsAt), new Date(visit.endsAt))}</p>
+          <p><strong>Lugar:</strong> {visit.location}</p>
         </div>
         <div className="review-block">
           <h3>Objetivo</h3>
