@@ -9,12 +9,21 @@ const session = vi.hoisted(() => {
   vi.stubEnv('VITE_ENTRA_API_SCOPE', 'scope')
   return {
     accounts: [] as Array<{ homeAccountId: string; idTokenClaims: { roles: string[] } }>,
-    instance: { acquireTokenSilent: vi.fn(async () => ({ accessToken: 'access' })) },
+    inProgress: 'none',
+    instance: { acquireTokenSilent: vi.fn(async () => ({ accessToken: 'access' })), loginRedirect:vi.fn(), logoutRedirect:vi.fn() },
   }
 })
 vi.mock('@azure/msal-react', () => ({ useMsal: () => session, MsalProvider: vi.fn() }))
 vi.mock('@azure/msal-browser', () => ({ PublicClientApplication: class {}, InteractionStatus: {None:'none'} }))
 afterEach(() => { vi.unstubAllGlobals(); session.accounts = [] })
+
+test('signed-out users see the dedicated Microsoft login page', async () => {
+  render(<App />)
+  expect(screen.getByRole('heading',{name:'Ingresa al portal'})).toBeVisible()
+  expect(screen.queryByText('Tu jornada comercial')).toBeNull()
+  await userEvent.click(screen.getByRole('button',{name:'Ingresar con Microsoft'}))
+  expect(session.instance.loginRedirect).toHaveBeenCalledWith({scopes:['scope']})
+})
 
 test.each([401, 403])('Entra navigation discards privileges on account loss or an actor lookup returning %i', async status => {
   session.accounts = [{ homeAccountId:'a', idTokenClaims:{ roles:['Administrator'] } }]

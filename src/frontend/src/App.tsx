@@ -7,7 +7,7 @@ import VisitDetailModal from "./VisitDetailModal";
 import ApprovalsPage from "./ApprovalsPage";
 import { apiErrorMessage, visitApi } from "./api";
 import type { Visit } from "./api";
-import { AccountBoundary, AuthStatus } from "./auth";
+import { AccountBoundary, AuthenticationGate, AuthStatus } from "./auth";
 import { entraConfigured } from "./authConfig";
 import NotificationsPanel from "./NotificationsPanel";
 import OpportunitiesPage from "./OpportunitiesPage";
@@ -418,8 +418,10 @@ function Workspace() {
 }
 export default function App() {
   return (
-    <AccountBoundary>
-      <Workspace />
-    </AccountBoundary>
+    <AuthenticationGate>
+      <AccountBoundary>
+        <Workspace />
+      </AccountBoundary>
+    </AuthenticationGate>
   );
 }

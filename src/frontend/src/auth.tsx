@@ -5,6 +5,45 @@ import { apiScope, entraConfigured, msal } from './authConfig'
 import { actorApi, configureApiAuth, setDemoRole } from './api'
 
 export function AuthenticationProvider({children}:{children:React.ReactNode}){return msal?<MsalProvider instance={msal}>{children}</MsalProvider>:children}
+function EntraLoginScreen() {
+  const {instance,accounts,inProgress}=useMsal()
+  if(accounts[0]) return null
+  const signingIn=inProgress!==InteractionStatus.None
+  return <main className="login-page">
+    <section className="login-brand-panel" aria-label="Portal de Oportunidades">
+      <div className="login-brand">
+        <span>O</span>
+        <div><strong>Oportunidades</strong><small>Gestión comercial</small></div>
+      </div>
+      <div className="login-message">
+        <p>Tu gestión comercial, en un solo lugar.</p>
+        <h1>Convierte cada visita en una oportunidad concreta.</h1>
+        <span>Planifica, realiza seguimiento y avanza cada negocio con información compartida.</span>
+      </div>
+      <div className="login-route" aria-hidden="true"><i/><i/><i/><i/></div>
+    </section>
+    <section className="login-access-panel">
+      <div className="login-card">
+        <div className="login-mark">O</div>
+        <h2>Ingresa al portal</h2>
+        <p>Usa tu cuenta corporativa para acceder a tu cartera y actividades comerciales.</p>
+        <button disabled={signingIn} onClick={()=>instance.loginRedirect({scopes:[apiScope!]})}>
+          <span className="microsoft-mark" aria-hidden="true"><i/><i/><i/><i/></span>
+          {signingIn?'Iniciando sesión…':'Ingresar con Microsoft'}
+        </button>
+        <small>Acceso exclusivo para usuarios autorizados.</small>
+      </div>
+    </section>
+  </main>
+}
+export function AuthenticationGate({children}:{children:React.ReactNode}) {
+  if(!entraConfigured)return children
+  return <EntraGate>{children}</EntraGate>
+}
+function EntraGate({children}:{children:React.ReactNode}) {
+  const {accounts}=useMsal()
+  return accounts[0]?children:<EntraLoginScreen/>
+}
 function EntraAccountBoundary({children}:{children:React.ReactNode}) {
   const {accounts}=useMsal()
   const account=accounts[0]
