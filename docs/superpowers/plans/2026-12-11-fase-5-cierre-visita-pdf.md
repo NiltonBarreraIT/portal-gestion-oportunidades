@@ -8,6 +8,14 @@
 
 **Tech Stack:** ASP.NET Core 9, EF Core 9, PostgreSQL 17, React 19, TypeScript 7, Vitest, xUnit, jsPDF 4.2.1 (MIT).
 
+## Estado al 11-12-2026
+
+- Tasks 1 a 5 implementadas en los commits `db3a16a` a `fc16592`.
+- Verificación local: 103 pruebas backend, 131 frontend, build y lint aprobados. Persiste una advertencia previa de hooks en `VisitModal.tsx`.
+- El PDF se validó como archivo y con contenido extenso; la inspección visual y la aceptación funcional deben realizarse después de publicar en la VPS.
+- Docker no está instalado en la estación de desarrollo, por lo que `docker compose config --quiet` y la prueba integral quedan pendientes para la VPS.
+- La Fase 5 no se declara cerrada hasta completar los pasos manuales de Task 6 y obtener aceptación explícita.
+
 **Spec:** `docs/superpowers/specs/2026-12-09-plan-maestro-portales-comerciales-design.md`
 
 ## Global Constraints

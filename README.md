@@ -114,6 +114,32 @@ curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 --max-ti
 
 El rollback reconstruye el código previo y conserva `portal_pgdata`; no ejecutar `docker compose down -v`, `docker volume rm` ni eliminar datos. No revierte migraciones automáticamente: si la versión anterior no admite el esquema actual, detener el rollback de código y preparar una recuperación desde el respaldo. Para una actualización posterior, volver a la rama de despliegue antes de `git pull --ff-only`.
 
+## Validación manual de Fase 5
+
+La Fase 5 agrega cierre guiado e idempotente de visitas y descarga del informe PDF. Después de desplegar, validar como vendedor asignado una visita cuyo horario haya finalizado y esté en `Informe pendiente`:
+
+1. Confirmar que el asistente no permite avanzar con resumen o actividades vacíos.
+2. Resolver tareas como completada, reprogramada, reemplazada y cerrada sin cumplir; las tres últimas deben exigir sus datos adicionales.
+3. Confirmar el cierre y comprobar estado `Cerrada`, detalle de solo lectura, historial y notificación al gerente.
+4. Descargar el PDF y revisar planificación, informe, resoluciones, seguimientos, evidencias, saltos de página y numeración.
+5. Confirmar que un segundo intento no duplica tareas, auditoría ni notificaciones.
+
+Para publicar esta fase en la VPS, conservar el `.env` y la base actuales:
+
+```bash
+set -e
+PREVIOUS_COMMIT=$(git rev-parse HEAD)
+git status --short
+git pull --ff-only
+docker compose config --quiet
+docker compose up -d --build api web
+docker compose ps
+docker compose logs --tail=100 api web
+curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:4000/api/health
+```
+
+La API aplica automáticamente la migración `AddVisitClosure`. No cerrar la fase hasta registrar el resultado de la prueba manual en la VPS. Para rollback, usar `PREVIOUS_COMMIT` siguiendo el procedimiento anterior; nunca eliminar el volumen de PostgreSQL.
+
 ## Hoja de ruta
 
 El orden y alcance vigentes de las fases están en el [diseño maestro](docs/superpowers/specs/2026-12-09-plan-maestro-portales-comerciales-design.md). La siguiente fase es detalle y preparación de visita; requiere cerrar primero la validación operativa de Fase 2.
