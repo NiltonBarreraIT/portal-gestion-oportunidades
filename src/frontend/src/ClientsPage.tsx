@@ -1,29 +1,490 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
-import { apiErrorMessage, clientApi } from './api'
-import type { Client, ClientInput, Contact } from './api'
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { apiErrorMessage, clientApi, opportunityApi } from "./api";
+import type { Client, ClientInput, Contact } from "./api";
 
-const blank:ClientInput={taxId:'',businessName:'',tradeName:'',industry:'',address:''}
-const blankContact={fullName:'',position:'',email:'',phone:''}
+const blank: ClientInput = {
+  taxId: "",
+  businessName: "",
+  tradeName: "",
+  industry: "",
+  address: "",
+};
+const blankContact = { fullName: "", position: "", email: "", phone: "" };
 
-export default function ClientsPage({onProgramVisit,readOnly=false}:{onProgramVisit?:(client:Client)=>void;readOnly?:boolean}){
- const [clients,setClients]=useState<Client[]>([]),[search,setSearch]=useState(''),[selected,setSelected]=useState<Client|null>(null),[clientModal,setClientModal]=useState(false),[contactModal,setContactModal]=useState(false),[form,setForm]=useState<ClientInput>(blank),[contactForm,setContactForm]=useState(blankContact),[editId,setEditId]=useState<number|null>(null),[error,setError]=useState(''),[message,setMessage]=useState('')
- useEffect(()=>{clientApi.list().then(data=>{setClients(data);setSelected(data[0]??null)}).catch(e=>setError(apiErrorMessage(e)))},[])
- const filtered=useMemo(()=>clients.filter(c=>c.isActive&&`${c.businessName} ${c.tradeName} ${c.taxId}`.toLowerCase().includes(search.toLowerCase())),[clients,search])
- const notify=(text:string)=>{setMessage(text);window.setTimeout(()=>setMessage(''),3000)}
- const openNew=()=>{setError('');setEditId(null);setForm(blank);setClientModal(true)}
- const openEdit=()=>{setError('');if(!selected)return;setEditId(selected.id);setForm({taxId:selected.taxId,businessName:selected.businessName,tradeName:selected.tradeName||'',industry:selected.industry||'',address:selected.address||''});setClientModal(true)}
- const saveClient=async(e:FormEvent)=>{e.preventDefault();setError('');try{const saved=editId?await clientApi.update(editId,form):await clientApi.create(form);setClients(x=>editId?x.map(c=>c.id===editId?{...c,...saved,contacts:c.contacts}:c):[saved,...x]);setSelected(editId?{...selected!,...saved,contacts:selected!.contacts}:saved);notify(editId?'Cliente actualizado':'Cliente creado')}catch(e){setError(apiErrorMessage(e));return}setClientModal(false)}
- const saveContact=async(e:FormEvent)=>{e.preventDefault();setError('');if(!selected)return;let saved:Contact;try{saved=await clientApi.addContact(selected.id,contactForm)}catch(e){setError(apiErrorMessage(e));return}const updated={...selected,contacts:[...selected.contacts,saved]};setClients(x=>x.map(c=>c.id===selected.id?updated:c));setSelected(updated);setContactModal(false);setContactForm(blankContact);notify('Contacto agregado')}
- const deactivate=async()=>{if(!selected||!confirm(`¿Desactivar a ${selected.businessName}?`))return;setError('');try{await clientApi.deactivate(selected.id)}catch(e){setError(apiErrorMessage(e));return}setClients(x=>x.map(c=>c.id===selected.id?{...c,isActive:false}:c));setSelected(null);notify('Cliente desactivado')}
- return <div className="clients-page">
-  {!clientModal&&!contactModal&&error&&<div className="form-error" role="alert">{error}</div>}
-  <div className="client-toolbar"><div className="search"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por nombre o RUT"/></div>{!readOnly&&<button className="primary" onClick={openNew}>+ Nuevo cliente</button>}</div>
-  <div className="client-layout"><section className="client-list panel"><div className="list-head"><span>{filtered.length} clientes activos</span><span>Orden alfabético</span></div>{filtered.map(c=><button key={c.id} className={`client-row ${selected?.id===c.id?'selected':''}`} onClick={()=>setSelected(c)}><span className="client-avatar">{(c.tradeName||c.businessName).slice(0,2).toUpperCase()}</span><span><strong>{c.tradeName||c.businessName}</strong><small>{c.businessName}</small><small>{c.industry} · {c.contacts.filter(x=>x.isActive).length} contacto{c.contacts.filter(x=>x.isActive).length===1?'':'s'}</small></span><i>›</i></button>)}</section>
-   <section className="client-detail panel">{selected?<><div className="client-title"><div><small>RUT {selected.taxId}</small><h2>{selected.businessName}</h2><p>{selected.industry} · {selected.address}</p></div>{!readOnly&&<div className="client-title-actions"><button className="secondary" onClick={openEdit}>Editar</button><button className="danger-link" onClick={deactivate}>Desactivar</button></div>}</div><div className="detail-actions">{onProgramVisit&&<button className="primary" onClick={()=>onProgramVisit(selected)}>Programar visita</button>}<button className="ghost-border">Ver historial</button></div><hr/><div className="contacts-head"><div><h3>Contactos</h3><p>Personas asociadas a este cliente.</p></div>{!readOnly&&<button className="link" onClick={()=>{setError('');setContactModal(true)}}>+ Agregar contacto</button>}</div>{selected.contacts.filter(c=>c.isActive).length?selected.contacts.filter(c=>c.isActive).map(c=><article className="contact" key={c.id}><span>{c.fullName.split(' ').map(x=>x[0]).slice(0,2).join('')}</span><div><strong>{c.fullName}</strong><small>{c.position}</small></div><div><a href={`mailto:${c.email}`}>{c.email}</a><small>{c.phone}</small></div><button className="dots">•••</button></article>):<div className="empty">Este cliente todavía no tiene contactos. Agrega uno para planificar una visita.</div>}</>:<div className="empty">Selecciona un cliente para ver su ficha.</div>}</section>
-  </div>
-  {clientModal&&<div className="backdrop" onMouseDown={()=>setClientModal(false)}><section className="modal client-modal" onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><div><p>Base comercial</p><h2>{editId?'Editar cliente':'Nuevo cliente'}</h2></div><button onClick={()=>setClientModal(false)}>×</button></div><form onSubmit={saveClient}>{error&&<div className="form-error" role="alert">{error}</div>}<div className="form-grid"><label>RUT<input required value={form.taxId} onChange={e=>setForm({...form,taxId:e.target.value})} placeholder="76.123.456-7"/></label><label>Razón social<input required value={form.businessName} onChange={e=>setForm({...form,businessName:e.target.value})}/></label></div><div className="form-grid"><label>Nombre de fantasía<input value={form.tradeName} onChange={e=>setForm({...form,tradeName:e.target.value})}/></label><label>Industria<input value={form.industry} onChange={e=>setForm({...form,industry:e.target.value})}/></label></div><label>Dirección<input value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></label><div className="actions"><button type="button" className="ghost" onClick={()=>setClientModal(false)}>Cancelar</button><button className="primary">{editId?'Guardar cambios':'Guardar cliente'}</button></div></form></section></div>}
-  {contactModal&&<div className="backdrop" onMouseDown={()=>setContactModal(false)}><section className="modal contact-modal" onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><div><p>{selected?.tradeName||selected?.businessName}</p><h2>Agregar contacto</h2></div><button onClick={()=>setContactModal(false)}>×</button></div><form onSubmit={saveContact}>{error&&<div className="form-error" role="alert">{error}</div>}<label>Nombre completo<input required value={contactForm.fullName} onChange={e=>setContactForm({...contactForm,fullName:e.target.value})}/></label><label>Cargo<input value={contactForm.position} onChange={e=>setContactForm({...contactForm,position:e.target.value})}/></label><div className="form-grid"><label>Correo<input type="email" value={contactForm.email} onChange={e=>setContactForm({...contactForm,email:e.target.value})}/></label><label>Teléfono<input value={contactForm.phone} onChange={e=>setContactForm({...contactForm,phone:e.target.value})}/></label></div><div className="actions"><button type="button" className="ghost" onClick={()=>setContactModal(false)}>Cancelar</button><button className="primary">Agregar contacto</button></div></form></section></div>}
-  {message&&<div className="toast" role="status">✓ {message}</div>}
- </div>
+export default function ClientsPage({
+  onProgramVisit,
+  onOpenOpportunity,
+  readOnly = false,
+}: {
+  onProgramVisit?: (client: Client) => void;
+  onOpenOpportunity?: (id: number) => void;
+  readOnly?: boolean;
+}) {
+  const [clients, setClients] = useState<Client[]>([]),
+    [search, setSearch] = useState(""),
+    [selected, setSelected] = useState<Client | null>(null),
+    [clientModal, setClientModal] = useState(false),
+    [contactModal, setContactModal] = useState(false),
+    [form, setForm] = useState<ClientInput>(blank),
+    [contactForm, setContactForm] = useState(blankContact),
+    [editId, setEditId] = useState<number | null>(null),
+    [error, setError] = useState(""),
+    [message, setMessage] = useState(""),
+    [opportunities, setOpportunities] = useState<
+      Awaited<ReturnType<typeof opportunityApi.list>>
+    >([]);
+  useEffect(() => {
+    clientApi
+      .list()
+      .then((data) => {
+        setClients(data);
+        setSelected(data[0] ?? null);
+      })
+      .catch((e) => setError(apiErrorMessage(e)));
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const selectedId = selected?.id;
+    if (!selectedId) return;
+    opportunityApi
+      .list({ clientId: selectedId })
+      .then((data) => {
+        if (active) setOpportunities(data);
+      })
+      .catch(() => {
+        if (active) setOpportunities([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selected]);
+  const filtered = useMemo(
+    () =>
+      clients.filter(
+        (c) =>
+          c.isActive &&
+          `${c.businessName} ${c.tradeName} ${c.taxId}`
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+      ),
+    [clients, search],
+  );
+  const notify = (text: string) => {
+    setMessage(text);
+    window.setTimeout(() => setMessage(""), 3000);
+  };
+  const openNew = () => {
+    setError("");
+    setEditId(null);
+    setForm(blank);
+    setClientModal(true);
+  };
+  const openEdit = () => {
+    setError("");
+    if (!selected) return;
+    setEditId(selected.id);
+    setForm({
+      taxId: selected.taxId,
+      businessName: selected.businessName,
+      tradeName: selected.tradeName || "",
+      industry: selected.industry || "",
+      address: selected.address || "",
+    });
+    setClientModal(true);
+  };
+  const saveClient = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    try {
+      const saved = editId
+        ? await clientApi.update(editId, form)
+        : await clientApi.create(form);
+      setClients((x) =>
+        editId
+          ? x.map((c) =>
+              c.id === editId ? { ...c, ...saved, contacts: c.contacts } : c,
+            )
+          : [saved, ...x],
+      );
+      setSelected(
+        editId
+          ? { ...selected!, ...saved, contacts: selected!.contacts }
+          : saved,
+      );
+      notify(editId ? "Cliente actualizado" : "Cliente creado");
+    } catch (e) {
+      setError(apiErrorMessage(e));
+      return;
+    }
+    setClientModal(false);
+  };
+  const saveContact = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!selected) return;
+    let saved: Contact;
+    try {
+      saved = await clientApi.addContact(selected.id, contactForm);
+    } catch (e) {
+      setError(apiErrorMessage(e));
+      return;
+    }
+    const updated = { ...selected, contacts: [...selected.contacts, saved] };
+    setClients((x) => x.map((c) => (c.id === selected.id ? updated : c)));
+    setSelected(updated);
+    setContactModal(false);
+    setContactForm(blankContact);
+    notify("Contacto agregado");
+  };
+  const deactivate = async () => {
+    if (!selected || !confirm(`¿Desactivar a ${selected.businessName}?`))
+      return;
+    setError("");
+    try {
+      await clientApi.deactivate(selected.id);
+    } catch (e) {
+      setError(apiErrorMessage(e));
+      return;
+    }
+    setClients((x) =>
+      x.map((c) => (c.id === selected.id ? { ...c, isActive: false } : c)),
+    );
+    setOpportunities([]);
+    setSelected(null);
+    notify("Cliente desactivado");
+  };
+  return (
+    <div className="clients-page">
+      {!clientModal && !contactModal && error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="client-toolbar">
+        <div className="search">
+          <span>⌕</span>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nombre o RUT"
+          />
+        </div>
+        {!readOnly && (
+          <button className="primary" onClick={openNew}>
+            + Nuevo cliente
+          </button>
+        )}
+      </div>
+      <div className="client-layout">
+        <section className="client-list panel">
+          <div className="list-head">
+            <span>{filtered.length} clientes activos</span>
+            <span>Orden alfabético</span>
+          </div>
+          {filtered.map((c) => (
+            <button
+              key={c.id}
+              className={`client-row ${selected?.id === c.id ? "selected" : ""}`}
+              onClick={() => setSelected(c)}
+            >
+              <span className="client-avatar">
+                {(c.tradeName || c.businessName).slice(0, 2).toUpperCase()}
+              </span>
+              <span>
+                <strong>{c.tradeName || c.businessName}</strong>
+                <small>{c.businessName}</small>
+                <small>
+                  {c.industry} · {c.contacts.filter((x) => x.isActive).length}{" "}
+                  contacto
+                  {c.contacts.filter((x) => x.isActive).length === 1 ? "" : "s"}
+                </small>
+              </span>
+              <i>›</i>
+            </button>
+          ))}
+        </section>
+        <section className="client-detail panel">
+          {selected ? (
+            <>
+              <div className="client-title">
+                <div>
+                  <small>RUT {selected.taxId}</small>
+                  <h2>{selected.businessName}</h2>
+                  <p>
+                    {selected.industry} · {selected.address}
+                  </p>
+                </div>
+                {!readOnly && (
+                  <div className="client-title-actions">
+                    <button className="secondary" onClick={openEdit}>
+                      Editar
+                    </button>
+                    <button className="danger-link" onClick={deactivate}>
+                      Desactivar
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="detail-actions">
+                {onProgramVisit && (
+                  <button
+                    className="primary"
+                    onClick={() => onProgramVisit(selected)}
+                  >
+                    Programar visita
+                  </button>
+                )}
+                <button className="ghost-border">Ver historial</button>
+              </div>
+              <hr />
+              <div className="contacts-head">
+                <div>
+                  <h3>Contactos</h3>
+                  <p>Personas asociadas a este cliente.</p>
+                </div>
+                {!readOnly && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      setError("");
+                      setContactModal(true);
+                    }}
+                  >
+                    + Agregar contacto
+                  </button>
+                )}
+              </div>
+              {selected.contacts.filter((c) => c.isActive).length ? (
+                selected.contacts
+                  .filter((c) => c.isActive)
+                  .map((c) => (
+                    <article className="contact" key={c.id}>
+                      <span>
+                        {c.fullName
+                          .split(" ")
+                          .map((x) => x[0])
+                          .slice(0, 2)
+                          .join("")}
+                      </span>
+                      <div>
+                        <strong>{c.fullName}</strong>
+                        <small>{c.position}</small>
+                      </div>
+                      <div>
+                        <a href={`mailto:${c.email}`}>{c.email}</a>
+                        <small>{c.phone}</small>
+                      </div>
+                      <button className="dots">•••</button>
+                    </article>
+                  ))
+              ) : (
+                <div className="empty">
+                  Este cliente todavía no tiene contactos. Agrega uno para
+                  planificar una visita.
+                </div>
+              )}
+              <div className="client-opportunities">
+                <div>
+                  <h3>Oportunidades</h3>
+                  <span>
+                    {opportunities.length} vinculada
+                    {opportunities.length === 1 ? "" : "s"} a este cliente
+                  </span>
+                </div>
+                {opportunities.length ? (
+                  <ul>
+                    {opportunities.map((item) => (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => onOpenOpportunity?.(item.id)}
+                        >
+                          <strong>{item.title}</strong>
+                          <span>{item.description}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="empty-copy">
+                    Este cliente aún no tiene oportunidades detectadas.
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="empty">
+              Selecciona un cliente para ver su ficha.
+            </div>
+          )}
+        </section>
+      </div>
+      {clientModal && (
+        <div className="backdrop" onMouseDown={() => setClientModal(false)}>
+          <section
+            className="modal client-modal"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div>
+                <p>Base comercial</p>
+                <h2>{editId ? "Editar cliente" : "Nuevo cliente"}</h2>
+              </div>
+              <button onClick={() => setClientModal(false)}>×</button>
+            </div>
+            <form onSubmit={saveClient}>
+              {error && (
+                <div className="form-error" role="alert">
+                  {error}
+                </div>
+              )}
+              <div className="form-grid">
+                <label>
+                  RUT
+                  <input
+                    required
+                    value={form.taxId}
+                    onChange={(e) =>
+                      setForm({ ...form, taxId: e.target.value })
+                    }
+                    placeholder="76.123.456-7"
+                  />
+                </label>
+                <label>
+                  Razón social
+                  <input
+                    required
+                    value={form.businessName}
+                    onChange={(e) =>
+                      setForm({ ...form, businessName: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="form-grid">
+                <label>
+                  Nombre de fantasía
+                  <input
+                    value={form.tradeName}
+                    onChange={(e) =>
+                      setForm({ ...form, tradeName: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Industria
+                  <input
+                    value={form.industry}
+                    onChange={(e) =>
+                      setForm({ ...form, industry: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+              <label>
+                Dirección
+                <input
+                  value={form.address}
+                  onChange={(e) =>
+                    setForm({ ...form, address: e.target.value })
+                  }
+                />
+              </label>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setClientModal(false)}
+                >
+                  Cancelar
+                </button>
+                <button className="primary">
+                  {editId ? "Guardar cambios" : "Guardar cliente"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {contactModal && (
+        <div className="backdrop" onMouseDown={() => setContactModal(false)}>
+          <section
+            className="modal contact-modal"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div>
+                <p>{selected?.tradeName || selected?.businessName}</p>
+                <h2>Agregar contacto</h2>
+              </div>
+              <button onClick={() => setContactModal(false)}>×</button>
+            </div>
+            <form onSubmit={saveContact}>
+              {error && (
+                <div className="form-error" role="alert">
+                  {error}
+                </div>
+              )}
+              <label>
+                Nombre completo
+                <input
+                  required
+                  value={contactForm.fullName}
+                  onChange={(e) =>
+                    setContactForm({ ...contactForm, fullName: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Cargo
+                <input
+                  value={contactForm.position}
+                  onChange={(e) =>
+                    setContactForm({ ...contactForm, position: e.target.value })
+                  }
+                />
+              </label>
+              <div className="form-grid">
+                <label>
+                  Correo
+                  <input
+                    type="email"
+                    value={contactForm.email}
+                    onChange={(e) =>
+                      setContactForm({ ...contactForm, email: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Teléfono
+                  <input
+                    value={contactForm.phone}
+                    onChange={(e) =>
+                      setContactForm({ ...contactForm, phone: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setContactModal(false)}
+                >
+                  Cancelar
+                </button>
+                <button className="primary">Agregar contacto</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {message && (
+        <div className="toast" role="status">
+          ✓ {message}
+        </div>
+      )}
+    </div>
+  );
 }

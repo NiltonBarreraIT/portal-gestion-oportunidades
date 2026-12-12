@@ -11,6 +11,7 @@ import { AccountBoundary, AuthStatus } from "./auth";
 import { entraConfigured } from "./authConfig";
 import NotificationsPanel from "./NotificationsPanel";
 import OpportunitiesPage from "./OpportunitiesPage";
+import OpportunityDetail from "./OpportunityDetail";
 import {
   canAccessPage,
   canCreateVisit,
@@ -47,17 +48,26 @@ const visits = [
   ],
 ];
 
-type VisitEditor = { initialDate?: string; initialClient?: string; visit?: Visit; readOnly?: boolean };
+type VisitEditor = {
+  initialDate?: string;
+  initialClient?: string;
+  visit?: Visit;
+  readOnly?: boolean;
+};
 type Navigation = {
   role: AppRole | null;
   active: AppPage;
   editor: VisitEditor | null;
   review?: { id: number; version: number };
   detailId?: number;
+  opportunityId?: number;
 };
 
 function Workspace() {
-  const [{ role, active, editor, review, detailId }, setNavigation] = useState<Navigation>({
+  const [
+    { role, active, editor, review, detailId, opportunityId },
+    setNavigation,
+  ] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
     active: "Inicio",
     editor: null,
@@ -86,28 +96,52 @@ function Workspace() {
 
   const navigate = (page: AppPage) => {
     setNavigation((current) =>
-      canAccessPage(current.role, page) ? { ...current, active: page, review: undefined, detailId:undefined } : current,
+      canAccessPage(current.role, page)
+        ? { ...current, active: page, review: undefined, detailId: undefined }
+        : current,
     );
   };
 
   const openNewVisit = (defaults: Omit<VisitEditor, "visit"> = {}) => {
     setNavigation((current) =>
-      canCreateVisit(current.role) ? { ...current, editor: defaults, detailId:undefined } : current,
+      canCreateVisit(current.role)
+        ? { ...current, editor: defaults, detailId: undefined }
+        : current,
     );
   };
 
   const openVisit = async (visit: Visit) => {
-    if(canAccessPage(role,"Aprobaciones")&&(visit.status===1||visit.status==="PendingApproval")){
-      setNavigation(current=>({...current,active:"Aprobaciones",editor:null,detailId:undefined,review:{id:visit.id,version:(current.review?.version??0)+1}}));return
+    if (
+      canAccessPage(role, "Aprobaciones") &&
+      (visit.status === 1 || visit.status === "PendingApproval")
+    ) {
+      setNavigation((current) => ({
+        ...current,
+        active: "Aprobaciones",
+        editor: null,
+        detailId: undefined,
+        review: { id: visit.id, version: (current.review?.version ?? 0) + 1 },
+      }));
+      return;
     }
-    if(canCreateVisit(role)&&canEditVisit(visit.status)){
-      try{
-        const detail=await visitApi.getDetail(visit.id)
-        setNavigation(current=>detail.capabilities.canEditPlanning?{...current,editor:{visit},detailId:undefined}:{...current,editor:null,detailId:visit.id})
-      }catch(error){setNotice(apiErrorMessage(error))}
-      return
+    if (canCreateVisit(role) && canEditVisit(visit.status)) {
+      try {
+        const detail = await visitApi.getDetail(visit.id);
+        setNavigation((current) =>
+          detail.capabilities.canEditPlanning
+            ? { ...current, editor: { visit }, detailId: undefined }
+            : { ...current, editor: null, detailId: visit.id },
+        );
+      } catch (error) {
+        setNotice(apiErrorMessage(error));
+      }
+      return;
     }
-    setNavigation(current=>({...current,editor:null,detailId:visit.id}));
+    setNavigation((current) => ({
+      ...current,
+      editor: null,
+      detailId: visit.id,
+    }));
   };
 
   const closeVisit = (closingEditor: VisitEditor) => {
@@ -119,8 +153,10 @@ function Workspace() {
   const openNotifiedVisit = (visit: Visit) => {
     setNavigation((current) => {
       if (current.role !== role) return current;
-      if (canAccessPage(current.role, "Aprobaciones") &&
-          (visit.status === 1 || visit.status === "PendingApproval")) {
+      if (
+        canAccessPage(current.role, "Aprobaciones") &&
+        (visit.status === 1 || visit.status === "PendingApproval")
+      ) {
         return {
           ...current,
           active: "Aprobaciones",
@@ -173,7 +209,9 @@ function Workspace() {
             <h1>{active === "Inicio" ? "Tu jornada comercial" : active}</h1>
           </div>
           <div className="header-actions">
-            {role && <NotificationsPanel key={role} onOpenVisit={openNotifiedVisit} />}
+            {role && (
+              <NotificationsPanel key={role} onOpenVisit={openNotifiedVisit} />
+            )}
             {canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>
                 + Nueva visita
@@ -182,25 +220,51 @@ function Workspace() {
           </div>
         </header>
         {!role ? (
-          <p>Para acceder, inicia sesión con una cuenta habilitada en el portal.</p>
+          <p>
+            Para acceder, inicia sesión con una cuenta habilitada en el portal.
+          </p>
         ) : active === "Clientes" ? (
           <ClientsPage
             key={role}
-            readOnly={role==="Board"}
-            onProgramVisit={canCreateVisit(role) ? (client) =>
-              openNewVisit({ initialClient: client.tradeName || client.businessName })
-            : undefined}
+            readOnly={role === "Board"}
+            onProgramVisit={
+              canCreateVisit(role)
+                ? (client) =>
+                    openNewVisit({
+                      initialClient: client.tradeName || client.businessName,
+                    })
+                : undefined
+            }
+            onOpenOpportunity={(id) =>
+              setNavigation((current) => ({ ...current, opportunityId: id }))
+            }
           />
         ) : active === "Calendario" ? (
           <CalendarPage
             key={`${role}:${calendarVersion}`}
-            onNewVisit={canCreateVisit(role) ? (date) => openNewVisit({ initialDate: date }) : undefined}
+            onNewVisit={
+              canCreateVisit(role)
+                ? (date) => openNewVisit({ initialDate: date })
+                : undefined
+            }
             onOpenVisit={openVisit}
           />
         ) : active === "Aprobaciones" && canReview ? (
-          <ApprovalsPage key={review?.version} initialVisitId={review?.id} onDone={showNotice} onApproved={(id)=>setNavigation(current=>({...current,detailId:id}))} />
+          <ApprovalsPage
+            key={review?.version}
+            initialVisitId={review?.id}
+            onDone={showNotice}
+            onApproved={(id) =>
+              setNavigation((current) => ({ ...current, detailId: id }))
+            }
+          />
         ) : active === "Oportunidades" ? (
-          <OpportunitiesPage key={role} />
+          <OpportunitiesPage
+            key={role}
+            onOpen={(id) =>
+              setNavigation((current) => ({ ...current, opportunityId: id }))
+            }
+          />
         ) : (
           <div className="work-grid">
             <section className="panel agenda">
@@ -210,7 +274,10 @@ function Workspace() {
                   <p>Planifica el terreno antes de salir.</p>
                 </div>
                 {canAccessPage(role, "Calendario") && (
-                  <button className="link" onClick={() => navigate("Calendario")}>
+                  <button
+                    className="link"
+                    onClick={() => navigate("Calendario")}
+                  >
                     Ver calendario
                   </button>
                 )}
@@ -238,10 +305,13 @@ function Workspace() {
                   <span>visitas esperan aprobación</span>
                 </div>
                 <p>
-                  El gerente puede revisar la planificación y agregar tareas antes
-                  de aprobar.
+                  El gerente puede revisar la planificación y agregar tareas
+                  antes de aprobar.
                 </p>
-                <button className="secondary" onClick={() => navigate("Aprobaciones")}>
+                <button
+                  className="secondary"
+                  onClick={() => navigate("Aprobaciones")}
+                >
                   Revisar pendientes
                 </button>
               </aside>
@@ -302,11 +372,52 @@ function Workspace() {
           }}
         />
       )}
-      {detailId!==undefined&&<VisitDetailModal visitId={detailId} onClose={()=>setNavigation(current=>({...current,detailId:undefined}))}/>}
-      {notice && <div className="toast" role="status">{notice}</div>}
+      {detailId !== undefined && (
+        <VisitDetailModal
+          visitId={detailId}
+          onClose={() =>
+            setNavigation((current) => ({ ...current, detailId: undefined }))
+          }
+        />
+      )}
+      {opportunityId !== undefined && (
+        <div
+          className="backdrop opportunity-detail-backdrop"
+          onMouseDown={() =>
+            setNavigation((current) => ({
+              ...current,
+              opportunityId: undefined,
+            }))
+          }
+        >
+          <section
+            className="modal opportunity-detail-modal"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <OpportunityDetail
+              opportunityId={opportunityId}
+              onBack={() =>
+                setNavigation((current) => ({
+                  ...current,
+                  opportunityId: undefined,
+                }))
+              }
+            />
+          </section>
+        </div>
+      )}
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
     </div>
   );
 }
 export default function App() {
-  return <AccountBoundary><Workspace /></AccountBoundary>;
+  return (
+    <AccountBoundary>
+      <Workspace />
+    </AccountBoundary>
+  );
 }

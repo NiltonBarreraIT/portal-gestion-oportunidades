@@ -1,73 +1,1586 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiError, apiErrorMessage, directoryApi, opportunityApi, visitApi } from './api'
-import type { DirectoryUser, Opportunity, VisitDetail, VisitReportInput, VisitTaskDetail } from './api'
-import VisitClosurePanel from './VisitClosurePanel'
-import { buildVisitReportPdf, downloadVisitReport } from './visitReportPdf'
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ApiError,
+  apiErrorMessage,
+  directoryApi,
+  opportunityApi,
+  visitApi,
+} from "./api";
+import type {
+  DirectoryUser,
+  Opportunity,
+  VisitDetail,
+  VisitReportInput,
+  VisitTaskDetail,
+} from "./api";
+import VisitClosurePanel from "./VisitClosurePanel";
+import OpportunityDetail from "./OpportunityDetail";
+import { buildVisitReportPdf, downloadVisitReport } from "./visitReportPdf";
 
-const dateTime=new Intl.DateTimeFormat('es-CL',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Santiago'})
-const statusLabel:Record<string,string>={0:'Borrador',1:'Pendiente de aprobación',2:'Correcciones solicitadas',3:'Rechazada',4:'Aprobada',5:'En preparación',6:'Informe pendiente',7:'Cerrada',8:'Cancelada',9:'En ejecución',Draft:'Borrador',PendingApproval:'Pendiente de aprobación',ChangesRequested:'Correcciones solicitadas',Rejected:'Rechazada',Approved:'Aprobada',InPreparation:'En preparación',ReportPending:'Informe pendiente',Closed:'Cerrada',Cancelled:'Cancelada',InExecution:'En ejecución'}
-const originLabel:Record<string,string>={0:'Tareas del vendedor',1:'Tareas de aprobación',2:'Tareas del Directorio',3:'Detectadas en terreno',Seller:'Tareas del vendedor',Manager:'Tareas de aprobación',Board:'Tareas del Directorio',Field:'Detectadas en terreno'}
-const taskStatus:Record<string,string>={0:'Pending',1:'InProgress',2:'Completed',Pending:'Pending',InProgress:'InProgress',Completed:'Completed'}
-const taskOptions=[['Pending','Pendiente'],['InProgress','En progreso'],['Completed','Completada']] as const
+const dateTime = new Intl.DateTimeFormat("es-CL", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/Santiago",
+});
+const statusLabel: Record<string, string> = {
+  0: "Borrador",
+  1: "Pendiente de aprobación",
+  2: "Correcciones solicitadas",
+  3: "Rechazada",
+  4: "Aprobada",
+  5: "En preparación",
+  6: "Informe pendiente",
+  7: "Cerrada",
+  8: "Cancelada",
+  9: "En ejecución",
+  Draft: "Borrador",
+  PendingApproval: "Pendiente de aprobación",
+  ChangesRequested: "Correcciones solicitadas",
+  Rejected: "Rechazada",
+  Approved: "Aprobada",
+  InPreparation: "En preparación",
+  ReportPending: "Informe pendiente",
+  Closed: "Cerrada",
+  Cancelled: "Cancelada",
+  InExecution: "En ejecución",
+};
+const originLabel: Record<string, string> = {
+  0: "Tareas del vendedor",
+  1: "Tareas de aprobación",
+  2: "Tareas del Directorio",
+  3: "Detectadas en terreno",
+  Seller: "Tareas del vendedor",
+  Manager: "Tareas de aprobación",
+  Board: "Tareas del Directorio",
+  Field: "Detectadas en terreno",
+};
+const taskStatus: Record<string, string> = {
+  0: "Pending",
+  1: "InProgress",
+  2: "Completed",
+  Pending: "Pending",
+  InProgress: "InProgress",
+  Completed: "Completed",
+};
+const taskOptions = [
+  ["Pending", "Pendiente"],
+  ["InProgress", "En progreso"],
+  ["Completed", "Completada"],
+] as const;
 
-function Accordion({id,title,count,open,onToggle,children}:{id:string;title:string;count?:number;open:boolean;onToggle:()=>void;children:ReactNode}){
- return <section className={`visit-accordion${open?' is-open':''}`}><button type="button" className="visit-accordion-trigger" aria-expanded={open} aria-controls={`${id}-panel`} onClick={onToggle}><span>{title}{count!==undefined&&<small>{count}</small>}</span><span className="accordion-chevron" aria-hidden="true">⌄</span></button>{open&&<div id={`${id}-panel`} className="visit-accordion-panel">{children}</div>}</section>
+function Accordion({
+  id,
+  title,
+  count,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  title: string;
+  count?: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`visit-accordion${open ? " is-open" : ""}`}>
+      <button
+        type="button"
+        className="visit-accordion-trigger"
+        aria-expanded={open}
+        aria-controls={`${id}-panel`}
+        onClick={onToggle}
+      >
+        <span>
+          {title}
+          {count !== undefined && <small>{count}</small>}
+        </span>
+        <span className="accordion-chevron" aria-hidden="true">
+          ⌄
+        </span>
+      </button>
+      {open && (
+        <div id={`${id}-panel`} className="visit-accordion-panel">
+          {children}
+        </div>
+      )}
+    </section>
+  );
 }
 
-export default function VisitDetailModal({visitId,onClose}:{visitId:number;onClose:()=>void}){
- const emptyReport:VisitReportInput={summary:'',activitiesPerformed:'',needs:'',agreements:'',nextSteps:'',observations:''}
- const [detail,setDetail]=useState<VisitDetail|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[closureOpen,setClosureOpen]=useState(false)
- const [taskComments,setTaskComments]=useState<Record<number,string>>({}),[generalComment,setGeneralComment]=useState(''),[boardTask,setBoardTask]=useState(''),[busy,setBusy]=useState('')
- const [report,setReport]=useState<VisitReportInput>(emptyReport),[fieldTask,setFieldTask]=useState(''),[attachmentFile,setAttachmentFile]=useState<File|null>(null),[attachmentDescription,setAttachmentDescription]=useState('')
- const [directory,setDirectory]=useState<DirectoryUser[]>([]),[attendeeChoice,setAttendeeChoice]=useState(0)
- const [opportunities,setOpportunities]=useState<Opportunity[]>([]),[opportunityOpen,setOpportunityOpen]=useState(false),[opportunity,setOpportunity]=useState({title:'',description:'',estimatedAmount:'',priority:1,estimatedCloseDate:'',attachmentIds:[] as number[]})
- const [sections,setSections]=useState({info:true,attendees:true,report:true,attachments:true,tasks:true,comments:false,history:false})
- const closeButton=useRef<HTMLButtonElement>(null),attachmentInput=useRef<HTMLInputElement>(null),keys=useRef<Record<string,string>>({}),keySequence=useRef(0)
- const toggle=(section:keyof typeof sections)=>setSections(current=>({...current,[section]:!current[section]}))
- const newKey=(operation:string)=>keys.current[operation]??=(globalThis.crypto?.randomUUID?.()||`visit-${visitId}-${++keySequence.current}`)
- useEffect(()=>{const controller=new AbortController();visitApi.getDetail(visitId,controller.signal).then(value=>{setDetail({...value,attendees:value.attendees??[]});if(value.report)setReport({summary:value.report.summary,activitiesPerformed:value.report.activitiesPerformed,needs:value.report.needs,agreements:value.report.agreements,nextSteps:value.report.nextSteps,observations:value.report.observations})}).catch(e=>{if(!controller.signal.aborted)setError(apiErrorMessage(e))}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[visitId])
- useEffect(()=>{let active=true;directoryApi.list().then(value=>{if(active)setDirectory(value)}).catch(()=>{if(active)setDirectory([])});return()=>{active=false}},[])
- useEffect(()=>{let active=true;opportunityApi.list({visitId}).then(value=>{if(active)setOpportunities(value)}).catch(()=>{});return()=>{active=false}},[visitId])
- useEffect(()=>{const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape')onClose()};document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey)},[onClose])
- useEffect(()=>{closeButton.current?.focus()},[loading])
- const groups=detail?.tasks.reduce<Record<string,VisitTaskDetail[]>>((all,task)=>{const key=String(task.origin);(all[key]??=[]).push(task);return all},{})??{}
- const completed=detail?.tasks.filter(task=>taskStatus[String(task.status)]==='Completed').length??0
- const attachments=detail?.attachments??[]
- const openOpportunityForm=()=>{setError('');setNotice('');setOpportunity(current=>({...current,attachmentIds:[]}));setOpportunityOpen(true)}
- const closeOpportunityForm=()=>{setOpportunityOpen(false);setError('')}
- const recover=async(errorValue:unknown)=>{setError(apiErrorMessage(errorValue));if(errorValue instanceof ApiError&&errorValue.status===409){try{setDetail(await visitApi.getDetail(visitId))}catch{/* Keep original conflict. */}}}
- const updateTask=async(task:VisitTaskDetail,status:string)=>{if(taskStatus[String(task.status)]===status)return;setBusy(`status-${task.id}`);setError('');setNotice('');try{const result=await visitApi.updateTaskStatus(visitId,task.id,status,task.version);setDetail(current=>current&&({...current,status:result.visitStatus,tasks:current.tasks.map(item=>item.id===task.id?{...item,status:result.status,version:result.version}:item)}));const label=taskOptions.find(([value])=>value===status)?.[1]||status;setNotice(`La tarea “${task.title}” ahora está ${label.toLowerCase()}.`)}catch(e){await recover(e)}finally{setBusy('')}}
- const addTaskComment=async(task:VisitTaskDetail)=>{const text=taskComments[task.id]?.trim();if(!text)return;const operation=`task-comment-${task.id}`;setBusy(operation);setError('');try{const result=await visitApi.addTaskComment(visitId,task.id,text,newKey(operation));setDetail(current=>current&&({...current,status:result.visitStatus,tasks:current.tasks.map(item=>item.id===task.id?{...item,comments:[...item.comments,{id:result.id,text:result.text,author:{id:result.authorUserId,displayName:result.authorUserId===current.seller.id?current.seller.displayName:'Directorio'},createdAt:result.createdAt}]}:item)}));setTaskComments(current=>({...current,[task.id]:''}));delete keys.current[operation]}catch(e){await recover(e)}finally{setBusy('')}}
- const addGeneralComment=async()=>{const text=generalComment.trim();if(!text)return;const operation='visit-comment';setBusy(operation);setError('');try{const result=await visitApi.addVisitComment(visitId,text,newKey(operation));setDetail(current=>current&&({...current,status:result.visitStatus,comments:[...current.comments,{id:result.id,text:result.text,author:{id:result.authorUserId,displayName:result.authorUserId===current.seller.id?current.seller.displayName:'Directorio'},createdAt:result.createdAt}]}));setGeneralComment('');delete keys.current[operation]}catch(e){await recover(e)}finally{setBusy('')}}
- const addBoardTask=async()=>{const text=boardTask.trim();if(!text)return;const operation='board-task';setBusy(operation);setError('');try{const result=await visitApi.addBoardTask(visitId,text,null,newKey(operation));setDetail(current=>current&&({...current,tasks:[...current.tasks,{id:result.id,title:result.text,assignee:current.seller,origin:result.origin||'Board',status:'Pending',isRequired:true,version:result.version||0,comments:[]}]}));setBoardTask('');delete keys.current[operation]}catch(e){await recover(e)}finally{setBusy('')}}
- const saveReport=async()=>{setBusy('report');setError('');try{const result=await visitApi.saveReport(visitId,report);setDetail(current=>current&&({...current,status:result.status,report:result.report}));setReport({summary:result.report.summary,activitiesPerformed:result.report.activitiesPerformed,needs:result.report.needs,agreements:result.report.agreements,nextSteps:result.report.nextSteps,observations:result.report.observations})}catch(e){await recover(e)}finally{setBusy('')}}
- const addFieldTask=async()=>{const text=fieldTask.trim();if(!text)return;const operation='field-task';setBusy(operation);setError('');try{const result=await visitApi.addFieldTask(visitId,text,newKey(operation));setDetail(current=>current&&({...current,status:result.visitStatus,tasks:[...current.tasks,{id:result.id,title:result.text,assignee:current.seller,origin:result.origin||'Field',status:'Pending',isRequired:false,version:result.version||0,comments:[]}]}));setFieldTask('');delete keys.current[operation]}catch(e){await recover(e)}finally{setBusy('')}}
- const uploadAttachment=async()=>{if(!attachmentFile)return;setBusy('attachment');setError('');setNotice('');try{const item=await visitApi.uploadAttachment(visitId,attachmentFile,attachmentDescription);setDetail(current=>current&&({...current,attachments:[...(current.attachments??[]),item]}));setAttachmentFile(null);if(attachmentInput.current)attachmentInput.current.value='';setAttachmentDescription('');setNotice(`Se adjuntó “${item.originalName}”.`)}catch(e){await recover(e)}finally{setBusy('')}}
- const downloadAttachment=async(id:number,name:string)=>{setBusy(`download-${id}`);setError('');try{const blob=await visitApi.downloadAttachment(visitId,id);const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){await recover(e)}finally{setBusy('')}}
- const deleteAttachment=async(id:number,name:string)=>{if(!confirm(`¿Eliminar “${name}”?`))return;setBusy(`delete-${id}`);setError('');setNotice('');try{await visitApi.deleteAttachment(visitId,id);setDetail(current=>current&&({...current,attachments:(current.attachments??[]).filter(item=>item.id!==id)}));setNotice(`Se eliminó “${name}”.`)}catch(e){await recover(e)}finally{setBusy('')}}
- const fileSize=(bytes:number)=>bytes<1024*1024?`${Math.max(1,Math.round(bytes/1024))} KB`:`${(bytes/1024/1024).toFixed(1)} MB`
- const addAttendee=async()=>{if(!attendeeChoice||!detail)return;setBusy('attendee');setError('');try{const saved=await visitApi.addAttendee(detail.id,attendeeChoice);setDetail(current=>current&&({...current,attendees:(current.attendees??[]).some(x=>x.id===saved.id)?(current.attendees??[]):[...(current.attendees??[]),saved]}));setAttendeeChoice(0);setNotice(`${saved.displayName} fue agregado como asistente.`)}catch(e){await recover(e)}finally{setBusy('')}}
- const removeAttendee=async(id:number,name:string)=>{if(!detail)return;setBusy(`attendee-${id}`);setError('');try{await visitApi.removeAttendee(detail.id,id);setDetail(current=>current&&({...current,attendees:current.attendees.filter(x=>x.id!==id)}));setNotice(`${name} fue retirado de la visita.`)}catch(e){await recover(e)}finally{setBusy('')}}
- const downloadReport=async()=>{if(!detail)return;setBusy('report-pdf');setError('');try{downloadVisitReport(await buildVisitReportPdf(detail),detail.id)}catch{setError('No fue posible generar el informe PDF. Inténtalo nuevamente.')}finally{setBusy('')}}
- const createOpportunity=async()=>{if(!detail||!opportunity.title.trim()||!opportunity.description.trim())return;setBusy('opportunity');setError('');try{const saved=await opportunityApi.createFromVisit(detail.id,{title:opportunity.title.trim(),description:opportunity.description.trim(),estimatedAmount:opportunity.estimatedAmount?Number(opportunity.estimatedAmount):null,priority:opportunity.priority,estimatedCloseDate:opportunity.estimatedCloseDate||null,attachmentIds:opportunity.attachmentIds},globalThis.crypto?.randomUUID?.()||`opportunity-${detail.id}-${Date.now()}`);setOpportunities(current=>[saved,...current]);setOpportunity({title:'',description:'',estimatedAmount:'',priority:1,estimatedCloseDate:'',attachmentIds:[]});setOpportunityOpen(false);setNotice(`Se creó la oportunidad “${saved.title}”.`)}catch(e){await recover(e)}finally{setBusy('')}}
+export default function VisitDetailModal({
+  visitId,
+  onClose,
+}: {
+  visitId: number;
+  onClose: () => void;
+}) {
+  const emptyReport: VisitReportInput = {
+    summary: "",
+    activitiesPerformed: "",
+    needs: "",
+    agreements: "",
+    nextSteps: "",
+    observations: "",
+  };
+  const [detail, setDetail] = useState<VisitDetail | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [loading, setLoading] = useState(true),
+    [closureOpen, setClosureOpen] = useState(false);
+  const [taskComments, setTaskComments] = useState<Record<number, string>>({}),
+    [generalComment, setGeneralComment] = useState(""),
+    [boardTask, setBoardTask] = useState(""),
+    [busy, setBusy] = useState("");
+  const [report, setReport] = useState<VisitReportInput>(emptyReport),
+    [fieldTask, setFieldTask] = useState(""),
+    [attachmentFile, setAttachmentFile] = useState<File | null>(null),
+    [attachmentDescription, setAttachmentDescription] = useState("");
+  const [directory, setDirectory] = useState<DirectoryUser[]>([]),
+    [attendeeChoice, setAttendeeChoice] = useState(0);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]),
+    [opportunityOpen, setOpportunityOpen] = useState(false),
+    [opportunityDetailId, setOpportunityDetailId] = useState<number | null>(
+      null,
+    ),
+    [opportunity, setOpportunity] = useState({
+      title: "",
+      description: "",
+      estimatedAmount: "",
+      priority: 1,
+      estimatedCloseDate: "",
+      attachmentIds: [] as number[],
+    });
+  const [sections, setSections] = useState({
+    info: true,
+    attendees: true,
+    report: true,
+    attachments: true,
+    tasks: true,
+    comments: false,
+    history: false,
+  });
+  const closeButton = useRef<HTMLButtonElement>(null),
+    attachmentInput = useRef<HTMLInputElement>(null),
+    keys = useRef<Record<string, string>>({}),
+    keySequence = useRef(0);
+  const toggle = (section: keyof typeof sections) =>
+    setSections((current) => ({ ...current, [section]: !current[section] }));
+  const newKey = (operation: string) =>
+    (keys.current[operation] ??=
+      globalThis.crypto?.randomUUID?.() ||
+      `visit-${visitId}-${++keySequence.current}`);
+  useEffect(() => {
+    const controller = new AbortController();
+    visitApi
+      .getDetail(visitId, controller.signal)
+      .then((value) => {
+        setDetail({ ...value, attendees: value.attendees ?? [] });
+        if (value.report)
+          setReport({
+            summary: value.report.summary,
+            activitiesPerformed: value.report.activitiesPerformed,
+            needs: value.report.needs,
+            agreements: value.report.agreements,
+            nextSteps: value.report.nextSteps,
+            observations: value.report.observations,
+          });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(apiErrorMessage(e));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [visitId]);
+  useEffect(() => {
+    let active = true;
+    directoryApi
+      .list()
+      .then((value) => {
+        if (active) setDirectory(value);
+      })
+      .catch(() => {
+        if (active) setDirectory([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    opportunityApi
+      .list({ visitId })
+      .then((value) => {
+        if (active) setOpportunities(value);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visitId]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  useEffect(() => {
+    closeButton.current?.focus();
+  }, [loading]);
+  const groups =
+    detail?.tasks.reduce<Record<string, VisitTaskDetail[]>>((all, task) => {
+      const key = String(task.origin);
+      (all[key] ??= []).push(task);
+      return all;
+    }, {}) ?? {};
+  const completed =
+    detail?.tasks.filter(
+      (task) => taskStatus[String(task.status)] === "Completed",
+    ).length ?? 0;
+  const attachments = detail?.attachments ?? [];
+  const openOpportunityForm = () => {
+    setError("");
+    setNotice("");
+    setOpportunity((current) => ({ ...current, attachmentIds: [] }));
+    setOpportunityOpen(true);
+  };
+  const closeOpportunityForm = () => {
+    setOpportunityOpen(false);
+    setError("");
+  };
+  const recover = async (errorValue: unknown) => {
+    setError(apiErrorMessage(errorValue));
+    if (errorValue instanceof ApiError && errorValue.status === 409) {
+      try {
+        setDetail(await visitApi.getDetail(visitId));
+      } catch {
+        /* Keep original conflict. */
+      }
+    }
+  };
+  const updateTask = async (task: VisitTaskDetail, status: string) => {
+    if (taskStatus[String(task.status)] === status) return;
+    setBusy(`status-${task.id}`);
+    setError("");
+    setNotice("");
+    try {
+      const result = await visitApi.updateTaskStatus(
+        visitId,
+        task.id,
+        status,
+        task.version,
+      );
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            status: result.visitStatus,
+            tasks: current.tasks.map((item) =>
+              item.id === task.id
+                ? { ...item, status: result.status, version: result.version }
+                : item,
+            ),
+          },
+      );
+      const label =
+        taskOptions.find(([value]) => value === status)?.[1] || status;
+      setNotice(`La tarea “${task.title}” ahora está ${label.toLowerCase()}.`);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const addTaskComment = async (task: VisitTaskDetail) => {
+    const text = taskComments[task.id]?.trim();
+    if (!text) return;
+    const operation = `task-comment-${task.id}`;
+    setBusy(operation);
+    setError("");
+    try {
+      const result = await visitApi.addTaskComment(
+        visitId,
+        task.id,
+        text,
+        newKey(operation),
+      );
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            status: result.visitStatus,
+            tasks: current.tasks.map((item) =>
+              item.id === task.id
+                ? {
+                    ...item,
+                    comments: [
+                      ...item.comments,
+                      {
+                        id: result.id,
+                        text: result.text,
+                        author: {
+                          id: result.authorUserId,
+                          displayName:
+                            result.authorUserId === current.seller.id
+                              ? current.seller.displayName
+                              : "Directorio",
+                        },
+                        createdAt: result.createdAt,
+                      },
+                    ],
+                  }
+                : item,
+            ),
+          },
+      );
+      setTaskComments((current) => ({ ...current, [task.id]: "" }));
+      delete keys.current[operation];
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const addGeneralComment = async () => {
+    const text = generalComment.trim();
+    if (!text) return;
+    const operation = "visit-comment";
+    setBusy(operation);
+    setError("");
+    try {
+      const result = await visitApi.addVisitComment(
+        visitId,
+        text,
+        newKey(operation),
+      );
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            status: result.visitStatus,
+            comments: [
+              ...current.comments,
+              {
+                id: result.id,
+                text: result.text,
+                author: {
+                  id: result.authorUserId,
+                  displayName:
+                    result.authorUserId === current.seller.id
+                      ? current.seller.displayName
+                      : "Directorio",
+                },
+                createdAt: result.createdAt,
+              },
+            ],
+          },
+      );
+      setGeneralComment("");
+      delete keys.current[operation];
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const addBoardTask = async () => {
+    const text = boardTask.trim();
+    if (!text) return;
+    const operation = "board-task";
+    setBusy(operation);
+    setError("");
+    try {
+      const result = await visitApi.addBoardTask(
+        visitId,
+        text,
+        null,
+        newKey(operation),
+      );
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            tasks: [
+              ...current.tasks,
+              {
+                id: result.id,
+                title: result.text,
+                assignee: current.seller,
+                origin: result.origin || "Board",
+                status: "Pending",
+                isRequired: true,
+                version: result.version || 0,
+                comments: [],
+              },
+            ],
+          },
+      );
+      setBoardTask("");
+      delete keys.current[operation];
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const saveReport = async () => {
+    setBusy("report");
+    setError("");
+    try {
+      const result = await visitApi.saveReport(visitId, report);
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            status: result.status,
+            report: result.report,
+          },
+      );
+      setReport({
+        summary: result.report.summary,
+        activitiesPerformed: result.report.activitiesPerformed,
+        needs: result.report.needs,
+        agreements: result.report.agreements,
+        nextSteps: result.report.nextSteps,
+        observations: result.report.observations,
+      });
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const addFieldTask = async () => {
+    const text = fieldTask.trim();
+    if (!text) return;
+    const operation = "field-task";
+    setBusy(operation);
+    setError("");
+    try {
+      const result = await visitApi.addFieldTask(
+        visitId,
+        text,
+        newKey(operation),
+      );
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            status: result.visitStatus,
+            tasks: [
+              ...current.tasks,
+              {
+                id: result.id,
+                title: result.text,
+                assignee: current.seller,
+                origin: result.origin || "Field",
+                status: "Pending",
+                isRequired: false,
+                version: result.version || 0,
+                comments: [],
+              },
+            ],
+          },
+      );
+      setFieldTask("");
+      delete keys.current[operation];
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const uploadAttachment = async () => {
+    if (!attachmentFile) return;
+    setBusy("attachment");
+    setError("");
+    setNotice("");
+    try {
+      const item = await visitApi.uploadAttachment(
+        visitId,
+        attachmentFile,
+        attachmentDescription,
+      );
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            attachments: [...(current.attachments ?? []), item],
+          },
+      );
+      setAttachmentFile(null);
+      if (attachmentInput.current) attachmentInput.current.value = "";
+      setAttachmentDescription("");
+      setNotice(`Se adjuntó “${item.originalName}”.`);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const downloadAttachment = async (id: number, name: string) => {
+    setBusy(`download-${id}`);
+    setError("");
+    try {
+      const blob = await visitApi.downloadAttachment(visitId, id);
+      const url = URL.createObjectURL(blob),
+        link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const deleteAttachment = async (id: number, name: string) => {
+    if (!confirm(`¿Eliminar “${name}”?`)) return;
+    setBusy(`delete-${id}`);
+    setError("");
+    setNotice("");
+    try {
+      await visitApi.deleteAttachment(visitId, id);
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            attachments: (current.attachments ?? []).filter(
+              (item) => item.id !== id,
+            ),
+          },
+      );
+      setNotice(`Se eliminó “${name}”.`);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const fileSize = (bytes: number) =>
+    bytes < 1024 * 1024
+      ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  const addAttendee = async () => {
+    if (!attendeeChoice || !detail) return;
+    setBusy("attendee");
+    setError("");
+    try {
+      const saved = await visitApi.addAttendee(detail.id, attendeeChoice);
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            attendees: (current.attendees ?? []).some((x) => x.id === saved.id)
+              ? (current.attendees ?? [])
+              : [...(current.attendees ?? []), saved],
+          },
+      );
+      setAttendeeChoice(0);
+      setNotice(`${saved.displayName} fue agregado como asistente.`);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const removeAttendee = async (id: number, name: string) => {
+    if (!detail) return;
+    setBusy(`attendee-${id}`);
+    setError("");
+    try {
+      await visitApi.removeAttendee(detail.id, id);
+      setDetail(
+        (current) =>
+          current && {
+            ...current,
+            attendees: current.attendees.filter((x) => x.id !== id),
+          },
+      );
+      setNotice(`${name} fue retirado de la visita.`);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const downloadReport = async () => {
+    if (!detail) return;
+    setBusy("report-pdf");
+    setError("");
+    try {
+      downloadVisitReport(await buildVisitReportPdf(detail), detail.id);
+    } catch {
+      setError("No fue posible generar el informe PDF. Inténtalo nuevamente.");
+    } finally {
+      setBusy("");
+    }
+  };
+  const createOpportunity = async () => {
+    if (!detail || !opportunity.title.trim() || !opportunity.description.trim())
+      return;
+    setBusy("opportunity");
+    setError("");
+    try {
+      const saved = await opportunityApi.createFromVisit(
+        detail.id,
+        {
+          title: opportunity.title.trim(),
+          description: opportunity.description.trim(),
+          estimatedAmount: opportunity.estimatedAmount
+            ? Number(opportunity.estimatedAmount)
+            : null,
+          priority: opportunity.priority,
+          estimatedCloseDate: opportunity.estimatedCloseDate || null,
+          attachmentIds: opportunity.attachmentIds,
+        },
+        globalThis.crypto?.randomUUID?.() ||
+          `opportunity-${detail.id}-${Date.now()}`,
+      );
+      setOpportunities((current) => [saved, ...current]);
+      setOpportunity({
+        title: "",
+        description: "",
+        estimatedAmount: "",
+        priority: 1,
+        estimatedCloseDate: "",
+        attachmentIds: [],
+      });
+      setOpportunityOpen(false);
+      setNotice(`Se creó la oportunidad “${saved.title}”.`);
+    } catch (e) {
+      await recover(e);
+    } finally {
+      setBusy("");
+    }
+  };
 
- return <div className="backdrop visit-detail-backdrop" onMouseDown={onClose}><section className="modal visit-detail-modal" role="dialog" aria-modal="true" aria-labelledby="visit-detail-title" onMouseDown={event=>event.stopPropagation()}>
-  <header className="visit-detail-header"><div className="visit-title"><p>Detalle de visita</p><h2 id="visit-detail-title">{detail?.client.tradeName||detail?.client.businessName||`Visita #${visitId}`}</h2></div><button ref={closeButton} className="visit-close" type="button" aria-label="Cerrar detalle de visita" onClick={onClose}>×</button>{detail&&<div className="visit-meta"><span className="status">{statusLabel[String(detail.status)]||String(detail.status)}</span><strong>{dateTime.formatRange(new Date(detail.startsAt),new Date(detail.endsAt))}</strong><span>⌖ {detail.location}</span></div>}</header>
-  <div className="visit-detail-scroll">{loading&&<p className="visit-loading" role="status">Cargando detalle…</p>}{error&&<div className="form-error" role="alert">{error}</div>}{notice&&!closureOpen&&!opportunityOpen&&<div className="form-success" role="status">{notice}</div>}{detail&&<div className={`visit-detail-content${closureOpen?' is-closing':''}${opportunityOpen?' is-opportunity':''}${detail.capabilities.canClose?' can-close':''}`}>
-   <div className="visit-progress-card"><div><strong>Avance de la visita</strong><span>{completed} de {detail.tasks.length} tareas completadas</span></div><div className="visit-progress-track" role="progressbar" aria-label="Avance de tareas" aria-valuemin={0} aria-valuemax={detail.tasks.length} aria-valuenow={completed}><i style={{width:`${detail.tasks.length?completed/detail.tasks.length*100:0}%`}}/></div></div>
-   {(detail.capabilities.canCreateOpportunity||opportunities.length>0)&&<section className="visit-opportunities"><div className="visit-opportunities-head"><div><p>{opportunityOpen?'Nueva oportunidad':'Oportunidades vinculadas'}</p><strong>{opportunityOpen?'Registra la necesidad comercial detectada':`${opportunities.length} registrada${opportunities.length===1?'':'s'}`}</strong></div>{detail.capabilities.canCreateOpportunity&&!opportunityOpen&&<button type="button" onClick={openOpportunityForm}>+ Nueva oportunidad</button>}</div>{!opportunityOpen&&opportunities.length>0&&<div className="visit-opportunity-items">{opportunities.map(item=><article key={item.id}><strong>{item.title}</strong><span>{item.description}</span></article>)}</div>}{opportunityOpen&&<div className="opportunity-create-form"><aside className="opportunity-inheritance"><div><strong>Informe de visita incluido</strong><p>La oportunidad conservará el resumen, actividades, necesidades, acuerdos y vínculo con la visita original.</p></div><span>{attachments.length} documento{attachments.length===1?'':'s'} disponible{attachments.length===1?'':'s'}</span></aside><div><label>Título<input autoFocus value={opportunity.title} onChange={e=>setOpportunity({...opportunity,title:e.target.value})} maxLength={200} placeholder="Ej. Modernización sistema de bombeo"/></label><label>Prioridad<select value={opportunity.priority} onChange={e=>setOpportunity({...opportunity,priority:Number(e.target.value)})}><option value={0}>Baja</option><option value={1}>Normal</option><option value={2}>Alta</option></select></label></div><label>Descripción<textarea value={opportunity.description} onChange={e=>setOpportunity({...opportunity,description:e.target.value})} maxLength={8000} placeholder="Describe la necesidad y el alcance comercial detectado"/></label><div><label>Monto estimado (opcional)<input type="number" min="0" value={opportunity.estimatedAmount} onChange={e=>setOpportunity({...opportunity,estimatedAmount:e.target.value})}/></label><label>Fecha estimada (opcional)<input type="date" value={opportunity.estimatedCloseDate} onChange={e=>setOpportunity({...opportunity,estimatedCloseDate:e.target.value})}/></label></div>{attachments.length>0&&<fieldset><legend>Evidencias de esta oportunidad</legend><p>Selecciona únicamente las fotografías o documentos relacionados con esta oportunidad.</p>{attachments.map(item=><label key={item.id}><input type="checkbox" checked={opportunity.attachmentIds.includes(item.id)} onChange={e=>setOpportunity({...opportunity,attachmentIds:e.target.checked?[...opportunity.attachmentIds,item.id]:opportunity.attachmentIds.filter(id=>id!==item.id)})}/>{item.originalName}</label>)}</fieldset>}<div className="opportunity-form-actions"><button type="button" onClick={closeOpportunityForm}>Cancelar</button><button type="button" className="primary" disabled={!opportunity.title.trim()||!opportunity.description.trim()||busy==='opportunity'} onClick={createOpportunity}>{busy==='opportunity'?'Creando…':'Crear oportunidad'}</button></div></div>}</section>}
-   {closureOpen&&detail.capabilities.canClose&&<VisitClosurePanel detail={detail} onCancel={()=>setClosureOpen(false)} onClosed={value=>{setDetail(value);setClosureOpen(false);setNotice('La visita fue cerrada correctamente. El informe quedó disponible en modo consulta.')}}/>}
-   <Accordion id="visit-info" title="Información de la visita" open={sections.info} onToggle={()=>toggle('info')}><dl className="visit-facts"><div><dt>Contacto</dt><dd>{detail.contact?.fullName||'Sin contacto específico'}</dd></div><div><dt>Vendedor</dt><dd>{detail.seller.displayName}</dd></div><div><dt>Creada por</dt><dd>{detail.creator?.displayName||'Sin registro histórico'}</dd></div><div><dt>Aprobada por</dt><dd>{detail.approver?.displayName||'Pendiente'}</dd></div></dl><div className="visit-copy"><h4>Objetivo</h4><p>{detail.objective}</p><h4>Actividades planificadas</h4><p>{detail.plannedActivities||'Sin actividades adicionales.'}</p>{detail.decisionNote&&<><h4>Observación de decisión</h4><p>{detail.decisionNote}</p></>}</div></Accordion>
-   <Accordion id="visit-attendees" title="Asistentes" count={detail.attendees.length} open={sections.attendees} onToggle={()=>toggle('attendees')}><div className="visit-attendee-list">{detail.attendees.map(item=><article key={item.id}><div><strong>{item.displayName}</strong><span>{item.role||item.email}</span></div>{detail.capabilities.canManageAttendees&&<button type="button" disabled={busy===`attendee-${item.id}`} onClick={()=>removeAttendee(item.id,item.displayName)}>Quitar</button>}</article>)}{!detail.attendees.length&&<p className="empty-copy">Aún no hay asistentes confirmados.</p>}</div>{detail.capabilities.canManageAttendees&&<div className="visit-attendee-add"><select aria-label="Agregar asistente" value={attendeeChoice} onChange={e=>setAttendeeChoice(Number(e.target.value))}><option value={0}>Selecciona una persona</option>{directory.filter(user=>!detail.attendees.some(item=>item.id===user.id)).map(user=><option key={user.id} value={user.id}>{user.displayName} — {user.role||user.email}</option>)}</select><button type="button" disabled={!attendeeChoice||busy==='attendee'} onClick={addAttendee}>Agregar asistente</button></div>}</Accordion>
-   {(detail.capabilities.canEditReport||detail.report)&&!detail.capabilities.canClose&&<Accordion id="visit-report" title="Informe de visita" open={sections.report} onToggle={()=>toggle('report')}>{detail.capabilities.canEditReport?<div className="visit-report-form"><label>Resumen de la visita<textarea value={report.summary} onChange={e=>setReport({...report,summary:e.target.value})} placeholder="Resultado general de la visita" maxLength={4000}/></label><label>Actividades realizadas<textarea value={report.activitiesPerformed} onChange={e=>setReport({...report,activitiesPerformed:e.target.value})} placeholder="Qué se realizó con el cliente" maxLength={8000}/></label><div className="report-grid"><label>Necesidades detectadas<textarea value={report.needs} onChange={e=>setReport({...report,needs:e.target.value})}/></label><label>Acuerdos<textarea value={report.agreements} onChange={e=>setReport({...report,agreements:e.target.value})}/></label><label>Próximos pasos<textarea value={report.nextSteps} onChange={e=>setReport({...report,nextSteps:e.target.value})}/></label><label>Observaciones<textarea value={report.observations} onChange={e=>setReport({...report,observations:e.target.value})}/></label></div><button type="button" className="primary report-save" disabled={busy==='report'} onClick={saveReport}>{busy==='report'?'Guardando…':'Guardar informe'}</button><div className="field-task-form"><strong>Nueva tarea detectada en terreno</strong><div><input value={fieldTask} onChange={e=>setFieldTask(e.target.value)} placeholder="Ej. Preparar propuesta técnica adicional" maxLength={500}/><button type="button" disabled={!fieldTask.trim()||busy==='field-task'} onClick={addFieldTask}>Agregar tarea</button></div></div></div>:<div className="visit-copy"><h4>Resumen</h4><p>{detail.report?.summary||'Sin información.'}</p><h4>Actividades realizadas</h4><p>{detail.report?.activitiesPerformed||'Sin información.'}</p><h4>Necesidades detectadas</h4><p>{detail.report?.needs||'Sin información.'}</p><h4>Acuerdos</h4><p>{detail.report?.agreements||'Sin información.'}</p><h4>Próximos pasos</h4><p>{detail.report?.nextSteps||'Sin información.'}</p><h4>Observaciones</h4><p>{detail.report?.observations||'Sin información.'}</p></div>}</Accordion>}
-   <Accordion id="visit-attachments" title="Evidencias y documentos" count={attachments.length} open={sections.attachments} onToggle={()=>toggle('attachments')}><div className="attachment-list">{attachments.map(item=><article key={item.id}><div className="attachment-icon" aria-hidden="true">{item.contentType==='application/pdf'?'PDF':'IMG'}</div><div><strong>{item.originalName}</strong><span>{fileSize(item.sizeBytes)} · {item.uploadedBy.displayName}</span>{item.description&&<p>{item.description}</p>}</div><div className="attachment-actions"><button type="button" disabled={busy===`download-${item.id}`} onClick={()=>downloadAttachment(item.id,item.originalName)}>Descargar</button>{detail.capabilities.canUploadAttachment&&<button type="button" className="danger-link" disabled={busy===`delete-${item.id}`} onClick={()=>deleteAttachment(item.id,item.originalName)}>Eliminar</button>}</div></article>)}{!attachments.length&&<p className="empty-copy">Aún no hay evidencias adjuntas.</p>}</div>{detail.capabilities.canUploadAttachment&&<div className="attachment-upload"><label>Archivo<input ref={attachmentInput} id="attachment-input" aria-label="Archivo" type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setAttachmentFile(e.target.files?.[0]||null)}/><small>JPEG, PNG o PDF. Máximo 10 MB.</small></label><label>Descripción opcional<input aria-label="Descripción opcional" value={attachmentDescription} onChange={e=>setAttachmentDescription(e.target.value)} placeholder="Ej. Placa del equipo inspeccionado" maxLength={500}/><small>Ayuda a identificar la evidencia en el informe.</small></label><button type="button" className="primary" disabled={!attachmentFile||busy==='attachment'} onClick={uploadAttachment}>{busy==='attachment'?'Adjuntando…':'Adjuntar archivo'}</button></div>}</Accordion>
-   <Accordion id="visit-tasks" title="Tareas" count={detail.tasks.length} open={sections.tasks} onToggle={()=>toggle('tasks')}>
-    {!detail.tasks.length&&<p className="empty-copy">No hay tareas registradas.</p>}{Object.entries(groups).map(([origin,tasks])=><div className="task-group" key={origin}><h4>{originLabel[origin]||'Tareas'}</h4>{tasks.map(task=>{const currentStatus=taskStatus[String(task.status)]||String(task.status);return <article className="detail-task" key={task.id}><div className="task-card-head"><div><strong>{task.title}</strong><small>Asignada a {task.assignee?.displayName}</small></div>{task.isRequired&&<span className="required-tag">Obligatoria</span>}</div>{detail.capabilities.canUpdateTasks?<div className="task-status-control" aria-label={`Estado de ${task.title}`}>{taskOptions.map(([value,label])=><button key={value} type="button" className={currentStatus===value?'active':''} aria-pressed={currentStatus===value} aria-label={`Marcar ${task.title} como ${label}`} disabled={busy===`status-${task.id}`} onClick={()=>updateTask(task,value)}>{label}</button>)}</div>:<span className="task-state">{taskOptions.find(([value])=>value===currentStatus)?.[1]||currentStatus}</span>}{task.comments.length>0&&<ul className="comment-stream">{task.comments.map(comment=><li key={comment.id}><span>{comment.author.displayName.slice(0,1)}</span><div><b>{comment.author.displayName}</b><p>{comment.text}</p></div></li>)}</ul>}{detail.capabilities.canComment&&<div className="task-comment"><input aria-label={`Comentario para ${task.title}`} placeholder="Escribir un avance…" maxLength={2000} value={taskComments[task.id]||''} onChange={event=>setTaskComments(current=>({...current,[task.id]:event.target.value}))}/><button type="button" disabled={busy===`task-comment-${task.id}`} onClick={()=>addTaskComment(task)}>Comentar</button></div>}</article>})}</div>)}
-    {detail.capabilities.canAddBoardTask&&<div className="board-task-form"><label htmlFor="board-task">Nueva tarea obligatoria</label><div><input id="board-task" aria-label="Nueva tarea obligatoria" value={boardTask} onChange={event=>setBoardTask(event.target.value)} placeholder="Describe la tarea para el vendedor"/><button type="button" disabled={busy==='board-task'} onClick={addBoardTask}>Agregar tarea</button></div></div>}
-   </Accordion>
-   <Accordion id="visit-comments" title="Comentarios generales" count={detail.comments.length} open={sections.comments} onToggle={()=>toggle('comments')}>{detail.comments.length?<ul className="comment-stream general-comments">{detail.comments.map(comment=><li key={comment.id}><span>{comment.author.displayName.slice(0,1)}</span><div><b>{comment.author.displayName}</b><time>{dateTime.format(new Date(comment.createdAt))}</time><p>{comment.text}</p></div></li>)}</ul>:<p className="empty-copy">Sin comentarios generales.</p>}{detail.capabilities.canComment&&<div className="general-comment-form"><textarea aria-label="Nuevo comentario general" placeholder="Registra acuerdos, avances o información relevante…" maxLength={2000} value={generalComment} onChange={event=>setGeneralComment(event.target.value)}/><button type="button" disabled={busy==='visit-comment'} onClick={addGeneralComment}>Agregar comentario</button></div>}</Accordion>
-   <Accordion id="visit-history" title="Historial" count={detail.history.length} open={sections.history} onToggle={()=>toggle('history')}>{detail.history.length?<ol className="visit-history">{detail.history.map(item=><li key={item.id}><i/><div><strong>{item.action}</strong><span>{item.actorName}</span><time>{dateTime.format(new Date(item.createdAt))}</time></div></li>)}</ol>:<p className="empty-copy">Sin eventos registrados.</p>}</Accordion>
-  </div>}</div>
-  <footer className={`visit-detail-footer${closureOpen?' is-closing':''}${opportunityOpen?' is-opportunity':''}`}><span aria-live="polite">{closureOpen?'Complete los pasos para cerrar la visita':opportunityOpen?'El informe y los documentos seleccionados quedarán vinculados':busy?'Procesando…':error?'Revisa la indicación mostrada':notice||'Los cambios se guardan automáticamente'}</span><div>{opportunityOpen?<button type="button" className="secondary" onClick={closeOpportunityForm}>Volver al detalle</button>:<>{detail?.capabilities.canCreateOpportunity&&<button type="button" className="secondary" onClick={openOpportunityForm}>Nueva oportunidad</button>}{detail?.capabilities.canDownloadReport&&<button type="button" className="secondary" disabled={busy==='report-pdf'} onClick={downloadReport}>{busy==='report-pdf'?'Generando PDF…':'Descargar informe PDF'}</button>}<button type="button" className="secondary" onClick={onClose}>Salir</button>{detail?.capabilities.canClose&&<button type="button" className="close-visit-action" onClick={()=>{setError('');setNotice('');setClosureOpen(true)}}>Cerrar visita</button>}</>}</div></footer>
- </section></div>
+  return (
+    <div className="backdrop visit-detail-backdrop" onMouseDown={onClose}>
+      <section
+        className="modal visit-detail-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="visit-detail-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="visit-detail-header">
+          <div className="visit-title">
+            <p>Detalle de visita</p>
+            <h2 id="visit-detail-title">
+              {detail?.client.tradeName ||
+                detail?.client.businessName ||
+                `Visita #${visitId}`}
+            </h2>
+          </div>
+          <button
+            ref={closeButton}
+            className="visit-close"
+            type="button"
+            aria-label="Cerrar detalle de visita"
+            onClick={onClose}
+          >
+            ×
+          </button>
+          {detail && (
+            <div className="visit-meta">
+              <span className="status">
+                {statusLabel[String(detail.status)] || String(detail.status)}
+              </span>
+              <strong>
+                {dateTime.formatRange(
+                  new Date(detail.startsAt),
+                  new Date(detail.endsAt),
+                )}
+              </strong>
+              <span>⌖ {detail.location}</span>
+            </div>
+          )}
+        </header>
+        <div className="visit-detail-scroll">
+          {loading && (
+            <p className="visit-loading" role="status">
+              Cargando detalle…
+            </p>
+          )}
+          {error && (
+            <div className="form-error" role="alert">
+              {error}
+            </div>
+          )}
+          {notice &&
+            !closureOpen &&
+            !opportunityOpen &&
+            !opportunityDetailId && (
+              <div className="form-success" role="status">
+                {notice}
+              </div>
+            )}
+          {detail && (
+            <div
+              className={`visit-detail-content${closureOpen ? " is-closing" : ""}${opportunityOpen ? " is-opportunity" : ""}${opportunityDetailId ? " is-opportunity-detail" : ""}${detail.capabilities.canClose ? " can-close" : ""}`}
+            >
+              <div className="visit-progress-card">
+                <div>
+                  <strong>Avance de la visita</strong>
+                  <span>
+                    {completed} de {detail.tasks.length} tareas completadas
+                  </span>
+                </div>
+                <div
+                  className="visit-progress-track"
+                  role="progressbar"
+                  aria-label="Avance de tareas"
+                  aria-valuemin={0}
+                  aria-valuemax={detail.tasks.length}
+                  aria-valuenow={completed}
+                >
+                  <i
+                    style={{
+                      width: `${detail.tasks.length ? (completed / detail.tasks.length) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              {(detail.capabilities.canCreateOpportunity ||
+                opportunities.length > 0) && (
+                <section className="visit-opportunities">
+                  {opportunityDetailId ? (
+                    <OpportunityDetail
+                      opportunityId={opportunityDetailId}
+                      onBack={() => setOpportunityDetailId(null)}
+                    />
+                  ) : (
+                    <>
+                      <div className="visit-opportunities-head">
+                        <div>
+                          <p>
+                            {opportunityOpen
+                              ? "Nueva oportunidad"
+                              : "Oportunidades vinculadas"}
+                          </p>
+                          <strong>
+                            {opportunityOpen
+                              ? "Registra la necesidad comercial detectada"
+                              : `${opportunities.length} registrada${opportunities.length === 1 ? "" : "s"}`}
+                          </strong>
+                        </div>
+                        {detail.capabilities.canCreateOpportunity &&
+                          !opportunityOpen && (
+                            <button type="button" onClick={openOpportunityForm}>
+                              + Nueva oportunidad
+                            </button>
+                          )}
+                      </div>
+                      {!opportunityOpen && opportunities.length > 0 && (
+                        <div className="visit-opportunity-items">
+                          {opportunities.map((item) => (
+                            <article
+                              key={item.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => setOpportunityDetailId(item.id)}
+                              onKeyDown={(event) => {
+                                if (
+                                  event.key === "Enter" ||
+                                  event.key === " "
+                                ) {
+                                  event.preventDefault();
+                                  setOpportunityDetailId(item.id);
+                                }
+                              }}
+                            >
+                              <strong>{item.title}</strong>
+                              <span>{item.description}</span>
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                      {opportunityOpen && (
+                        <div className="opportunity-create-form">
+                          <aside className="opportunity-inheritance">
+                            <div>
+                              <strong>Informe de visita incluido</strong>
+                              <p>
+                                La oportunidad conservará el resumen,
+                                actividades, necesidades, acuerdos y vínculo con
+                                la visita original.
+                              </p>
+                            </div>
+                            <span>
+                              {attachments.length} documento
+                              {attachments.length === 1 ? "" : "s"} disponible
+                              {attachments.length === 1 ? "" : "s"}
+                            </span>
+                          </aside>
+                          <div>
+                            <label>
+                              Título
+                              <input
+                                autoFocus
+                                value={opportunity.title}
+                                onChange={(e) =>
+                                  setOpportunity({
+                                    ...opportunity,
+                                    title: e.target.value,
+                                  })
+                                }
+                                maxLength={200}
+                                placeholder="Ej. Modernización sistema de bombeo"
+                              />
+                            </label>
+                            <label>
+                              Prioridad
+                              <select
+                                value={opportunity.priority}
+                                onChange={(e) =>
+                                  setOpportunity({
+                                    ...opportunity,
+                                    priority: Number(e.target.value),
+                                  })
+                                }
+                              >
+                                <option value={0}>Baja</option>
+                                <option value={1}>Normal</option>
+                                <option value={2}>Alta</option>
+                              </select>
+                            </label>
+                          </div>
+                          <label>
+                            Descripción
+                            <textarea
+                              value={opportunity.description}
+                              onChange={(e) =>
+                                setOpportunity({
+                                  ...opportunity,
+                                  description: e.target.value,
+                                })
+                              }
+                              maxLength={8000}
+                              placeholder="Describe la necesidad y el alcance comercial detectado"
+                            />
+                          </label>
+                          <div>
+                            <label>
+                              Monto estimado (opcional)
+                              <input
+                                type="number"
+                                min="0"
+                                value={opportunity.estimatedAmount}
+                                onChange={(e) =>
+                                  setOpportunity({
+                                    ...opportunity,
+                                    estimatedAmount: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Fecha estimada (opcional)
+                              <input
+                                type="date"
+                                value={opportunity.estimatedCloseDate}
+                                onChange={(e) =>
+                                  setOpportunity({
+                                    ...opportunity,
+                                    estimatedCloseDate: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          </div>
+                          {attachments.length > 0 && (
+                            <fieldset>
+                              <legend>Evidencias de esta oportunidad</legend>
+                              <p>
+                                Selecciona únicamente las fotografías o
+                                documentos relacionados con esta oportunidad.
+                              </p>
+                              {attachments.map((item) => (
+                                <label key={item.id}>
+                                  <input
+                                    type="checkbox"
+                                    checked={opportunity.attachmentIds.includes(
+                                      item.id,
+                                    )}
+                                    onChange={(e) =>
+                                      setOpportunity({
+                                        ...opportunity,
+                                        attachmentIds: e.target.checked
+                                          ? [
+                                              ...opportunity.attachmentIds,
+                                              item.id,
+                                            ]
+                                          : opportunity.attachmentIds.filter(
+                                              (id) => id !== item.id,
+                                            ),
+                                      })
+                                    }
+                                  />
+                                  {item.originalName}
+                                </label>
+                              ))}
+                            </fieldset>
+                          )}
+                          <div className="opportunity-form-actions">
+                            <button
+                              type="button"
+                              onClick={closeOpportunityForm}
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              className="primary"
+                              disabled={
+                                !opportunity.title.trim() ||
+                                !opportunity.description.trim() ||
+                                busy === "opportunity"
+                              }
+                              onClick={createOpportunity}
+                            >
+                              {busy === "opportunity"
+                                ? "Creando…"
+                                : "Crear oportunidad"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+              {closureOpen && detail.capabilities.canClose && (
+                <VisitClosurePanel
+                  detail={detail}
+                  onCancel={() => setClosureOpen(false)}
+                  onClosed={(value) => {
+                    setDetail(value);
+                    setClosureOpen(false);
+                    setNotice(
+                      "La visita fue cerrada correctamente. El informe quedó disponible en modo consulta.",
+                    );
+                  }}
+                />
+              )}
+              <Accordion
+                id="visit-info"
+                title="Información de la visita"
+                open={sections.info}
+                onToggle={() => toggle("info")}
+              >
+                <dl className="visit-facts">
+                  <div>
+                    <dt>Contacto</dt>
+                    <dd>
+                      {detail.contact?.fullName || "Sin contacto específico"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Vendedor</dt>
+                    <dd>{detail.seller.displayName}</dd>
+                  </div>
+                  <div>
+                    <dt>Creada por</dt>
+                    <dd>
+                      {detail.creator?.displayName || "Sin registro histórico"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Aprobada por</dt>
+                    <dd>{detail.approver?.displayName || "Pendiente"}</dd>
+                  </div>
+                </dl>
+                <div className="visit-copy">
+                  <h4>Objetivo</h4>
+                  <p>{detail.objective}</p>
+                  <h4>Actividades planificadas</h4>
+                  <p>
+                    {detail.plannedActivities || "Sin actividades adicionales."}
+                  </p>
+                  {detail.decisionNote && (
+                    <>
+                      <h4>Observación de decisión</h4>
+                      <p>{detail.decisionNote}</p>
+                    </>
+                  )}
+                </div>
+              </Accordion>
+              <Accordion
+                id="visit-attendees"
+                title="Asistentes"
+                count={detail.attendees.length}
+                open={sections.attendees}
+                onToggle={() => toggle("attendees")}
+              >
+                <div className="visit-attendee-list">
+                  {detail.attendees.map((item) => (
+                    <article key={item.id}>
+                      <div>
+                        <strong>{item.displayName}</strong>
+                        <span>{item.role || item.email}</span>
+                      </div>
+                      {detail.capabilities.canManageAttendees && (
+                        <button
+                          type="button"
+                          disabled={busy === `attendee-${item.id}`}
+                          onClick={() =>
+                            removeAttendee(item.id, item.displayName)
+                          }
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                  {!detail.attendees.length && (
+                    <p className="empty-copy">
+                      Aún no hay asistentes confirmados.
+                    </p>
+                  )}
+                </div>
+                {detail.capabilities.canManageAttendees && (
+                  <div className="visit-attendee-add">
+                    <select
+                      aria-label="Agregar asistente"
+                      value={attendeeChoice}
+                      onChange={(e) =>
+                        setAttendeeChoice(Number(e.target.value))
+                      }
+                    >
+                      <option value={0}>Selecciona una persona</option>
+                      {directory
+                        .filter(
+                          (user) =>
+                            !detail.attendees.some(
+                              (item) => item.id === user.id,
+                            ),
+                        )
+                        .map((user) => (
+                          <option key={user.id} value={user.id}>
+                            {user.displayName} — {user.role || user.email}
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!attendeeChoice || busy === "attendee"}
+                      onClick={addAttendee}
+                    >
+                      Agregar asistente
+                    </button>
+                  </div>
+                )}
+              </Accordion>
+              {(detail.capabilities.canEditReport || detail.report) &&
+                !detail.capabilities.canClose && (
+                  <Accordion
+                    id="visit-report"
+                    title="Informe de visita"
+                    open={sections.report}
+                    onToggle={() => toggle("report")}
+                  >
+                    {detail.capabilities.canEditReport ? (
+                      <div className="visit-report-form">
+                        <label>
+                          Resumen de la visita
+                          <textarea
+                            value={report.summary}
+                            onChange={(e) =>
+                              setReport({ ...report, summary: e.target.value })
+                            }
+                            placeholder="Resultado general de la visita"
+                            maxLength={4000}
+                          />
+                        </label>
+                        <label>
+                          Actividades realizadas
+                          <textarea
+                            value={report.activitiesPerformed}
+                            onChange={(e) =>
+                              setReport({
+                                ...report,
+                                activitiesPerformed: e.target.value,
+                              })
+                            }
+                            placeholder="Qué se realizó con el cliente"
+                            maxLength={8000}
+                          />
+                        </label>
+                        <div className="report-grid">
+                          <label>
+                            Necesidades detectadas
+                            <textarea
+                              value={report.needs}
+                              onChange={(e) =>
+                                setReport({ ...report, needs: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Acuerdos
+                            <textarea
+                              value={report.agreements}
+                              onChange={(e) =>
+                                setReport({
+                                  ...report,
+                                  agreements: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Próximos pasos
+                            <textarea
+                              value={report.nextSteps}
+                              onChange={(e) =>
+                                setReport({
+                                  ...report,
+                                  nextSteps: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Observaciones
+                            <textarea
+                              value={report.observations}
+                              onChange={(e) =>
+                                setReport({
+                                  ...report,
+                                  observations: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                        <button
+                          type="button"
+                          className="primary report-save"
+                          disabled={busy === "report"}
+                          onClick={saveReport}
+                        >
+                          {busy === "report" ? "Guardando…" : "Guardar informe"}
+                        </button>
+                        <div className="field-task-form">
+                          <strong>Nueva tarea detectada en terreno</strong>
+                          <div>
+                            <input
+                              value={fieldTask}
+                              onChange={(e) => setFieldTask(e.target.value)}
+                              placeholder="Ej. Preparar propuesta técnica adicional"
+                              maxLength={500}
+                            />
+                            <button
+                              type="button"
+                              disabled={
+                                !fieldTask.trim() || busy === "field-task"
+                              }
+                              onClick={addFieldTask}
+                            >
+                              Agregar tarea
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="visit-copy">
+                        <h4>Resumen</h4>
+                        <p>{detail.report?.summary || "Sin información."}</p>
+                        <h4>Actividades realizadas</h4>
+                        <p>
+                          {detail.report?.activitiesPerformed ||
+                            "Sin información."}
+                        </p>
+                        <h4>Necesidades detectadas</h4>
+                        <p>{detail.report?.needs || "Sin información."}</p>
+                        <h4>Acuerdos</h4>
+                        <p>{detail.report?.agreements || "Sin información."}</p>
+                        <h4>Próximos pasos</h4>
+                        <p>{detail.report?.nextSteps || "Sin información."}</p>
+                        <h4>Observaciones</h4>
+                        <p>
+                          {detail.report?.observations || "Sin información."}
+                        </p>
+                      </div>
+                    )}
+                  </Accordion>
+                )}
+              <Accordion
+                id="visit-attachments"
+                title="Evidencias y documentos"
+                count={attachments.length}
+                open={sections.attachments}
+                onToggle={() => toggle("attachments")}
+              >
+                <div className="attachment-list">
+                  {attachments.map((item) => (
+                    <article key={item.id}>
+                      <div className="attachment-icon" aria-hidden="true">
+                        {item.contentType === "application/pdf" ? "PDF" : "IMG"}
+                      </div>
+                      <div>
+                        <strong>{item.originalName}</strong>
+                        <span>
+                          {fileSize(item.sizeBytes)} ·{" "}
+                          {item.uploadedBy.displayName}
+                        </span>
+                        {item.description && <p>{item.description}</p>}
+                      </div>
+                      <div className="attachment-actions">
+                        <button
+                          type="button"
+                          disabled={busy === `download-${item.id}`}
+                          onClick={() =>
+                            downloadAttachment(item.id, item.originalName)
+                          }
+                        >
+                          Descargar
+                        </button>
+                        {detail.capabilities.canUploadAttachment && (
+                          <button
+                            type="button"
+                            className="danger-link"
+                            disabled={busy === `delete-${item.id}`}
+                            onClick={() =>
+                              deleteAttachment(item.id, item.originalName)
+                            }
+                          >
+                            Eliminar
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                  {!attachments.length && (
+                    <p className="empty-copy">
+                      Aún no hay evidencias adjuntas.
+                    </p>
+                  )}
+                </div>
+                {detail.capabilities.canUploadAttachment && (
+                  <div className="attachment-upload">
+                    <label>
+                      Archivo
+                      <input
+                        ref={attachmentInput}
+                        id="attachment-input"
+                        aria-label="Archivo"
+                        type="file"
+                        accept="image/jpeg,image/png,application/pdf"
+                        onChange={(e) =>
+                          setAttachmentFile(e.target.files?.[0] || null)
+                        }
+                      />
+                      <small>JPEG, PNG o PDF. Máximo 10 MB.</small>
+                    </label>
+                    <label>
+                      Descripción opcional
+                      <input
+                        aria-label="Descripción opcional"
+                        value={attachmentDescription}
+                        onChange={(e) =>
+                          setAttachmentDescription(e.target.value)
+                        }
+                        placeholder="Ej. Placa del equipo inspeccionado"
+                        maxLength={500}
+                      />
+                      <small>
+                        Ayuda a identificar la evidencia en el informe.
+                      </small>
+                    </label>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={!attachmentFile || busy === "attachment"}
+                      onClick={uploadAttachment}
+                    >
+                      {busy === "attachment"
+                        ? "Adjuntando…"
+                        : "Adjuntar archivo"}
+                    </button>
+                  </div>
+                )}
+              </Accordion>
+              <Accordion
+                id="visit-tasks"
+                title="Tareas"
+                count={detail.tasks.length}
+                open={sections.tasks}
+                onToggle={() => toggle("tasks")}
+              >
+                {!detail.tasks.length && (
+                  <p className="empty-copy">No hay tareas registradas.</p>
+                )}
+                {Object.entries(groups).map(([origin, tasks]) => (
+                  <div className="task-group" key={origin}>
+                    <h4>{originLabel[origin] || "Tareas"}</h4>
+                    {tasks.map((task) => {
+                      const currentStatus =
+                        taskStatus[String(task.status)] || String(task.status);
+                      return (
+                        <article className="detail-task" key={task.id}>
+                          <div className="task-card-head">
+                            <div>
+                              <strong>{task.title}</strong>
+                              <small>
+                                Asignada a {task.assignee?.displayName}
+                              </small>
+                            </div>
+                            {task.isRequired && (
+                              <span className="required-tag">Obligatoria</span>
+                            )}
+                          </div>
+                          {detail.capabilities.canUpdateTasks ? (
+                            <div
+                              className="task-status-control"
+                              aria-label={`Estado de ${task.title}`}
+                            >
+                              {taskOptions.map(([value, label]) => (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  className={
+                                    currentStatus === value ? "active" : ""
+                                  }
+                                  aria-pressed={currentStatus === value}
+                                  aria-label={`Marcar ${task.title} como ${label}`}
+                                  disabled={busy === `status-${task.id}`}
+                                  onClick={() => updateTask(task, value)}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="task-state">
+                              {taskOptions.find(
+                                ([value]) => value === currentStatus,
+                              )?.[1] || currentStatus}
+                            </span>
+                          )}
+                          {task.comments.length > 0 && (
+                            <ul className="comment-stream">
+                              {task.comments.map((comment) => (
+                                <li key={comment.id}>
+                                  <span>
+                                    {comment.author.displayName.slice(0, 1)}
+                                  </span>
+                                  <div>
+                                    <b>{comment.author.displayName}</b>
+                                    <p>{comment.text}</p>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {detail.capabilities.canComment && (
+                            <div className="task-comment">
+                              <input
+                                aria-label={`Comentario para ${task.title}`}
+                                placeholder="Escribir un avance…"
+                                maxLength={2000}
+                                value={taskComments[task.id] || ""}
+                                onChange={(event) =>
+                                  setTaskComments((current) => ({
+                                    ...current,
+                                    [task.id]: event.target.value,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                disabled={busy === `task-comment-${task.id}`}
+                                onClick={() => addTaskComment(task)}
+                              >
+                                Comentar
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                ))}
+                {detail.capabilities.canAddBoardTask && (
+                  <div className="board-task-form">
+                    <label htmlFor="board-task">Nueva tarea obligatoria</label>
+                    <div>
+                      <input
+                        id="board-task"
+                        aria-label="Nueva tarea obligatoria"
+                        value={boardTask}
+                        onChange={(event) => setBoardTask(event.target.value)}
+                        placeholder="Describe la tarea para el vendedor"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy === "board-task"}
+                        onClick={addBoardTask}
+                      >
+                        Agregar tarea
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </Accordion>
+              <Accordion
+                id="visit-comments"
+                title="Comentarios generales"
+                count={detail.comments.length}
+                open={sections.comments}
+                onToggle={() => toggle("comments")}
+              >
+                {detail.comments.length ? (
+                  <ul className="comment-stream general-comments">
+                    {detail.comments.map((comment) => (
+                      <li key={comment.id}>
+                        <span>{comment.author.displayName.slice(0, 1)}</span>
+                        <div>
+                          <b>{comment.author.displayName}</b>
+                          <time>
+                            {dateTime.format(new Date(comment.createdAt))}
+                          </time>
+                          <p>{comment.text}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="empty-copy">Sin comentarios generales.</p>
+                )}
+                {detail.capabilities.canComment && (
+                  <div className="general-comment-form">
+                    <textarea
+                      aria-label="Nuevo comentario general"
+                      placeholder="Registra acuerdos, avances o información relevante…"
+                      maxLength={2000}
+                      value={generalComment}
+                      onChange={(event) =>
+                        setGeneralComment(event.target.value)
+                      }
+                    />
+                    <button
+                      type="button"
+                      disabled={busy === "visit-comment"}
+                      onClick={addGeneralComment}
+                    >
+                      Agregar comentario
+                    </button>
+                  </div>
+                )}
+              </Accordion>
+              <Accordion
+                id="visit-history"
+                title="Historial"
+                count={detail.history.length}
+                open={sections.history}
+                onToggle={() => toggle("history")}
+              >
+                {detail.history.length ? (
+                  <ol className="visit-history">
+                    {detail.history.map((item) => (
+                      <li key={item.id}>
+                        <i />
+                        <div>
+                          <strong>{item.action}</strong>
+                          <span>{item.actorName}</span>
+                          <time>
+                            {dateTime.format(new Date(item.createdAt))}
+                          </time>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="empty-copy">Sin eventos registrados.</p>
+                )}
+              </Accordion>
+            </div>
+          )}
+        </div>
+        <footer
+          className={`visit-detail-footer${closureOpen ? " is-closing" : ""}${opportunityOpen ? " is-opportunity" : ""}${opportunityDetailId ? " is-opportunity-detail" : ""}`}
+        >
+          <span aria-live="polite">
+            {closureOpen
+              ? "Complete los pasos para cerrar la visita"
+              : opportunityDetailId
+                ? "Consulta comercial vinculada a esta visita"
+                : opportunityOpen
+                  ? "El informe y los documentos seleccionados quedarán vinculados"
+                  : busy
+                    ? "Procesando…"
+                    : error
+                      ? "Revisa la indicación mostrada"
+                      : notice || "Los cambios se guardan automáticamente"}
+          </span>
+          <div>
+            {opportunityDetailId ? (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setOpportunityDetailId(null)}
+              >
+                Volver a la visita
+              </button>
+            ) : opportunityOpen ? (
+              <button
+                type="button"
+                className="secondary"
+                onClick={closeOpportunityForm}
+              >
+                Volver al detalle
+              </button>
+            ) : (
+              <>
+                {detail?.capabilities.canCreateOpportunity && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={openOpportunityForm}
+                  >
+                    Nueva oportunidad
+                  </button>
+                )}
+                {detail?.capabilities.canDownloadReport && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy === "report-pdf"}
+                    onClick={downloadReport}
+                  >
+                    {busy === "report-pdf"
+                      ? "Generando PDF…"
+                      : "Descargar informe PDF"}
+                  </button>
+                )}
+                <button type="button" className="secondary" onClick={onClose}>
+                  Salir
+                </button>
+                {detail?.capabilities.canClose && (
+                  <button
+                    type="button"
+                    className="close-visit-action"
+                    onClick={() => {
+                      setError("");
+                      setNotice("");
+                      setClosureOpen(true);
+                    }}
+                  >
+                    Cerrar visita
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </footer>
+      </section>
+    </div>
+  );
 }
