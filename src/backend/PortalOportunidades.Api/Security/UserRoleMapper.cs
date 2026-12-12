@@ -12,7 +12,7 @@ public static class UserRoleMapper
             "vendedor" or "seller" => true,
             "gerente_comercial" or "gerente comercial" or "commercialmanager" => (role=UserRole.CommercialManager)==UserRole.CommercialManager,
             "directorio" or "board" => (role=UserRole.Board)==UserRole.Board,
-            "admin" or "administrador" or "superadmin" or "administrator" => (role=UserRole.Administrator)==UserRole.Administrator,
+            "admin" or "administrador" or "superadmin" or "superadministrador" or "administrator" => (role=UserRole.Administrator)==UserRole.Administrator,
             _ => false
         };
     }
