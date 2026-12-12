@@ -210,7 +210,7 @@ function Workspace() {
           </div>
           <div className="header-actions">
             {role && (
-              <NotificationsPanel key={role} onOpenVisit={openNotifiedVisit} />
+              <NotificationsPanel key={role} onOpenVisit={openNotifiedVisit} onOpenOpportunity={(id)=>setNavigation(current=>({...current,active:"Oportunidades",opportunityId:id}))} />
             )}
             {canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>

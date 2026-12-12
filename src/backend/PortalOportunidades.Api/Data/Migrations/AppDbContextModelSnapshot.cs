@@ -453,8 +453,21 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateOnly?>("EstimatedCloseDate")
                         .HasColumnType("date");
 
+                    b.Property<DateTimeOffset>("FollowUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("FollowUpNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Needs")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NextAction")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OutcomeReason")
                         .HasColumnType("text");
 
                     b.Property<int>("Priority")
@@ -469,6 +482,13 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
 
                     b.Property<long>("VisitId")
                         .HasColumnType("bigint");
@@ -487,6 +507,8 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.HasIndex("Stage", "EstimatedCloseDate");
 
+                    b.HasIndex("SellerId", "Stage", "FollowUpAt");
+
                     b.ToTable("opportunities", "commercial", t =>
                         {
                             t.HasCheckConstraint("CK_opportunities_Description_length", "length(\"Description\") BETWEEN 1 AND 8000");
@@ -494,6 +516,10 @@ namespace PortalOportunidades.Api.Data.Migrations
                             t.HasCheckConstraint("CK_opportunities_EstimatedAmount", "\"EstimatedAmount\" IS NULL OR \"EstimatedAmount\" >= 0");
 
                             t.HasCheckConstraint("CK_opportunities_Needs_length", "length(\"Needs\") <= 8000");
+
+                            t.HasCheckConstraint("CK_opportunities_NextAction_length", "length(\"NextAction\") BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_opportunities_OutcomeReason_length", "\"OutcomeReason\" IS NULL OR length(\"OutcomeReason\") <= 2000");
 
                             t.HasCheckConstraint("CK_opportunities_Title_length", "length(\"Title\") BETWEEN 1 AND 200");
                         });
@@ -512,6 +538,53 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.HasIndex("VisitAttachmentId");
 
                     b.ToTable("opportunity_attachments", "commercial");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityStageChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ChangedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("FollowUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("FromStage")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NextAction")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("OpportunityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ToStage")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedById");
+
+                    b.HasIndex("OpportunityId", "CreatedAt", "Id");
+
+                    b.ToTable("opportunity_stage_history", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_opportunity_stage_history_NextAction_length", "length(\"NextAction\") BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_opportunity_stage_history_Reason_length", "\"Reason\" IS NULL OR length(\"Reason\") <= 2000");
+                        });
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
@@ -998,6 +1071,25 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("VisitAttachment");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityStageChange", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "ChangedBy")
+                        .WithMany()
+                        .HasForeignKey("ChangedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.Opportunity", "Opportunity")
+                        .WithMany("StageHistory")
+                        .HasForeignKey("OpportunityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangedBy");
+
+                    b.Navigation("Opportunity");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.HasOne("PortalOportunidades.Api.Domain.Client", "Client")
@@ -1159,6 +1251,8 @@ namespace PortalOportunidades.Api.Data.Migrations
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Opportunity", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("StageHistory");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>

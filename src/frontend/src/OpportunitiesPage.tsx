@@ -1,112 +1,32 @@
 import { useEffect, useState } from "react";
 import { apiErrorMessage, opportunityApi, type Opportunity } from "./api";
 
-const priority: Record<string, string> = {
-  0: "Baja",
-  1: "Normal",
-  2: "Alta",
-  Low: "Baja",
-  Normal: "Normal",
-  High: "Alta",
-};
-const money = new Intl.NumberFormat("es-CL", {
-  style: "currency",
-  currency: "CLP",
-  maximumFractionDigits: 0,
-});
+const columns=[{id:0,name:"Detectadas",hint:"Necesidad identificada"},{id:1,name:"Levantamiento",hint:"Comprendiendo alcance"},{id:2,name:"Esperando información",hint:"Pendiente del cliente"},{id:3,name:"Evaluación",hint:"Validando solución"},{id:4,name:"Lista para cotizar",hint:"Preparada para cotización"}];
+const namedStages:Record<string,number>={Detected:0,Discovery:1,AwaitingInformation:2,Evaluation:3,ReadyToQuote:4,Postponed:5,Lost:6};
+const stageNumber=(stage:number|string)=>typeof stage==="number"?stage:(namedStages[stage]??-1);
+const priority:Record<string,string>={0:"Baja",1:"Normal",2:"Alta",Low:"Baja",Normal:"Normal",High:"Alta"};
+const when=(value:string)=>new Date(value).toLocaleString("es-CL",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
 
-export default function OpportunitiesPage({
-  onOpen,
-}: {
-  onOpen?: (id: number) => void;
-}) {
-  const [items, setItems] = useState<Opportunity[]>([]),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState("");
-  useEffect(() => {
-    opportunityApi
-      .list()
-      .then(setItems)
-      .catch((e) => setError(apiErrorMessage(e)))
-      .finally(() => setLoading(false));
-  }, []);
-  return (
-    <section className="opportunities-page">
-      <div className="opportunities-heading">
-        <div>
-          <p>Gestión comercial</p>
-          <h2>Oportunidades detectadas</h2>
-          <span>Necesidades comerciales originadas en visitas cerradas.</span>
-        </div>
-        <strong>{items.length}</strong>
-      </div>
-      {loading && <p role="status">Cargando oportunidades…</p>}
-      {error && (
-        <div className="form-error" role="alert">
-          {error}
-        </div>
-      )}
-      {!loading && !error && !items.length && (
-        <div className="opportunities-empty">
-          <h3>Aún no hay oportunidades</h3>
-          <p>
-            Abre una visita cerrada y selecciona “Nueva oportunidad” para
-            registrar la primera.
-          </p>
-        </div>
-      )}
-      <div className="opportunity-list">
-        {items.map((item) => (
-          <article
-            key={item.id}
-            className={onOpen ? "is-clickable" : ""}
-            onClick={() => onOpen?.(item.id)}
-          >
-            <div className="opportunity-card-head">
-              <span>Detectada</span>
-              <small>
-                Prioridad {priority[String(item.priority)] || item.priority}
-              </small>
-            </div>
-            <h3>
-              {onOpen ? (
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onOpen(item.id);
-                  }}
-                >
-                  {item.title}
-                </button>
-              ) : (
-                item.title
-              )}
-            </h3>
-            <p>{item.clientName}</p>
-            <p className="opportunity-contact">
-              Contacto cliente: {item.contactName || "Sin contacto específico"}
-            </p>
-            <p className="opportunity-description">{item.description}</p>
-            <div>
-              <span>
-                {item.estimatedAmount == null
-                  ? "Monto por definir"
-                  : money.format(item.estimatedAmount)}
-              </span>
-              <span>
-                {item.estimatedCloseDate
-                  ? `Cierre estimado ${new Date(`${item.estimatedCloseDate}T12:00:00`).toLocaleDateString("es-CL")}`
-                  : "Sin fecha estimada"}
-              </span>
-              <span>
-                {item.attachments.length} evidencia
-                {item.attachments.length === 1 ? "" : "s"}
-              </span>
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
+function Card({item,onOpen,now}:{item:Opportunity;onOpen?:(id:number)=>void;now:number}){
+  const overdue=stageNumber(item.stage)!==6&&new Date(item.followUpAt).getTime()<now;
+  return <article className="pipeline-card" onClick={()=>onOpen?.(item.id)}>
+    <div><span>Prioridad {priority[String(item.priority)]||item.priority}</span><small>{item.sellerName}</small></div>
+    <h3><button type="button" onClick={event=>{event.stopPropagation();onOpen?.(item.id)}}>{item.title}</button></h3>
+    <p>{item.clientName}</p><p>Contacto cliente: {item.contactName||"Sin contacto específico"}</p><strong>{item.nextAction||"Definir próximo paso comercial"}</strong>
+    {item.followUpAt&&<time className={overdue?"is-overdue":""} dateTime={item.followUpAt}>{overdue?"Vencida · ":"Seguimiento · "}{when(item.followUpAt)}</time>}
+  </article>
+}
+
+export default function OpportunitiesPage({onOpen}:{onOpen?:(id:number)=>void}){
+  const [items,setItems]=useState<Opportunity[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  const [now]=useState(()=>Date.now());
+  useEffect(()=>{opportunityApi.list().then(setItems).catch(e=>setError(apiErrorMessage(e))).finally(()=>setLoading(false))},[]);
+  const active=items.filter(x=>stageNumber(x.stage)<5),paused=items.filter(x=>stageNumber(x.stage)===5),lost=items.filter(x=>stageNumber(x.stage)===6),overdue=active.filter(x=>new Date(x.followUpAt).getTime()<now).length;
+  return <section className="opportunities-page">
+    <div className="pipeline-heading"><div><p>Gestión comercial</p><h2>Embudo de oportunidades</h2><span>La próxima acción mantiene cada negocio en movimiento.</span></div><div><strong>{active.length}</strong><span>abiertas</span></div><div className={overdue?"has-overdue":""}><strong>{overdue}</strong><span>vencidas</span></div></div>
+    {loading&&<p role="status">Cargando oportunidades…</p>}{error&&<div className="form-error" role="alert">{error}</div>}
+    {!loading&&!error&&!items.length&&<div className="opportunities-empty"><h3>Aún no hay oportunidades</h3><p>Crea una desde una visita cerrada para comenzar el seguimiento.</p></div>}
+    {!!active.length&&<div className="pipeline-board">{columns.map(column=>{const cards=active.filter(x=>stageNumber(x.stage)===column.id);return <section key={column.id} className="pipeline-column"><header><div><h3>{column.name}</h3><small>{column.hint}</small></div><span>{cards.length}</span></header><div>{cards.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}</div></section>})}</div>}
+    {(paused.length>0||lost.length>0)&&<section className="pipeline-closed"><h3>Fuera del embudo activo</h3><div>{paused.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}{lost.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}</div></section>}
+  </section>
 }

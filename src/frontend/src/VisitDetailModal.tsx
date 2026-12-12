@@ -24,6 +24,7 @@ const dateTime = new Intl.DateTimeFormat("es-CL", {
   timeStyle: "short",
   timeZone: "America/Santiago",
 });
+const defaultFollowUp=()=>{const date=new Date(Date.now()+24*60*60*1000),offset=date.getTimezoneOffset();return new Date(date.getTime()-offset*60000).toISOString().slice(0,16)};
 const statusLabel: Record<string, string> = {
   0: "Borrador",
   1: "Pendiente de aprobación",
@@ -155,6 +156,8 @@ export default function VisitDetailModal({
       estimatedAmount: "",
       priority: 1,
       estimatedCloseDate: "",
+      nextAction: "Contactar al cliente para acordar el próximo paso",
+      followUpAt: defaultFollowUp(),
       attachmentIds: [] as number[],
     });
   const [sections, setSections] = useState({
@@ -642,6 +645,8 @@ export default function VisitDetailModal({
             : null,
           priority: opportunity.priority,
           estimatedCloseDate: opportunity.estimatedCloseDate || null,
+          nextAction: opportunity.nextAction.trim(),
+          followUpAt: new Date(opportunity.followUpAt).toISOString(),
           attachmentIds: opportunity.attachmentIds,
         },
         globalThis.crypto?.randomUUID?.() ||
@@ -654,6 +659,8 @@ export default function VisitDetailModal({
         estimatedAmount: "",
         priority: 1,
         estimatedCloseDate: "",
+        nextAction: "Contactar al cliente para acordar el próximo paso",
+        followUpAt: defaultFollowUp(),
         attachmentIds: [],
       });
       setOpportunityOpen(false);
@@ -856,6 +863,25 @@ export default function VisitDetailModal({
                               </select>
                             </label>
                           </div>
+                          <div>
+                            <label>
+                              Próxima acción
+                              <input
+                                value={opportunity.nextAction}
+                                onChange={(e) => setOpportunity({...opportunity,nextAction:e.target.value})}
+                                maxLength={500}
+                                placeholder="Ej. Confirmar especificaciones con el cliente"
+                              />
+                            </label>
+                            <label>
+                              Seguimiento
+                              <input
+                                type="datetime-local"
+                                value={opportunity.followUpAt}
+                                onChange={(e) => setOpportunity({...opportunity,followUpAt:e.target.value})}
+                              />
+                            </label>
+                          </div>
                           <label>
                             Descripción
                             <textarea
@@ -945,6 +971,8 @@ export default function VisitDetailModal({
                               disabled={
                                 !opportunity.title.trim() ||
                                 !opportunity.description.trim() ||
+                                !opportunity.nextAction.trim() ||
+                                !opportunity.followUpAt ||
                                 busy === "opportunity"
                               }
                               onClick={createOpportunity}

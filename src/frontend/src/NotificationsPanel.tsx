@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiErrorMessage, notificationApi, visitApi } from './api'
 import type { Notification, Visit } from './api'
 
-export default function NotificationsPanel({ onOpenVisit }: { onOpenVisit?: (visit: Visit) => void }) {
+export default function NotificationsPanel({ onOpenVisit,onOpenOpportunity }: { onOpenVisit?: (visit: Visit) => void; onOpenOpportunity?:(id:number)=>void }) {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<Notification[]>([])
   const [error, setError] = useState('')
@@ -51,6 +51,8 @@ export default function NotificationsPanel({ onOpenVisit }: { onOpenVisit?: (vis
   }
   const activate = async (item: Notification) => {
     setError('')
+    const opportunityLink=item.link?.match(/^\/oportunidades\/([1-9][0-9]*)$/)
+    if(opportunityLink&&onOpenOpportunity){close(true);onOpenOpportunity(Number(opportunityLink[1]));if(!item.readAt)await read(item);return}
     const visitLink = item.link?.match(/^\/(?:visitas\/|calendario\?visita=)([1-9][0-9]*)$/)
     if (!visitLink || !onOpenVisit) {
       if (!item.readAt) await read(item)

@@ -2,6 +2,8 @@ using PortalOportunidades.Api.Domain;
 
 namespace PortalOportunidades.Api.Contracts;
 
-public sealed record CreateOpportunityRequest(string Title,string Description,decimal? EstimatedAmount,OpportunityPriority Priority,DateOnly? EstimatedCloseDate,List<long>? AttachmentIds);
+public sealed record CreateOpportunityRequest(string Title,string Description,decimal? EstimatedAmount,OpportunityPriority Priority,DateOnly? EstimatedCloseDate,string NextAction,DateTimeOffset FollowUpAt,List<long>? AttachmentIds);
+public sealed record UpdateOpportunityTrackingRequest(OpportunityStage Stage,string NextAction,DateTimeOffset? FollowUpAt,string? Reason,long Version);
 public sealed record OpportunityAttachmentDto(long Id,string OriginalName,string ContentType,long SizeBytes,string? Description);
-public sealed record OpportunityDto(long Id,long VisitId,long ClientId,string ClientName,long? ContactId,string? ContactName,long SellerId,string SellerName,string Title,string Description,string Needs,decimal? EstimatedAmount,OpportunityPriority Priority,DateOnly? EstimatedCloseDate,OpportunityStage Stage,DateTimeOffset CreatedAt,List<OpportunityAttachmentDto> Attachments);
+public sealed record OpportunityStageChangeDto(long Id,OpportunityStage FromStage,OpportunityStage ToStage,string NextAction,DateTimeOffset FollowUpAt,string? Reason,string ChangedBy,DateTimeOffset CreatedAt);
+public sealed record OpportunityDto(long Id,long VisitId,long ClientId,string ClientName,long? ContactId,string? ContactName,long SellerId,string SellerName,string Title,string Description,string Needs,decimal? EstimatedAmount,OpportunityPriority Priority,DateOnly? EstimatedCloseDate,OpportunityStage Stage,string NextAction,DateTimeOffset FollowUpAt,string? OutcomeReason,long Version,DateTimeOffset CreatedAt,DateTimeOffset UpdatedAt,List<OpportunityAttachmentDto> Attachments,List<OpportunityStageChangeDto> StageHistory);

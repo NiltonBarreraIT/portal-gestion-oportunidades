@@ -47,8 +47,10 @@ builder.Services.AddScoped<VisitInteractionService>();
 builder.Services.AddScoped<VisitReportService>();
 builder.Services.AddScoped<VisitAttachmentService>();
 builder.Services.AddScoped<VisitDeadlineProcessor>();
+builder.Services.AddScoped<OpportunityFollowUpProcessor>();
 builder.Services.AddScoped<VisitClosureService>();
 builder.Services.AddHostedService<VisitDeadlineWorker>();
+builder.Services.AddHostedService<OpportunityFollowUpWorker>();
 builder.Services.AddHostedService<DirectorySyncWorker>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
@@ -359,7 +361,7 @@ visits.MapPost("/{id:long}/rechazar", async (long id, DecisionRequest request, H
 var opportunities=secured.MapGroup("/oportunidades").AllowRoles(Seller,CommercialManager,Administrator,Board);
 opportunities.MapGet("/",async(HttpContext http,AppDbContext db,long? visitId,long? clientId)=>{
     var actor=http.Actor();
-    var query=db.Opportunities.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).AsQueryable();
+    var query=db.Opportunities.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).AsQueryable();
     if(actor.Role==Seller)query=query.Where(x=>x.SellerId==actor.Id);
     if(visitId.HasValue)query=query.Where(x=>x.VisitId==visitId);
     if(clientId.HasValue)query=query.Where(x=>x.ClientId==clientId);
@@ -367,7 +369,7 @@ opportunities.MapGet("/",async(HttpContext http,AppDbContext db,long? visitId,lo
 });
 opportunities.MapGet("/{id:long}",async(long id,HttpContext http,AppDbContext db)=>{
     var actor=http.Actor();
-    var item=await db.Opportunities.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
+    var item=await db.Opportunities.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
     return item is null?Results.NotFound():Results.Ok(ToOpportunityDto(item));
 });
 opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOpportunityRequest request,HttpContext http,AppDbContext db,IdempotencyService idempotency,EventRecorder events)=>{
@@ -383,7 +385,7 @@ opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOp
     {
         var result=await idempotency.ExecutePersistedAsync(actor.Id,$"opportunity.create.visit.{visitId}",key,request,async token=>{
             var selected=(request.AttachmentIds??[]).Distinct().ToHashSet();
-            var opportunity=new Opportunity { VisitId=visit.Id,ClientId=visit.ClientId,ContactId=visit.ContactId,SellerId=visit.SellerId,CreatedById=actor.Id,Title=request.Title.Trim(),Description=request.Description.Trim(),Needs=visit.Report?.Needs?.Trim()??"",EstimatedAmount=request.EstimatedAmount,Priority=request.Priority,EstimatedCloseDate=request.EstimatedCloseDate };
+            var opportunity=new Opportunity { VisitId=visit.Id,ClientId=visit.ClientId,ContactId=visit.ContactId,SellerId=visit.SellerId,CreatedById=actor.Id,Title=request.Title.Trim(),Description=request.Description.Trim(),Needs=visit.Report?.Needs?.Trim()??"",EstimatedAmount=request.EstimatedAmount,Priority=request.Priority,EstimatedCloseDate=request.EstimatedCloseDate,NextAction=request.NextAction.Trim(),FollowUpAt=request.FollowUpAt };
             foreach(var attachment in visit.Attachments.Where(x=>selected.Contains(x.Id)))opportunity.Attachments.Add(new OpportunityAttachment { VisitAttachmentId=attachment.Id,VisitAttachment=attachment });
             db.Opportunities.Add(opportunity); await db.SaveChangesAsync(token);
             events.Record(actor,"opportunity.created","Opportunity",opportunity.Id,"Nueva oportunidad",$"Se creó la oportunidad “{opportunity.Title}” desde la visita #{visit.Id}.","CommercialManager",null,false);
@@ -394,6 +396,19 @@ opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOp
         return result.Replayed?Results.Ok(result.Value):Results.Created($"/api/oportunidades/{result.Value.Id}",result.Value);
     }
     catch(IdempotencyConflictException){return ApiProblem.Create(409,"idempotency_conflict","La clave de idempotencia ya fue utilizada con datos diferentes.");}
+}).AllowRoles(Seller,CommercialManager,Administrator);
+opportunities.MapPatch("/{id:long}/seguimiento",async(long id,UpdateOpportunityTrackingRequest request,HttpContext http,AppDbContext db)=>{
+    var actor=http.Actor();
+    var item=await db.Opportunities.Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
+    if(item is null)return Results.NotFound();
+    var errors=ValidateTracking(item,request);
+    if(errors.Count>0)return Results.ValidationProblem(errors);
+    var from=item.Stage;
+    item.Stage=request.Stage; if(request.Stage!=OpportunityStage.Lost){item.NextAction=request.NextAction.Trim();item.FollowUpAt=request.FollowUpAt!.Value;} item.OutcomeReason=string.IsNullOrWhiteSpace(request.Reason)?null:request.Reason.Trim(); item.FollowUpNotifiedAt=null; item.UpdatedAt=DateTimeOffset.UtcNow; item.Version++;
+    item.StageHistory.Add(new OpportunityStageChange { FromStage=from,ToStage=item.Stage,NextAction=item.NextAction,FollowUpAt=item.FollowUpAt,Reason=item.OutcomeReason,ChangedById=actor.Id });
+    db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="opportunity.stage_changed",EntityType="Opportunity",EntityId=item.Id.ToString(),VisitId=item.VisitId,Details=$"Etapa {from} → {item.Stage}. Próxima acción: {item.NextAction}",CreatedAt=DateTimeOffset.UtcNow });
+    try{await db.SaveChangesAsync(http.RequestAborted);return Results.Ok(ToOpportunityDto(item));}
+    catch(DbUpdateConcurrencyException){return ApiProblem.Create(409,"opportunity_concurrent_update","La oportunidad cambió mientras la editabas. Actualiza la ficha e inténtalo nuevamente.");}
 }).AllowRoles(Seller,CommercialManager,Administrator);
 
 static IQueryable<Notification> RecipientNotifications(AppDbContext db, CurrentActor actor)
@@ -414,13 +429,35 @@ static Dictionary<string,string[]> ValidateOpportunity(CreateOpportunityRequest 
     if(string.IsNullOrWhiteSpace(request.Description)||request.Description.Trim().Length>8000)errors["description"]=["La descripción es obligatoria y admite hasta 8.000 caracteres."];
     if(request.EstimatedAmount<0)errors["estimatedAmount"]=["El monto estimado no puede ser negativo."];
     if(!Enum.IsDefined(request.Priority))errors["priority"]=["La prioridad seleccionada no es válida."];
+    if(string.IsNullOrWhiteSpace(request.NextAction)||request.NextAction.Trim().Length>500)errors["nextAction"]=["La próxima acción es obligatoria y admite hasta 500 caracteres."];
+    if(request.FollowUpAt<=DateTimeOffset.UtcNow)errors["followUpAt"]=["La fecha de seguimiento debe ser futura."];
     var selected=request.AttachmentIds?.Distinct().ToArray()??[];
     if(selected.Length>20)errors["attachmentIds"]=["Puedes seleccionar hasta 20 evidencias."];
     else if(selected.Any(id=>visit.Attachments.All(x=>x.Id!=id)))errors["attachmentIds"]=["Una o más evidencias no pertenecen a la visita."];
     return errors;
 }
+static Dictionary<string,string[]> ValidateTracking(Opportunity item,UpdateOpportunityTrackingRequest request)
+{
+    var errors=new Dictionary<string,string[]>();
+    if(request.Version!=item.Version)errors["version"]=["La oportunidad cambió mientras la editabas."];
+    if(!Enum.IsDefined(request.Stage))errors["stage"]=["La etapa seleccionada no es válida."];
+    else if(!CanTransition(item.Stage,request.Stage))errors["stage"]=["La transición de etapa no es válida."];
+    if(request.Stage!=OpportunityStage.Lost&&(string.IsNullOrWhiteSpace(request.NextAction)||request.NextAction.Trim().Length>500))errors["nextAction"]=["La próxima acción es obligatoria y admite hasta 500 caracteres."];
+    if(request.Stage!=OpportunityStage.Lost&&(!request.FollowUpAt.HasValue||request.FollowUpAt<=DateTimeOffset.UtcNow))errors["followUpAt"]=["La fecha de seguimiento debe ser futura."];
+    if(request.Stage is OpportunityStage.Postponed or OpportunityStage.Lost&&string.IsNullOrWhiteSpace(request.Reason))errors["reason"]=["Debes registrar el motivo para postergar o perder una oportunidad."];
+    if(request.Reason?.Trim().Length>2000)errors["reason"]=["El motivo admite hasta 2.000 caracteres."];
+    return errors;
+}
+static bool CanTransition(OpportunityStage from,OpportunityStage to)
+{
+    if(from==to)return true;
+    if(from==OpportunityStage.Lost)return false;
+    if(to is OpportunityStage.Postponed or OpportunityStage.Lost)return true;
+    if(from==OpportunityStage.Postponed)return to is OpportunityStage.Detected or OpportunityStage.Discovery or OpportunityStage.AwaitingInformation or OpportunityStage.Evaluation or OpportunityStage.ReadyToQuote;
+    return from switch { OpportunityStage.Detected=>to==OpportunityStage.Discovery,OpportunityStage.Discovery=>to is OpportunityStage.AwaitingInformation or OpportunityStage.Evaluation,OpportunityStage.AwaitingInformation=>to is OpportunityStage.Discovery or OpportunityStage.Evaluation,OpportunityStage.Evaluation=>to is OpportunityStage.AwaitingInformation or OpportunityStage.ReadyToQuote,OpportunityStage.ReadyToQuote=>to==OpportunityStage.Evaluation,_=>false };
+}
 static OpportunityDto ToOpportunityDto(Opportunity item)=>BuildOpportunityDto(item,item.Client!,item.Contact,item.Seller);
-static OpportunityDto BuildOpportunityDto(Opportunity item,Client client,Contact? contact,AppUser? seller)=>new(item.Id,item.VisitId,item.ClientId,client.TradeName??client.BusinessName,item.ContactId,contact?.FullName,item.SellerId,seller?.DisplayName??"Vendedor",item.Title,item.Description,item.Needs,item.EstimatedAmount,item.Priority,item.EstimatedCloseDate,item.Stage,item.CreatedAt,item.Attachments.Select(x=>x.VisitAttachment).Where(x=>x is not null).Select(x=>new OpportunityAttachmentDto(x!.Id,x.OriginalName,x.ContentType,x.SizeBytes,x.Description)).ToList());
+static OpportunityDto BuildOpportunityDto(Opportunity item,Client client,Contact? contact,AppUser? seller)=>new(item.Id,item.VisitId,item.ClientId,client.TradeName??client.BusinessName,item.ContactId,contact?.FullName,item.SellerId,seller?.DisplayName??"Vendedor",item.Title,item.Description,item.Needs,item.EstimatedAmount,item.Priority,item.EstimatedCloseDate,item.Stage,item.NextAction,item.FollowUpAt,item.OutcomeReason,item.Version,item.CreatedAt,item.UpdatedAt,item.Attachments.Select(x=>x.VisitAttachment).Where(x=>x is not null).Select(x=>new OpportunityAttachmentDto(x!.Id,x.OriginalName,x.ContentType,x.SizeBytes,x.Description)).ToList(),item.StageHistory.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Select(x=>new OpportunityStageChangeDto(x.Id,x.FromStage,x.ToStage,x.NextAction,x.FollowUpAt,x.Reason,x.ChangedBy?.DisplayName??"Usuario",x.CreatedAt)).ToList());
 static IResult ClientTaxIdConflict() => ApiProblem.Create(409, "client_tax_id_conflict", "Ya existe un cliente con ese RUT.");
 static IResult VisitNotPending() => ApiProblem.Create(409, "visit_not_pending", "La visita no está pendiente de aprobación.");
 static async Task<IResult> SaveDecision(AppDbContext db, Visit visit)
