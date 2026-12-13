@@ -28,6 +28,7 @@ const date = new Intl.DateTimeFormat("es-CL", {
   year: "numeric",
 });
 const stages: Record<string, string> = {0:"Detectada",1:"Levantamiento",2:"Esperando información",3:"Evaluación",4:"Lista para cotizar",5:"Postergada",6:"Perdida",Detected:"Detectada",Discovery:"Levantamiento",AwaitingInformation:"Esperando información",Evaluation:"Evaluación",ReadyToQuote:"Lista para cotizar",Postponed:"Postergada",Lost:"Perdida"};
+const quoteStatuses: Record<string,string> = {pending:"Pendiente de envío",temporary_error:"Error temporal",validation_error:"Error de validación",received:"Recibida",in_preparation:"En preparación",requires_information:"Requiere información",issued:"Emitida",rejected:"Rechazada",cancelled:"Cancelada"};
 const stageOptions = [[0,"Detectada"],[1,"Levantamiento"],[2,"Esperando información"],[3,"Evaluación"],[4,"Lista para cotizar"],[5,"Postergada"],[6,"Perdida"]] as const;
 const localDateTime=(value:string)=>{const d=new Date(value),offset=d.getTimezoneOffset();return new Date(d.getTime()-offset*60000).toISOString().slice(0,16)};
 const inheritedNextAction="Definir próximo paso comercial";
@@ -143,7 +144,7 @@ export default function OpportunityDetail({
         <>
           <header className="opportunity-detail-head">
             <div>
-              <span>{stages[String(item.stage)] || item.stage}</span>
+              <span>{item.quoteStatus?(quoteStatuses[item.quoteStatus]??item.quoteStatus.replaceAll("_"," ")):(stages[String(item.stage)] || item.stage)}</span>
               <h2>{item.title}</h2>
               <p>{item.clientName}</p>
               <p className="opportunity-contact">

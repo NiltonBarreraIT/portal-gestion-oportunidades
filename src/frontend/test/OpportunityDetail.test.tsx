@@ -134,6 +134,7 @@ test("shows synchronized quote status, reason, link and history", async () => {
   });
   render(<OpportunityDetail opportunityId={9} onBack={vi.fn()}/>);
   expect((await screen.findAllByText("Requiere información")).length).toBeGreaterThan(0);
+  expect(screen.queryByText("Lista para cotizar")).not.toBeInTheDocument();
   expect(screen.getAllByText("Falta plano eléctrico").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"Abrir en Cotizaciones"})).toHaveAttribute("href","https://cotizaciones.example.test/quote/44");
   expect(screen.queryByRole("textbox",{name:/respuesta/i})).not.toBeInTheDocument();
