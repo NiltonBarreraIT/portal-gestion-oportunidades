@@ -56,6 +56,21 @@ Para Docker con Entra ID, configurar `.env` con `ASPNETCORE_ENVIRONMENT=Producti
 
 ## Verificación automatizada
 
+## Fase 10: estados de cotización sincronizados
+
+La solicitud se cierra comercialmente en Oportunidades al ser recibida por Cotizaciones. Desde entonces, Cotizaciones publica estados firmados (`received`, `in_preparation`, `requires_information`, `issued`, `rejected` o `cancelled`) y Oportunidades mantiene su historial, notifica al vendedor y al gerente, y reconcilia periódicamente cualquier webhook perdido.
+
+Configure en producción las variables de `.env.example`. En ASP.NET Core, los nombres equivalentes son `QuotesPortal__BaseUrl`, `QuotesPortal__ApiToken`, `QuoteStatusWebhook__Secret`, `QuoteStatusWebhook__AllowedBaseUrl`, `QuoteStatusWebhook__MaxAgeMinutes` y `QuoteStatusReconciliation__IntervalSeconds`. El secreto debe coincidir con `QUOTE_STATUS_WEBHOOK_SECRET` de Cotizaciones.
+
+Validación manual mínima después de desplegar ambos portales:
+
+1. Transferir una oportunidad y confirmar estado `Recibida`, número y enlace a Cotizaciones.
+2. Asignar cotizador y confirmar `En preparación` en Oportunidades.
+3. Solicitar información con motivo y comprobar aviso, historial y notificaciones sin crear una próxima acción local.
+4. Emitir, rechazar o cancelar una solicitud de prueba y confirmar que el estado terminal no retrocede ante eventos antiguos.
+5. Detener temporalmente la entrega, cambiar el estado y confirmar que la reconciliación lo recupera en el intervalo configurado.
+6. Verificar que una firma inválida, un evento vencido y una URL externa sean rechazados.
+
 El workflow [ci.yml](.github/workflows/ci.yml) se ejecuta en cada push y pull request, con jobs de .NET 9, Node 24 y validación de Compose. El job Compose usa una contraseña ficticia y `--quiet` para no imprimir la configuración resuelta. El pipeline no publica ni despliega.
 
 ```powershell

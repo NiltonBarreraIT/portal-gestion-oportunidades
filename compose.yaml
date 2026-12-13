@@ -29,6 +29,10 @@ services:
       QuotesPortal__BaseUrl: ${QUOTES_PORTAL_API_URL:-}
       QuotesPortal__ApiToken: ${QUOTES_PORTAL_API_TOKEN:-}
       QuotesPortal__RefreshMinutes: ${QUOTES_PORTAL_REFRESH_MINUTES:-5}
+      QuoteStatusWebhook__Secret: ${QUOTE_STATUS_WEBHOOK_SECRET:-}
+      QuoteStatusWebhook__AllowedBaseUrl: ${QUOTE_STATUS_WEBHOOK_ALLOWED_BASE_URL:-}
+      QuoteStatusWebhook__MaxAgeMinutes: ${QUOTE_STATUS_WEBHOOK_MAX_AGE_MINUTES:-5}
+      QuoteStatusReconciliation__IntervalSeconds: ${QUOTE_STATUS_RECONCILIATION_INTERVAL_SECONDS:-300}
       AttachmentStorage__RootPath: /app/data/visit-attachments
       AttachmentStorage__MaxFileBytes: 10485760
     volumes:
