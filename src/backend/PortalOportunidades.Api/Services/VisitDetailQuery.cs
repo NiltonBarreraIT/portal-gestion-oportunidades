@@ -46,6 +46,10 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var canClose = sellerOwns && visit.Status == VisitStatus.ReportPending && DateTimeOffset.UtcNow >= visit.EndsAt;
         var canDownloadReport = visit.Status == VisitStatus.Closed;
         var canManageAttendees=sellerOwns&&visit.Status is not (VisitStatus.Closed or VisitStatus.Cancelled or VisitStatus.Rejected);
+        var now=DateTimeOffset.UtcNow;
+        var canStartVisit=sellerOwns&&(visit.Status is VisitStatus.Approved or VisitStatus.InPreparation)&&now>=visit.StartsAt&&now<visit.EndsAt;
+        var canFinishVisit=sellerOwns&&visit.Status==VisitStatus.InExecution;
+        var canCancelVisit=sellerOwns&&visit.Status is VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution;
 
         return new VisitDetailDto(
             visit.Id, visit.Status,
@@ -66,6 +70,6 @@ public sealed class VisitDetailQuery(AppDbContext db)
             visit.Attachments.OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Select(item=>new VisitAttachmentDto(item.Id,item.OriginalName,item.ContentType,item.SizeBytes,item.Description,User(item.UploadedById)??new VisitActorDto(item.UploadedById,"Usuario no disponible"),item.CreatedAt)).ToList(),
             visit.Attendees.Where(x=>x.DirectoryUser!=null).OrderBy(x=>x.DirectoryUser!.DisplayName).Select(x=>new VisitAttendeeDto(x.DirectoryUserId,x.DirectoryUser!.DisplayName,x.DirectoryUser.Email,x.DirectoryUser.Phone,x.DirectoryUser.AccessRole??x.DirectoryUser.Role)).ToList(),
             history,
-            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport,canManageAttendees,visit.Status==VisitStatus.Closed&&(sellerOwns||actor.Role is UserRole.CommercialManager or UserRole.Administrator)));
+            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport,canManageAttendees,visit.Status==VisitStatus.Closed&&(sellerOwns||actor.Role is UserRole.CommercialManager or UserRole.Administrator),canStartVisit,canFinishVisit,canCancelVisit));
     }
 }

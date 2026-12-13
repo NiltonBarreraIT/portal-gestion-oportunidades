@@ -279,6 +279,49 @@ visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery q
     var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
 });
+visits.MapPost("/{id:long}/iniciar",async(long id,HttpContext http,AppDbContext db,VisitDetailQuery query)=>{
+    var actor=http.Actor();
+    var visit=await db.Visits.SingleOrDefaultAsync(x=>x.Id==id,http.RequestAborted);
+    if(visit is null||actor.Role!=Seller||visit.SellerId!=actor.Id)return Results.NotFound();
+    if(visit.Status==VisitStatus.InExecution)return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+    if(visit.Status is not (VisitStatus.Approved or VisitStatus.InPreparation))return ApiProblem.Create(409,"visit_not_startable","La visita no se puede iniciar en su estado actual.");
+    var now=DateTimeOffset.UtcNow;
+    if(now<visit.StartsAt)return ApiProblem.Create(409,"visit_too_early","La visita podrá iniciarse desde su hora programada.");
+    if(now>=visit.EndsAt)return ApiProblem.Create(409,"visit_time_ended","El horario terminó. Actualiza para completar el informe pendiente.");
+    visit.Status=VisitStatus.InExecution;
+    db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="visit.execution_started",EntityType="Visit",EntityId=visit.Id.ToString(),VisitId=visit.Id,Details="El vendedor inició la visita.",CreatedAt=now });
+    await db.SaveChangesAsync(http.RequestAborted);
+    return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+});
+visits.MapPost("/{id:long}/finalizar",async(long id,HttpContext http,AppDbContext db,VisitDetailQuery query)=>{
+    var actor=http.Actor();
+    var visit=await db.Visits.SingleOrDefaultAsync(x=>x.Id==id,http.RequestAborted);
+    if(visit is null||actor.Role!=Seller||visit.SellerId!=actor.Id)return Results.NotFound();
+    if(visit.Status==VisitStatus.ReportPending)return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+    if(visit.Status!=VisitStatus.InExecution)return ApiProblem.Create(409,"visit_not_finishable","Primero debes iniciar la visita.");
+    var now=DateTimeOffset.UtcNow;visit.Status=VisitStatus.ReportPending;
+    db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="visit.execution_finished",EntityType="Visit",EntityId=visit.Id.ToString(),VisitId=visit.Id,Details="El vendedor finalizó la visita y debe completar el informe.",CreatedAt=now });
+    await db.SaveChangesAsync(http.RequestAborted);
+    return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+});
+visits.MapPost("/{id:long}/anular",async(long id,DecisionRequest request,HttpContext http,AppDbContext db,VisitDetailQuery query)=>{
+    var actor=http.Actor();
+    var visit=await db.Visits.SingleOrDefaultAsync(x=>x.Id==id,http.RequestAborted);
+    if(visit is null||actor.Role!=Seller||visit.SellerId!=actor.Id)return Results.NotFound();
+    var reason=request.Reason?.Trim();
+    if(string.IsNullOrWhiteSpace(reason)||reason.Length>2000)
+        return Results.ValidationProblem(new Dictionary<string,string[]> { ["reason"]=["Explica por qué se suspendió la visita (máximo 2000 caracteres)."] });
+    if(visit.Status==VisitStatus.Cancelled)return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+    if(visit.Status is not (VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution))
+        return ApiProblem.Create(409,"visit_not_cancellable","La visita no se puede anular en su estado actual.");
+    var now=DateTimeOffset.UtcNow;
+    visit.Status=VisitStatus.Cancelled;
+    visit.DecisionNote=reason;
+    visit.DecidedAt=now;
+    db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="Visita anulada",EntityType="Visit",EntityId=visit.Id.ToString(),VisitId=visit.Id,Details=$"Motivo: {reason}",CreatedAt=now });
+    await db.SaveChangesAsync(http.RequestAborted);
+    return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+});
 visits.MapPost("/{visitId:long}/asistentes",async(long visitId,DirectoryAttendeeRequest request,HttpContext http,AppDbContext db,EventRecorder events)=>{
     var actor=http.Actor(); var visit=await db.Visits.Include(x=>x.Attendees).SingleOrDefaultAsync(x=>x.Id==visitId);
     if(visit is null||actor.Role!=Seller||visit.SellerId!=actor.Id)return Results.NotFound();

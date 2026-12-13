@@ -1834,6 +1834,7 @@ legend {
   opacity: 0.55;
   cursor: not-allowed;
 }
+.visit-cancel-panel{margin:0 26px 18px;padding:18px;border:1px solid #e3b9b5;border-left:4px solid #a23e38;background:#fff7f6;display:grid;grid-template-columns:minmax(220px,1fr) minmax(300px,1.4fr);gap:18px;align-items:start}.visit-cancel-panel h3{margin:3px 0 6px;color:#762e2a}.visit-cancel-panel p{margin:0;color:#6d5855;font-size:13px}.visit-cancel-panel>div>small{color:#a23e38;text-transform:uppercase;font-weight:700}.visit-cancel-panel label{display:grid;gap:6px;color:#442f2d;font-size:13px;font-weight:700}.visit-cancel-panel textarea{min-height:82px;padding:10px;border:1px solid #cfa7a3;background:#fff;font:inherit;resize:vertical}.visit-cancel-panel label small{justify-self:end;color:#7c6966;font-weight:400}.visit-cancel-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px}.visit-cancel-actions button{padding:10px 15px;font-weight:700}.visit-cancel-panel .danger-button,.visit-detail-footer .danger-button{border:1px solid #a23e38;background:#a23e38;color:#fff}.visit-history p{margin:4px 0 0;color:#5d6f69;font-size:12px}
 @media (max-width: 720px) {
   .visit-detail-backdrop {
     padding: 0;

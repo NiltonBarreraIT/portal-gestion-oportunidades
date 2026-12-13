@@ -136,6 +136,8 @@ export default function VisitDetailModal({
     [generalComment, setGeneralComment] = useState(""),
     [boardTask, setBoardTask] = useState(""),
     [busy, setBusy] = useState("");
+  const [cancelOpen,setCancelOpen]=useState(false),
+    [cancelReason,setCancelReason]=useState("");
   const [report, setReport] = useState<VisitReportInput>(emptyReport),
     [fieldTask, setFieldTask] = useState(""),
     [attachmentFile, setAttachmentFile] = useState<File | null>(null),
@@ -203,6 +205,13 @@ export default function VisitDetailModal({
       });
     return () => controller.abort();
   }, [visitId]);
+  useEffect(()=>{
+    if(!detail||![4,5,"Approved","InPreparation"].includes(detail.status))return
+    const delay=new Date(detail.startsAt).getTime()-Date.now()+250
+    if(delay<=0||delay>2147483000)return
+    const timer=window.setTimeout(()=>{visitApi.getDetail(visitId).then(value=>setDetail({...value,attendees:value.attendees??[]})).catch(()=>undefined)},delay)
+    return()=>window.clearTimeout(timer)
+  },[detail,visitId])
   useEffect(() => {
     let active = true;
     directoryApi
@@ -270,6 +279,25 @@ export default function VisitDetailModal({
       }
     }
   };
+  const moveVisit=async(action:"start"|"finish")=>{
+    setBusy(action);setError("");setNotice("")
+    try{
+      const value=action==="start"?await visitApi.start(visitId):await visitApi.finish(visitId)
+      setDetail({...value,attendees:value.attendees??[]})
+      setNotice(action==="start"?"Visita iniciada. Ya puedes registrar la ejecución.":"Visita finalizada. Completa el informe para cerrarla.")
+    }catch(errorValue){await recover(errorValue)}finally{setBusy("")}
+  }
+  const cancelVisit=async()=>{
+    const reason=cancelReason.trim()
+    if(!reason){setError("Explica por qué se suspendió la visita.");return}
+    setBusy("cancel");setError("");setNotice("")
+    try{
+      const value=await visitApi.cancel(visitId,reason)
+      setDetail({...value,attendees:value.attendees??[]})
+      setCancelOpen(false);setCancelReason("")
+      setNotice("La visita fue anulada y el motivo quedó registrado en el historial.")
+    }catch(errorValue){await recover(errorValue)}finally{setBusy("")}
+  }
   const updateTask = async (task: VisitTaskDetail, status: string) => {
     if (taskStatus[String(task.status)] === status) return;
     setBusy(`status-${task.id}`);
@@ -1531,6 +1559,7 @@ export default function VisitDetailModal({
                         <div>
                           <strong>{item.action}</strong>
                           <span>{item.actorName}</span>
+                          {item.details && <p>{item.details}</p>}
                           <time>
                             {dateTime.format(new Date(item.createdAt))}
                           </time>
@@ -1545,6 +1574,24 @@ export default function VisitDetailModal({
             </div>
           )}
         </div>
+        {cancelOpen && detail?.capabilities.canCancelVisit && (
+          <section className="visit-cancel-panel" aria-labelledby="visit-cancel-title">
+            <div>
+              <small>Suspensión de visita</small>
+              <h3 id="visit-cancel-title">Anular visita</h3>
+              <p>La visita quedará cancelada y no podrá iniciarse ni finalizarse. El motivo quedará visible en su historial.</p>
+            </div>
+            <label>
+              Motivo de la suspensión
+              <textarea autoFocus maxLength={2000} value={cancelReason} onChange={(event)=>setCancelReason(event.target.value)} placeholder="Ej. El cliente solicitó reprogramar la visita" />
+              <small>{cancelReason.length} de 2000 caracteres</small>
+            </label>
+            <div className="visit-cancel-actions">
+              <button type="button" className="secondary" disabled={busy==="cancel"} onClick={()=>{setCancelOpen(false);setCancelReason("");setError("")}}>Volver</button>
+              <button type="button" className="danger-button" disabled={busy==="cancel"||!cancelReason.trim()} onClick={()=>void cancelVisit()}>{busy==="cancel"?"Anulando…":"Confirmar anulación"}</button>
+            </div>
+          </section>
+        )}
         <footer
           className={`visit-detail-footer${closureOpen ? " is-closing" : ""}${opportunityOpen ? " is-opportunity" : ""}${opportunityDetailId ? " is-opportunity-detail" : ""}`}
         >
@@ -1599,6 +1646,21 @@ export default function VisitDetailModal({
                     {busy === "report-pdf"
                       ? "Generando PDF…"
                       : "Descargar informe PDF"}
+                  </button>
+                )}
+                {detail?.capabilities.canStartVisit && (
+                  <button type="button" className="close-visit-action" disabled={busy==="start"} onClick={()=>void moveVisit("start")}>
+                    {busy==="start"?"Iniciando…":"Iniciar visita"}
+                  </button>
+                )}
+                {detail?.capabilities.canFinishVisit && (
+                  <button type="button" className="close-visit-action" disabled={busy==="finish"} onClick={()=>void moveVisit("finish")}>
+                    {busy==="finish"?"Finalizando…":"Finalizar visita"}
+                  </button>
+                )}
+                {detail?.capabilities.canCancelVisit && !cancelOpen && (
+                  <button type="button" className="danger-button" disabled={Boolean(busy)} onClick={()=>{setError("");setNotice("");setCancelOpen(true)}}>
+                    Anular visita
                   </button>
                 )}
                 <button type="button" className="secondary" onClick={onClose}>
