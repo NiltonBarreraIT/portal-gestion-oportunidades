@@ -75,9 +75,31 @@ public sealed class QuoteStatusSynchronizer(
             opportunity.QuoteLastError = null;
             opportunity.UpdatedAt = DateTimeOffset.UtcNow;
             opportunity.Version++;
+            AddNotifications(opportunity, request);
         }
         await db.SaveChangesAsync(cancellationToken);
         return new(!ignored, false, ignored);
+    }
+
+    private void AddNotifications(Opportunity opportunity, QuoteStatusEvent request)
+    {
+        var title = request.Status switch
+        {
+            "requires_information" => "Cotización requiere información",
+            "issued" => "Cotización emitida",
+            "rejected" => "Cotización rechazada",
+            "cancelled" => "Cotización cancelada",
+            _ => null
+        };
+        if (title is null) return;
+        var message = $"Solicitud {request.Number}: {title.ToLowerInvariant()}.";
+        if (!string.IsNullOrWhiteSpace(request.Reason)) message += $" Motivo: {request.Reason}";
+        db.Notifications.AddRange(
+            new Notification { RecipientUserId=opportunity.SellerId,Type=$"quote.{request.Status}",Title=title,Message=message,Link=request.Url },
+            new Notification { RecipientRole="CommercialManager",Type=$"quote.{request.Status}",Title=title,Message=message,Link=request.Url });
+        db.EmailOutbox.AddRange(
+            new EmailOutbox { RecipientUserId=opportunity.SellerId,DeduplicationKey=$"quote-status:{request.EventId}:seller",Subject=title,Body=message,NextAttemptAt=DateTimeOffset.UtcNow },
+            new EmailOutbox { RecipientRole="CommercialManager",DeduplicationKey=$"quote-status:{request.EventId}:manager",Subject=title,Body=message,NextAttemptAt=DateTimeOffset.UtcNow });
     }
 
     private bool ValidUrl(string? value)
