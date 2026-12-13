@@ -22,6 +22,7 @@ public sealed record QuotePortalContact(long? Id,string Name,string Position,str
 public sealed record QuotePortalRequest(string ContractVersion,long OpportunityId,long ClientId,string QuoteType,DateOnly? DueDate,string SellerEmail,string Description,QuotePortalContact Contact);
 public sealed record QuotePortalResponse(string ContractVersion,long InternalId,string Number,string Status,DateTimeOffset ReceivedAt,string CorrelationId,bool Replayed);
 public sealed record QuotePortalWireResponse(string ContractVersion,long InternalId,string Number,string Status,string ReceivedAt,string CorrelationId,bool Replayed);
+public sealed record QuotePortalAttachmentResponse(string ContractVersion,long AttachmentId,string OriginalName,bool Replayed);
 public sealed record PortalAuthentication(string ContractVersion,long UserId,string DisplayName,string Email,string AccessRole);
 
 public sealed class QuotesPortalSyncGate
@@ -86,6 +87,18 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         if(!DateTimeOffset.TryParse(received.ReceivedAt,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out var receivedAt))
             throw new System.Text.Json.JsonException("Invalid quote request receivedAt value.");
         return new QuotePortalResponse(received.ContractVersion,received.InternalId,received.Number,received.Status,receivedAt,received.CorrelationId,received.Replayed);
+    }
+
+    public async Task<QuotePortalAttachmentResponse> UploadQuoteAttachmentAsync(long quoteId,QuoteTransferFile file,CancellationToken cancellationToken)
+    {
+        if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");
+        using var message=Request(HttpMethod.Post,$"v1/quote-requests/{quoteId}/attachments");
+        using var content=new MultipartFormDataContent();
+        content.Add(new StringContent(file.SourceId),"sourceId");content.Add(new StringContent(file.Sha256),"sha256");
+        var bytes=new ByteArrayContent(file.Content);bytes.Headers.ContentType=new MediaTypeHeaderValue(file.ContentType);content.Add(bytes,"file",file.FileName);message.Content=content;
+        using var response=await http.SendAsync(message,cancellationToken);
+        if(!response.IsSuccessStatusCode){var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);}
+        return await response.Content.ReadFromJsonAsync<QuotePortalAttachmentResponse>(cancellationToken)??throw new System.Text.Json.JsonException("Empty attachment response.");
     }
 
     public async Task<bool> SynchronizeSnapshotAsync(AppDbContext db, CancellationToken cancellationToken)

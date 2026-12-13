@@ -63,6 +63,7 @@ builder.Services.AddScoped<VisitAttachmentService>();
 builder.Services.AddScoped<VisitDeadlineProcessor>();
 builder.Services.AddScoped<OpportunityFollowUpProcessor>();
 builder.Services.AddScoped<IntegrationOutboxProcessor>();
+builder.Services.AddScoped<IQuoteTransferFileBuilder,QuoteTransferFileBuilder>();
 builder.Services.AddScoped<VisitClosureService>();
 builder.Services.AddHostedService<VisitDeadlineWorker>();
 builder.Services.AddHostedService<OpportunityFollowUpWorker>();

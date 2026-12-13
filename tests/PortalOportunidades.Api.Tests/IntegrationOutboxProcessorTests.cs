@@ -20,9 +20,11 @@ public sealed class IntegrationOutboxProcessorTests
         db.Opportunities.Add(opportunity);
         db.IntegrationOutbox.Add(Outbox(opportunity));
         await db.SaveChangesAsync();
-        using var http=new HttpClient(new Handler(_=>new HttpResponseMessage(HttpStatusCode.OK)
+        using var http=new HttpClient(new Handler(request=>new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content=new StringContent("{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"pendiente_asignacion\",\"receivedAt\":\"Sun, 13 Dec 2026 03:02:05 GMT\",\"correlationId\":\"corr-1\",\"replayed\":false}",Encoding.UTF8,"application/json")
+            Content=new StringContent(request.RequestUri!.AbsolutePath.EndsWith("/attachments")
+                ?"{\"contractVersion\":\"1.0\",\"attachmentId\":7,\"originalName\":\"informe.pdf\",\"replayed\":false}"
+                :"{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"pendiente_asignacion\",\"receivedAt\":\"Sun, 13 Dec 2026 03:02:05 GMT\",\"correlationId\":\"corr-1\",\"replayed\":false}",Encoding.UTF8,"application/json")
         }));
         var processor=Processor(db,http);
 
@@ -30,6 +32,7 @@ public sealed class IntegrationOutboxProcessorTests
 
         var sent=await db.IntegrationOutbox.SingleAsync();
         Assert.Equal(IntegrationDeliveryStatus.Received,sent.Status);
+        Assert.Equal("attachments_transferred",sent.LastErrorCode);
         Assert.Equal(1,sent.Attempts);
         Assert.Equal(44,opportunity.QuoteRequestId);
         Assert.Equal("ITS-SOL-004016",opportunity.QuoteNumber);
@@ -61,7 +64,7 @@ public sealed class IntegrationOutboxProcessorTests
     }
 
     private static AppDbContext Database(string prefix)=>new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"{prefix}-{Guid.NewGuid()}").Options);
-    private static IntegrationOutboxProcessor Processor(AppDbContext db,HttpClient http)=>new(db,new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate()),NullLogger<IntegrationOutboxProcessor>.Instance);
+    private static IntegrationOutboxProcessor Processor(AppDbContext db,HttpClient http)=>new(db,new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate()),new StubFiles(),NullLogger<IntegrationOutboxProcessor>.Instance);
     private static Opportunity Opportunity()=>new() { Id=9,VisitId=5,ClientId=4,SellerId=3,CreatedById=3,Title="Sensores",Description="Cotizar sensores",Needs="Sensores de presión",NextAction="Enviar cotización",FollowUpAt=DateTimeOffset.UtcNow.AddDays(1),Stage=OpportunityStage.ReadyToQuote };
     private static IntegrationOutbox Outbox(Opportunity opportunity)
     {
@@ -72,5 +75,9 @@ public sealed class IntegrationOutboxProcessorTests
     private sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> response):HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)=>Task.FromResult(response(request));
+    }
+    private sealed class StubFiles:IQuoteTransferFileBuilder
+    {
+        public Task<IReadOnlyList<QuoteTransferFile>> BuildAsync(long opportunityId,CancellationToken cancellationToken)=>Task.FromResult<IReadOnlyList<QuoteTransferFile>>([new("visit-report-5","informe.pdf","application/pdf","pdf"u8.ToArray(),"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed")]);
     }
 }

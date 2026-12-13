@@ -5,14 +5,14 @@ using PortalOportunidades.Api.Domain;
 
 namespace PortalOportunidades.Api.Services;
 
-public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatalog quotes,ILogger<IntegrationOutboxProcessor> logger)
+public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatalog quotes,IQuoteTransferFileBuilder files,ILogger<IntegrationOutboxProcessor> logger)
 {
     public async Task<bool> ProcessNextAsync(CancellationToken cancellationToken)
     {
         var now=DateTimeOffset.UtcNow;
         var abandonedBefore=now-TimeSpan.FromMinutes(5);
         var item=await db.IntegrationOutbox.Include(x=>x.Opportunity)
-            .Where(x=>((x.Status==IntegrationDeliveryStatus.Pending||x.Status==IntegrationDeliveryStatus.TemporaryError)&&x.NextAttemptAt<=now)||(x.Status==IntegrationDeliveryStatus.Processing&&x.UpdatedAt<abandonedBefore))
+            .Where(x=>((x.Status==IntegrationDeliveryStatus.Pending||x.Status==IntegrationDeliveryStatus.TemporaryError)&&x.NextAttemptAt<=now)||(x.Status==IntegrationDeliveryStatus.Processing&&x.UpdatedAt<abandonedBefore)||(x.Status==IntegrationDeliveryStatus.Received&&x.LastErrorCode!="attachments_transferred"))
             .OrderBy(x=>x.NextAttemptAt).ThenBy(x=>x.Id).FirstOrDefaultAsync(cancellationToken);
         if(item is null)return false;
         item.Status=IntegrationDeliveryStatus.Processing;item.Attempts++;item.UpdatedAt=now;
@@ -21,7 +21,8 @@ public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatal
         {
             var payload=JsonSerializer.Deserialize<QuotePortalRequest>(item.PayloadJson)??throw new JsonException("Invalid outbox payload.");
             var response=await quotes.CreateQuoteRequestAsync(payload,item.IdempotencyKey,item.CorrelationId,cancellationToken);
-            item.Status=IntegrationDeliveryStatus.Received;item.LastError=null;item.LastErrorCode=null;item.UpdatedAt=DateTimeOffset.UtcNow;
+            foreach(var file in await files.BuildAsync(item.OpportunityId,cancellationToken))await quotes.UploadQuoteAttachmentAsync(response.InternalId,file,cancellationToken);
+            item.Status=IntegrationDeliveryStatus.Received;item.LastError=null;item.LastErrorCode="attachments_transferred";item.UpdatedAt=DateTimeOffset.UtcNow;
             if(item.Opportunity is not null)
             {
                 item.Opportunity.QuoteRequestId=response.InternalId;item.Opportunity.QuoteNumber=response.Number;item.Opportunity.QuoteStatus="received";item.Opportunity.QuoteCorrelationId=response.CorrelationId;item.Opportunity.QuoteRequestedAt=response.ReceivedAt;item.Opportunity.QuoteLastError=null;item.Opportunity.UpdatedAt=DateTimeOffset.UtcNow;item.Opportunity.Version++;
