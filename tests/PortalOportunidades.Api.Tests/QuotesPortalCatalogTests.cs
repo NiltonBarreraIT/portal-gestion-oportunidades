@@ -173,6 +173,24 @@ public sealed class QuotesPortalCatalogTests
         Assert.Equal(1,handler.Calls);
     }
 
+    [Fact]
+    public async Task Quote_status_query_uses_service_auth_and_normalized_contract()
+    {
+        var handler=new StubHandler(request=>
+        {
+            Assert.Equal("/api/integration/v1/quote-requests/44/status",request.RequestUri!.AbsolutePath);
+            return "{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"requires_information\",\"sourceStatus\":\"requiere_informacion/borrador\",\"version\":3,\"changedAt\":\"2026-12-13T20:00:00Z\",\"reason\":\"Falta plano\",\"url\":\"https://cotizaciones.test/quote/44\"}";
+        });
+        using var http=new HttpClient(handler);
+        var service=new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate());
+
+        var result=await service.GetQuoteStatusAsync(44,CancellationToken.None);
+
+        Assert.Equal("requires_information",result.Status);
+        Assert.Equal(3,result.Version);
+        Assert.Equal("Falta plano",result.Reason);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage,string> response) : HttpMessageHandler
     {
         public int Calls { get; private set; }

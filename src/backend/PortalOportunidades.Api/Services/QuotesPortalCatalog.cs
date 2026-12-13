@@ -23,6 +23,7 @@ public sealed record QuotePortalRequest(string ContractVersion,long OpportunityI
 public sealed record QuotePortalResponse(string ContractVersion,long InternalId,string Number,string Status,DateTimeOffset ReceivedAt,string CorrelationId,bool Replayed);
 public sealed record QuotePortalWireResponse(string ContractVersion,long InternalId,string Number,string Status,string ReceivedAt,string CorrelationId,bool Replayed);
 public sealed record QuotePortalAttachmentResponse(string ContractVersion,long AttachmentId,string OriginalName,bool Replayed);
+public sealed record QuotePortalStatusResponse(string ContractVersion,long InternalId,string Number,string Status,string SourceStatus,long Version,DateTimeOffset ChangedAt,string? Reason,string? Url);
 public sealed record PortalAuthentication(string ContractVersion,long UserId,string DisplayName,string Email,string AccessRole);
 
 public sealed class QuotesPortalSyncGate
@@ -99,6 +100,13 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         using var response=await http.SendAsync(message,cancellationToken);
         if(!response.IsSuccessStatusCode){var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);}
         return await response.Content.ReadFromJsonAsync<QuotePortalAttachmentResponse>(cancellationToken)??throw new System.Text.Json.JsonException("Empty attachment response.");
+    }
+
+    public async Task<QuotePortalStatusResponse> GetQuoteStatusAsync(long quoteId,CancellationToken cancellationToken)
+    {
+        if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");
+        return await GetAsync<QuotePortalStatusResponse>($"v1/quote-requests/{quoteId}/status",cancellationToken)
+            ?? throw new System.Text.Json.JsonException("Empty quote status response.");
     }
 
     public async Task<bool> SynchronizeSnapshotAsync(AppDbContext db, CancellationToken cancellationToken)
