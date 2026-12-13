@@ -18,6 +18,7 @@ import OpportunityDetail from "./OpportunityDetail";
 import AttachmentPreview from "./AttachmentPreview";
 import { canPreviewAttachment } from "./attachmentPreviewSupport";
 import { buildVisitReportPdf, downloadVisitReport } from "./visitReportPdf";
+import { optimizeUploadImage } from "./imageOptimization";
 
 const dateTime = new Intl.DateTimeFormat("es-CL", {
   dateStyle: "medium",
@@ -541,7 +542,8 @@ export default function VisitDetailModal({
     setNotice("");
     try {
       const uploaded:VisitDetail["attachments"]=[];
-      for(const file of attachmentFiles)uploaded.push(await visitApi.uploadAttachment(visitId,file,attachmentDescription));
+      let savedBytes=0;
+      for(const original of attachmentFiles){const file=await optimizeUploadImage(original);savedBytes+=original.size-file.size;uploaded.push(await visitApi.uploadAttachment(visitId,file,attachmentDescription));}
       setDetail(
         (current) =>
           current && {
@@ -552,7 +554,7 @@ export default function VisitDetailModal({
       setAttachmentFiles([]);
       if (attachmentInput.current) attachmentInput.current.value = "";
       setAttachmentDescription("");
-      setNotice(`Se adjuntó${uploaded.length===1?"":"n"} ${uploaded.length} archivo${uploaded.length===1?"":"s"} al informe.`);
+      setNotice(`Se adjuntó${uploaded.length===1?"":"n"} ${uploaded.length} archivo${uploaded.length===1?"":"s"} al informe.${savedBytes>0?` Las fotografías se optimizaron y ahorraron ${(savedBytes/1048576).toFixed(2)} MB.`:""}`);
     } catch (e) {
       await recover(e);
     } finally {
