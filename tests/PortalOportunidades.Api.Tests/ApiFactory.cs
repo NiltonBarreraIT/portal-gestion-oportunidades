@@ -40,7 +40,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string,string?> { ["Authentication:Mode"]="Development", ["AttachmentStorage:RootPath"]=Path.Combine(Path.GetTempPath(),databaseName,"attachments") }));
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string,string?> { ["Authentication:Mode"]="Development", ["AttachmentStorage:RootPath"]=Path.Combine(Path.GetTempPath(),databaseName,"attachments"), ["QuoteStatusWebhook:Secret"]="webhook-secret", ["QuoteStatusWebhook:AllowedBaseUrl"]="https://cotizaciones.example.test", ["QuoteStatusWebhook:MaxAgeMinutes"]="5" }));
         builder.ConfigureServices(services =>
         {
             if (throwFromActorAccessor)

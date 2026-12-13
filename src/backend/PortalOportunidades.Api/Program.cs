@@ -13,6 +13,9 @@ using PortalOportunidades.Api.Services;
 using PortalOportunidades.Api.Contracts;
 using Microsoft.AspNetCore.Http.Features;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
@@ -63,6 +66,7 @@ builder.Services.AddScoped<VisitAttachmentService>();
 builder.Services.AddScoped<VisitDeadlineProcessor>();
 builder.Services.AddScoped<OpportunityFollowUpProcessor>();
 builder.Services.AddScoped<IntegrationOutboxProcessor>();
+builder.Services.AddScoped<QuoteStatusSynchronizer>();
 builder.Services.AddScoped<IQuoteTransferFileBuilder,QuoteTransferFileBuilder>();
 builder.Services.AddScoped<VisitClosureService>();
 builder.Services.AddHostedService<VisitDeadlineWorker>();
@@ -72,6 +76,7 @@ builder.Services.AddHostedService<DirectorySyncWorker>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
 builder.Services.Configure<QuotesPortalOptions>(builder.Configuration.GetSection("QuotesPortal"));
+builder.Services.Configure<QuoteStatusWebhookOptions>(builder.Configuration.GetSection("QuoteStatusWebhook"));
 builder.Services.AddSingleton<QuotesPortalSyncGate>();
 builder.Services.AddHttpClient<QuotesPortalCatalog>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
@@ -113,6 +118,41 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "PortalOportunidades.Api" }));
+app.MapPost("/api/integration/v1/quote-status-events", async (
+    HttpRequest httpRequest,
+    QuoteStatusSynchronizer synchronizer,
+    IOptions<QuoteStatusWebhookOptions> configuration,
+    CancellationToken cancellationToken) =>
+{
+    var options = configuration.Value;
+    if (string.IsNullOrWhiteSpace(options.Secret))
+        return ApiProblem.Create(503,"webhook_not_configured","La recepción de estados no está configurada.");
+    if (!long.TryParse(httpRequest.Headers["X-Webhook-Timestamp"],out var unixTime))
+        return ApiProblem.Create(401,"invalid_webhook_timestamp","La marca temporal del webhook no es válida.");
+    var sentAt = DateTimeOffset.FromUnixTimeSeconds(unixTime);
+    if (Math.Abs((DateTimeOffset.UtcNow-sentAt).TotalMinutes)>options.MaxAgeMinutes)
+        return ApiProblem.Create(401,"expired_webhook","El webhook está fuera de la ventana temporal permitida.");
+    using var reader = new StreamReader(httpRequest.Body,Encoding.UTF8);
+    var body = await reader.ReadToEndAsync(cancellationToken);
+    var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.Secret),Encoding.UTF8.GetBytes(body));
+    byte[] supplied;
+    try { supplied=Convert.FromHexString(httpRequest.Headers["X-Webhook-Signature"].ToString()); }
+    catch (FormatException) { return ApiProblem.Create(401,"invalid_webhook_signature","La firma del webhook no es válida."); }
+    if (supplied.Length!=expected.Length || !CryptographicOperations.FixedTimeEquals(supplied,expected))
+        return ApiProblem.Create(401,"invalid_webhook_signature","La firma del webhook no es válida.");
+    QuoteStatusEvent? payload;
+    try { payload=JsonSerializer.Deserialize<QuoteStatusEvent>(body,new JsonSerializerOptions { PropertyNameCaseInsensitive=true }); }
+    catch (JsonException) { return ApiProblem.Create(400,"invalid_webhook_payload","El contenido del webhook no es válido."); }
+    if (payload is null || payload.ContractVersion!="1.0" || payload.EventType!="quote.status.changed" || string.IsNullOrWhiteSpace(payload.EventId))
+        return ApiProblem.Create(400,"invalid_webhook_payload","El contrato del webhook no es válido.");
+    try
+    {
+        var result=await synchronizer.ApplyAsync(payload,QuoteStatusSource.Webhook,cancellationToken);
+        return Results.Ok(new { applied=result.Applied, duplicate=result.Duplicate, ignored=result.Ignored });
+    }
+    catch (KeyNotFoundException) { return ApiProblem.Create(404,"quote_correlation_not_found","No existe una oportunidad para la solicitud recibida."); }
+    catch (ArgumentException error) { return ApiProblem.Create(400,"invalid_webhook_payload",error.Message); }
+});
 app.MapPost("/api/auth/login", async (ManualLogin request,HttpContext http,AppDbContext db,QuotesPortalCatalog quotes) =>
 {
     if(!http.Request.Headers.TryGetValue("X-Requested-With",out var requestedWith)||requestedWith!="PortalOportunidades")

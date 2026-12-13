@@ -544,6 +544,12 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<string>("QuoteNumber")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("QuoteRemoteChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("QuoteRemoteVersion")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("QuoteRequestId")
                         .HasColumnType("bigint");
 
@@ -551,6 +557,12 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("QuoteStatus")
+                        .HasColumnType("text");
+
+                    b.Property<string>("QuoteStatusReason")
+                        .HasColumnType("text");
+
+                    b.Property<string>("QuoteUrl")
                         .HasColumnType("text");
 
                     b.Property<long>("SellerId")
@@ -665,6 +677,65 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                             t.HasCheckConstraint("CK_opportunity_stage_history_Reason_length", "\"Reason\" IS NULL OR length(\"Reason\") <= 2000");
                         });
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.QuoteStatusSyncEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("EventId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("OpportunityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("RemoteChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("RemoteVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SourceStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.HasIndex("OpportunityId", "ReceivedAt");
+
+                    b.HasIndex("OpportunityId", "RemoteVersion");
+
+                    b.ToTable("quote_status_sync_events", "commercial");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
@@ -1181,6 +1252,17 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("Opportunity");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.QuoteStatusSyncEvent", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Opportunity", "Opportunity")
+                        .WithMany("QuoteStatusHistory")
+                        .HasForeignKey("OpportunityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Opportunity");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.HasOne("PortalOportunidades.Api.Domain.Client", "Client")
@@ -1342,6 +1424,8 @@ namespace PortalOportunidades.Api.Data.Migrations
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Opportunity", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("QuoteStatusHistory");
 
                     b.Navigation("StageHistory");
                 });
