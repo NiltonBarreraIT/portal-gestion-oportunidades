@@ -529,6 +529,7 @@ opportunities.MapPatch("/{id:long}/seguimiento",async(long id,UpdateOpportunityT
     var actor=http.Actor();
     var item=await db.Opportunities.Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
     if(item is null)return Results.NotFound();
+    if(!string.IsNullOrWhiteSpace(item.QuoteStatus))return ApiProblem.Create(409,"opportunity_tracking_closed","La oportunidad ya fue transferida a Cotizaciones y no admite nuevas próximas acciones.");
     var errors=ValidateTracking(item,request);
     if(errors.Count>0)return Results.ValidationProblem(errors);
     var from=item.Stage;

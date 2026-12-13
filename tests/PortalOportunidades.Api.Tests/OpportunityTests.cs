@@ -84,6 +84,19 @@ public sealed class OpportunityTests
         Assert.Contains(updated.StageHistory,x=>x.FromStage==0&&x.ToStage==4);
     }
 
+    [Fact]
+    public async Task Opportunity_transferred_to_quotes_rejects_new_tracking_actions()
+    {
+        await using var factory=new ApiFactory();var seeded=await Seed(factory,VisitStatus.Closed);var seller=As(factory,"Seller","closed-tracking-create");
+        var created=await seller.PostAsJsonAsync($"/api/oportunidades/desde-visita/{seeded.VisitId}",new { title="Equipo",description="Cotizar equipo",estimatedAmount=(decimal?)null,priority=1,estimatedCloseDate=(string?)null,nextAction="Preparar solicitud",followUpAt=DateTimeOffset.UtcNow.AddDays(1),attachmentIds=Array.Empty<long>() });
+        var opportunity=(await created.Content.ReadFromJsonAsync<TrackingResponse>())!;
+        using(var scope=factory.Services.CreateScope()){var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();var item=await db.Opportunities.FindAsync(opportunity.Id);item!.QuoteStatus="received";item.QuoteNumber="ITS-SOL-000001";await db.SaveChangesAsync();}
+
+        var response=await As(factory,"Seller","closed-tracking-update").PatchAsJsonAsync($"/api/oportunidades/{opportunity.Id}/seguimiento",new { stage=3,nextAction="Insistir al cliente",followUpAt=DateTimeOffset.UtcNow.AddDays(2),reason=(string?)null,version=opportunity.Version });
+
+        Assert.Equal(HttpStatusCode.Conflict,response.StatusCode);
+    }
+
     private static async Task<(long VisitId,long AttachmentId)> Seed(ApiFactory factory,VisitStatus status)
     {
         using var scope=factory.Services.CreateScope();var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();

@@ -176,7 +176,7 @@ export default function OpportunityDetail({
               </div>
             </dl>
           </header>
-          <section className="opportunity-tracking">
+          {!item.quoteStatus?<section className="opportunity-tracking">
             <div className="opportunity-tracking-head"><div><small>Próxima acción</small><strong>{item.nextAction}</strong><span className={new Date(item.followUpAt).getTime()<now?"is-overdue":""}>Seguimiento: {new Date(item.followUpAt).toLocaleString("es-CL")}</span></div><button type="button" onClick={()=>setEditing(!editing)}>{editing?"Cancelar":"Actualizar seguimiento"}</button></div>
             {editing&&<div className="opportunity-tracking-form">
               <label>Etapa<select value={tracking.stage} onChange={e=>{const stage=Number(e.target.value),stageChanged=stage!==tracking.stage;setTracking({...tracking,stage,nextAction:stageChanged?(stage===4?"Preparar solicitud de cotización":""):tracking.nextAction,reason:stage===5||stage===6?tracking.reason:""})}}>{stageOptions.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>{tracking.stage===4&&<small className="opportunity-tracking-direct">Puedes pasar directamente a cotización cuando el cliente confirma su solicitud.</small>}</label>
@@ -184,7 +184,7 @@ export default function OpportunityDetail({
               {(tracking.stage===5||tracking.stage===6)&&<label className="wide">Motivo<textarea maxLength={2000} value={tracking.reason} onChange={e=>setTracking({...tracking,reason:e.target.value})}/></label>}
               <button type="button" disabled={busy==="tracking"||tracking.stage!==6&&(!tracking.nextAction.trim()||!tracking.followUpAt)||(tracking.stage===5||tracking.stage===6)&&!tracking.reason.trim()} onClick={saveTracking}>{busy==="tracking"?"Guardando…":"Guardar seguimiento"}</button>
             </div>}
-          </section>
+          </section>:<section className="opportunity-transferred"><div><small>Ciclo comercial cerrado</small><strong>Gestión transferida a Cotizaciones</strong><p>Las próximas acciones continúan en la solicitud {item.quoteNumber||"en proceso"}.</p></div><span aria-hidden="true">✓</span></section>}
           <section className="quote-request-panel">
             <div className="quote-request-summary">
               <div><small>Solicitud de cotización</small><strong>{item.quoteNumber||({pending:"Pendiente de envío",temporary_error:"Reintentando envío",validation_error:"Requiere corrección",received:"Recibida"}[item.quoteStatus||""]??"Aún no enviada")}</strong><span>{item.quoteStatus?`Estado: ${{pending:"Pendiente de envío",temporary_error:"Error temporal",validation_error:"Error de validación",received:"Recibida"}[item.quoteStatus]??item.quoteStatus.replaceAll("_"," ")}`:"Usará los datos comerciales de esta oportunidad."}</span>{item.quoteLastError&&<span className="is-overdue">{item.quoteLastError}</span>}</div>
