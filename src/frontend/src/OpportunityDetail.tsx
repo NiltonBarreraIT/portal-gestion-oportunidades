@@ -126,7 +126,7 @@ export default function OpportunityDetail({
     try { const result=await opportunityApi.requestQuote(item.id,{...quoteForm,dueDate:quoteForm.dueDate||null,contactPhone:quoteForm.contactPhone||null,version:item.version});setItem({...item,quoteRequestId:result.internalId,quoteNumber:result.number,quoteStatus:result.status,quoteRequestedAt:result.receivedAt,quoteLastError:result.lastError,version:item.version+1});setQuoteOpen(false); }
     catch(e){setError(apiErrorMessage(e))}finally{setBusy("")}
   };
-  const appliedQuoteStatusHistory=item?.quoteStatusHistory?.filter(event=>event.result==="applied")??[];
+  const appliedQuoteStatusHistory=(item?.quoteStatusHistory?.filter(event=>event.result==="applied")??[]).filter((event,index,events)=>index===0||events[index-1].newStatus!==event.newStatus);
   return (
     <section className="opportunity-detail" aria-label="Detalle de oportunidad">
       <div className="opportunity-detail-nav">
