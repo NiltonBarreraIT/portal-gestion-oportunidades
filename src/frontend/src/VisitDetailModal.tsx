@@ -140,7 +140,7 @@ export default function VisitDetailModal({
     [cancelReason,setCancelReason]=useState("");
   const [report, setReport] = useState<VisitReportInput>(emptyReport),
     [fieldTask, setFieldTask] = useState(""),
-    [attachmentFile, setAttachmentFile] = useState<File | null>(null),
+    [attachmentFiles, setAttachmentFiles] = useState<File[]>([]),
     [attachmentDescription, setAttachmentDescription] = useState("");
   const [directory, setDirectory] = useState<DirectoryUser[]>([]),
     [attendeeChoice, setAttendeeChoice] = useState(0);
@@ -259,6 +259,8 @@ export default function VisitDetailModal({
       (task) => taskStatus[String(task.status)] === "Completed",
     ).length ?? 0;
   const attachments = detail?.attachments ?? [];
+  const photos=attachments.filter((item)=>item.contentType.startsWith("image/"));
+  const isReportPending=String(detail?.status)==="6"||String(detail?.status)==="ReportPending";
   const openOpportunityForm = () => {
     setError("");
     setNotice("");
@@ -531,27 +533,26 @@ export default function VisitDetailModal({
     }
   };
   const uploadAttachment = async () => {
-    if (!attachmentFile) return;
+    if (!attachmentFiles.length) return;
+    const selectedPhotos=attachmentFiles.filter((file)=>file.type.startsWith("image/")).length;
+    if(photos.length+selectedPhotos>10){setError(`Puedes adjuntar ${10-photos.length} foto${10-photos.length===1?"":"s"} más en esta visita.`);return}
     setBusy("attachment");
     setError("");
     setNotice("");
     try {
-      const item = await visitApi.uploadAttachment(
-        visitId,
-        attachmentFile,
-        attachmentDescription,
-      );
+      const uploaded:VisitDetail["attachments"]=[];
+      for(const file of attachmentFiles)uploaded.push(await visitApi.uploadAttachment(visitId,file,attachmentDescription));
       setDetail(
         (current) =>
           current && {
             ...current,
-            attachments: [...(current.attachments ?? []), item],
+            attachments: [...(current.attachments ?? []), ...uploaded],
           },
       );
-      setAttachmentFile(null);
+      setAttachmentFiles([]);
       if (attachmentInput.current) attachmentInput.current.value = "";
       setAttachmentDescription("");
-      setNotice(`Se adjuntó “${item.originalName}”.`);
+      setNotice(`Se adjuntó${uploaded.length===1?"":"n"} ${uploaded.length} archivo${uploaded.length===1?"":"s"} al informe.`);
     } catch (e) {
       await recover(e);
     } finally {
@@ -650,7 +651,7 @@ export default function VisitDetailModal({
     setBusy("report-pdf");
     setError("");
     try {
-      downloadVisitReport(await buildVisitReportPdf(detail), detail.id);
+      downloadVisitReport(await buildVisitReportPdf(detail,(id)=>visitApi.downloadAttachment(visitId,id)), detail.id);
     } catch {
       setError("No fue posible generar el informe PDF. Inténtalo nuevamente.");
     } finally {
@@ -787,6 +788,20 @@ export default function VisitDetailModal({
                   />
                 </div>
               </div>
+              {isReportPending&&!closureOpen&&(
+                <section className="report-pending-guide" aria-labelledby="report-pending-title">
+                  <div>
+                    <strong id="report-pending-title">La visita terminó. Prepara el informe final.</strong>
+                    <p>Completa el resumen, resuelve las tareas y agrega las evidencias antes de cerrar.</p>
+                  </div>
+                  <ol>
+                    <li><span>1</span><small>Informe</small><strong>{detail.report?.summary?"Iniciado":"Pendiente"}</strong></li>
+                    <li><span>2</span><small>Fotografías</small><strong>{photos.length} de 10</strong></li>
+                    <li><span>3</span><small>Cierre</small><strong>Pendiente</strong></li>
+                  </ol>
+                  {detail.capabilities.canClose&&<button type="button" onClick={()=>{setError("");setNotice("");setClosureOpen(true)}}>Completar y cerrar visita</button>}
+                </section>
+              )}
               {(detail.capabilities.canCreateOpportunity ||
                 opportunities.length > 0) && (
                 <section className="visit-opportunities">
@@ -1274,7 +1289,7 @@ export default function VisitDetailModal({
                 )}
               <Accordion
                 id="visit-attachments"
-                title="Evidencias y documentos"
+                title={`Evidencias para el informe · ${photos.length}/10 fotos`}
                 count={attachments.length}
                 open={sections.attachments}
                 onToggle={() => toggle("attachments")}
@@ -1341,12 +1356,11 @@ export default function VisitDetailModal({
                         id="attachment-input"
                         aria-label="Archivo"
                         type="file"
+                        multiple
                         accept="image/jpeg,image/png,application/pdf"
-                        onChange={(e) =>
-                          setAttachmentFile(e.target.files?.[0] || null)
-                        }
+                        onChange={(e) => setAttachmentFiles(Array.from(e.target.files??[]))}
                       />
-                      <small>JPEG, PNG o PDF. Máximo 10 MB.</small>
+                      <small>Selecciona varias a la vez. Máximo 10 fotos por visita y 10 MB por archivo.</small>
                     </label>
                     <label>
                       Descripción opcional
@@ -1366,12 +1380,13 @@ export default function VisitDetailModal({
                     <button
                       type="button"
                       className="primary"
-                      disabled={!attachmentFile || busy === "attachment"}
+                      aria-label="Adjuntar archivo"
+                      disabled={!attachmentFiles.length || busy === "attachment"}
                       onClick={uploadAttachment}
                     >
                       {busy === "attachment"
                         ? "Adjuntando…"
-                        : "Adjuntar archivo"}
+                        : `Adjuntar ${attachmentFiles.length||""} archivo${attachmentFiles.length===1?"":"s"}`}
                     </button>
                   </div>
                 )}

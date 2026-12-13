@@ -13,7 +13,7 @@ public sealed class AttachmentStorageOptions
     public long MaxFileBytes { get; set; } = 10 * 1024 * 1024;
 }
 
-public enum AttachmentError { None, NotFound, Forbidden, TooEarly, VisitNotOperable, Empty, TooLarge, UnsupportedType, InvalidDescription, StorageFailure }
+public enum AttachmentError { None, NotFound, Forbidden, TooEarly, VisitNotOperable, Empty, TooLarge, UnsupportedType, PhotoLimitReached, InvalidDescription, StorageFailure }
 public sealed record AttachmentResult(AttachmentError Error, VisitAttachment? Attachment = null, string? Path = null);
 
 public sealed class VisitAttachmentService(AppDbContext db, AuditRecorder audit, IOptions<AttachmentStorageOptions> configuration, IWebHostEnvironment environment, ILogger<VisitAttachmentService> logger)
@@ -44,6 +44,9 @@ public sealed class VisitAttachmentService(AppDbContext db, AuditRecorder audit,
 
             var detected = await DetectAsync(temporaryPath, cancellationToken);
             if (detected is null) return new(AttachmentError.UnsupportedType);
+            if (detected.Value.ContentType.StartsWith("image/",StringComparison.OrdinalIgnoreCase) &&
+                await db.VisitAttachments.CountAsync(x=>x.VisitId==visitId&&x.ContentType.StartsWith("image/"),cancellationToken)>=10)
+                return new(AttachmentError.PhotoLimitReached);
             var storedName = $"{Guid.NewGuid():N}{detected.Value.Extension}";
             var finalPath = Path.Combine(RootPath, storedName);
             File.Move(temporaryPath, finalPath);

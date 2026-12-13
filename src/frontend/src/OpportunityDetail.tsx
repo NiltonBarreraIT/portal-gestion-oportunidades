@@ -106,7 +106,7 @@ export default function OpportunityDetail({
     try {
       const detail = await visitApi.getDetail(item.visitId);
       saveBlob(
-        await buildVisitReportPdf(detail),
+        await buildVisitReportPdf(detail,(id)=>visitApi.downloadAttachment(item.visitId,id)),
         `informe-visita-${item.visitId}.pdf`,
       );
     } catch (e) {

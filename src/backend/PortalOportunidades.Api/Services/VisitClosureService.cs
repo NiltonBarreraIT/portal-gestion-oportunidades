@@ -8,7 +8,7 @@ using TaskStatus = PortalOportunidades.Api.Domain.TaskStatus;
 
 namespace PortalOportunidades.Api.Services;
 
-public enum ClosureError { None, NotFound, Forbidden, Invalid, InvalidState, TooEarly, Conflict }
+public enum ClosureError { None, NotFound, Forbidden, Invalid, InvalidState, Conflict }
 public sealed record CloseVisitResult(ClosureError Error, CloseVisitResponse? Response = null, IReadOnlyDictionary<string,string[]>? ValidationErrors = null);
 
 internal sealed class ClosureRejectedException(ClosureError error, IReadOnlyDictionary<string,string[]>? validationErrors = null) : Exception
@@ -52,8 +52,6 @@ public sealed class VisitClosureService(AppDbContext db, IdempotencyService idem
         if (visit is null || visit.SellerId != actor.Id) throw new ClosureRejectedException(ClosureError.NotFound);
         if (visit.Status != VisitStatus.ReportPending) throw new ClosureRejectedException(ClosureError.InvalidState);
         var now = DateTimeOffset.UtcNow;
-        if (visit.EndsAt > now) throw new ClosureRejectedException(ClosureError.TooEarly);
-
         var errors = Validate(request, visit, now);
         if (errors.Count > 0) throw new ClosureRejectedException(ClosureError.Invalid, errors);
 

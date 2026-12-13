@@ -168,7 +168,7 @@ public sealed class VisitClosureTests
     }
 
     [Fact]
-    public async Task Visit_must_have_finished_before_closure()
+    public async Task Explicitly_finished_visit_can_be_closed_before_the_original_scheduled_end()
     {
         await using var factory = new ApiFactory();
         var seeded = await Seed(factory);
@@ -181,7 +181,7 @@ public sealed class VisitClosureTests
 
         var response = await As(factory, "Seller", "future-end").PostAsJsonAsync($"/api/visitas/{seeded.VisitId}/cerrar", Request(seeded));
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Theory]

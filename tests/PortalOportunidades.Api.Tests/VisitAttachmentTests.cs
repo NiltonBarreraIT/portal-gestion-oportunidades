@@ -46,6 +46,24 @@ public sealed class VisitAttachmentTests
         Assert.Equal(HttpStatusCode.Forbidden,(await As(factory,"CommercialManager").PostAsync($"/api/visitas/{visitId}/adjuntos",managerForm)).StatusCode);
     }
 
+    [Fact]
+    public async Task Visit_accepts_at_most_ten_photos()
+    {
+        await using var factory=new ApiFactory();
+        var visitId=SeedStartedVisit(factory);
+        using(var scope=factory.Services.CreateScope())
+        {
+            var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            for(var index=0;index<10;index++)db.VisitAttachments.Add(new VisitAttachment { VisitId=visitId,UploadedById=1,StoredName=$"{Guid.NewGuid():N}.png",OriginalName=$"foto-{index}.png",ContentType="image/png",SizeBytes=12,Sha256=new string((char)('a'+index),64) });
+            await db.SaveChangesAsync();
+        }
+        using var form=Form(new byte[]{0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A,1},"foto-11.png");
+
+        var response=await As(factory,"Seller").PostAsync($"/api/visitas/{visitId}/adjuntos",form);
+
+        Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);
+    }
+
     private static MultipartFormDataContent Form(byte[] bytes,string name){var form=new MultipartFormDataContent();form.Add(new ByteArrayContent(bytes),"file",name);return form;}
     private static HttpClient As(ApiFactory factory,string role){var client=factory.CreateClient();client.DefaultRequestHeaders.Add("X-Demo-Role",role);return client;}
     private static long SeedStartedVisit(ApiFactory factory)

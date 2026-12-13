@@ -352,6 +352,7 @@ visits.MapPost("/{visitId:long}/adjuntos", async (long visitId, HttpContext http
         AttachmentError.Empty=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo está vacío."] }),
         AttachmentError.TooLarge=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo supera el máximo de 10 MB."] }),
         AttachmentError.UnsupportedType=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Solo se permiten imágenes JPEG, PNG y documentos PDF."] }),
+        AttachmentError.PhotoLimitReached=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["La visita admite un máximo de 10 fotografías."] }),
         AttachmentError.InvalidDescription=>Results.ValidationProblem(new Dictionary<string,string[]> { ["description"]=["La descripción no puede superar 500 caracteres."] }),
         AttachmentError.StorageFailure=>ApiProblem.Create(503,"attachment_storage_unavailable","No fue posible guardar el archivo. Inténtalo nuevamente."),
         _=>Results.Created($"/api/visitas/{visitId}/adjuntos/{result.Attachment!.Id}",new VisitAttachmentDto(result.Attachment.Id,result.Attachment.OriginalName,result.Attachment.ContentType,result.Attachment.SizeBytes,result.Attachment.Description,new VisitActorDto(http.Actor().Id,http.Actor().DisplayName),result.Attachment.CreatedAt))
@@ -417,7 +418,6 @@ visits.MapPost("/{visitId:long}/cerrar", async (long visitId, CloseVisitRequest 
         ClosureError.Forbidden=>Results.Forbid(),
         ClosureError.Invalid=>Results.ValidationProblem(result.ValidationErrors?.ToDictionary(x=>x.Key,x=>x.Value)??new Dictionary<string,string[]>()),
         ClosureError.InvalidState=>ApiProblem.Create(409,"visit_not_closable","La visita debe estar pendiente de informe para poder cerrarse."),
-        ClosureError.TooEarly=>ApiProblem.Create(409,"visit_not_finished","La visita todavía no ha finalizado."),
         ClosureError.Conflict=>ApiProblem.Create(409,"concurrent_change","La visita o sus tareas cambiaron. Actualiza el detalle antes de continuar."),
         _=>Results.Ok(result.Response)
     };

@@ -43,7 +43,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var canManageDraft = (visit.Status is VisitStatus.Draft or VisitStatus.ChangesRequested) && VisitAccess.CanManageDraft(actor, visit);
         var canDecide = visit.Status == VisitStatus.PendingApproval && actor.Role is UserRole.CommercialManager or UserRole.Administrator or UserRole.Board;
         var canEditReport = sellerOwns && DateTimeOffset.UtcNow >= visit.StartsAt && operational;
-        var canClose = sellerOwns && visit.Status == VisitStatus.ReportPending && DateTimeOffset.UtcNow >= visit.EndsAt;
+        var canClose = sellerOwns && visit.Status == VisitStatus.ReportPending;
         var canDownloadReport = visit.Status == VisitStatus.Closed;
         var canManageAttendees=sellerOwns&&visit.Status is not (VisitStatus.Closed or VisitStatus.Cancelled or VisitStatus.Rejected);
         var now=DateTimeOffset.UtcNow;

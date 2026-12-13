@@ -3,7 +3,9 @@ import type { VisitDetail } from './api'
 const resolutionLabel:Record<string,string>={Completed:'Completada',Rescheduled:'Reprogramada',Replaced:'Reemplazada',ClosedUnfulfilled:'Cerrada sin cumplir',2:'Completada',3:'Reprogramada',4:'Reemplazada',5:'Cerrada sin cumplir'}
 const chileDate=new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeStyle:'short',timeZone:'America/Santiago'})
 
-export async function buildVisitReportPdf(detail:VisitDetail):Promise<Blob>{
+const dataUrl=(blob:Blob)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})
+
+export async function buildVisitReportPdf(detail:VisitDetail,loadAttachment?:(id:number)=>Promise<Blob>):Promise<Blob>{
  const { jsPDF }=await import('jspdf')
  const doc=new jsPDF({unit:'mm',format:'a4',compress:true}),left=15,right=195,bottom=277,line=5
  let y=18
@@ -22,6 +24,19 @@ export async function buildVisitReportPdf(detail:VisitDetail):Promise<Blob>{
  section('Evidencias y documentos');
  if(!detail.attachments.length)write('No se adjuntaron evidencias.');
  for(const item of detail.attachments)write(`${item.originalName} · ${item.contentType} · ${item.uploadedBy.displayName}${item.description?` · ${item.description}`:''}`)
+ const photos=detail.attachments.filter(item=>item.contentType.startsWith('image/')).slice(0,10)
+ if(loadAttachment&&photos.length){
+  for(let index=0;index<photos.length;index++){
+   const item=photos[index]
+   try{
+    const source=await dataUrl(await loadAttachment(item.id)),properties=doc.getImageProperties(source)
+    doc.addPage();y=18;doc.setTextColor(17,54,47);write(`ANEXO FOTOGRÁFICO ${index+1} DE ${photos.length}`,12,true);doc.setTextColor(40,55,51);write(item.description||item.originalName,10)
+    const maxWidth=right-left,maxHeight=235,ratio=Math.min(maxWidth/properties.width,maxHeight/properties.height),width=properties.width*ratio,height=properties.height*ratio
+    doc.addImage(source,item.contentType==='image/png'?'PNG':'JPEG',left,y,width,height,undefined,'FAST');y+=height+6
+    write(`Archivo: ${item.originalName} · Cargada por ${item.uploadedBy.displayName}`,8)
+   }catch{/* A damaged or unavailable image remains listed without breaking the final report. */}
+  }
+ }
  const pages=doc.getNumberOfPages();for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text(`Informe de visita #${detail.id}`,left,288);doc.text(`Página ${page} de ${pages}`,right,288,{align:'right'})}
  return doc.output('blob')
 }
