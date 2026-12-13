@@ -75,7 +75,7 @@ test("clears only the inherited next action and reports the saved update", async
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({stage:1,nextAction:"Reunión técnica"}));
 });
 
-test("clears the previous next action when changing between active stages", async () => {
+test("replaces the previous next action when moving directly to quote", async () => {
   const opportunity = {
     id: 7, visitId: 4, clientId: 1, clientName: "AMSA Centinela", contactId: 2,
     contactName: "Pedro Leiva", sellerId: 1, sellerName: "Vendedor", title: "Modernización",
@@ -91,7 +91,8 @@ test("clears the previous next action when changing between active stages", asyn
   await user.click(await screen.findByRole("button",{name:"Actualizar seguimiento"}));
   expect(screen.getByLabelText("Próxima acción")).toHaveValue("Validar solución anterior");
   await user.selectOptions(screen.getByLabelText("Etapa"),"4");
-  expect(screen.getByLabelText("Próxima acción")).toHaveValue("");
+  expect(screen.getByLabelText("Próxima acción")).toHaveValue("Preparar solicitud de cotización");
+  expect(screen.getByText("Puedes pasar directamente a cotización cuando el cliente confirma su solicitud.")).toBeVisible();
 });
 
 test("uses the Cotizaciones fields and submits the prefilled opportunity", async () => {

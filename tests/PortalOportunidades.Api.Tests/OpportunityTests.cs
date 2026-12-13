@@ -69,6 +69,21 @@ public sealed class OpportunityTests
         Assert.Equal(HttpStatusCode.BadRequest,(await As(factory,"Seller","lost-reopen").PatchAsJsonAsync($"/api/oportunidades/{opportunity.Id}/seguimiento",new { stage=1,nextAction="Reabrir",followUpAt=DateTimeOffset.UtcNow.AddDays(2),reason=(string?)null,version=lostItem.Version })).StatusCode);
     }
 
+    [Fact]
+    public async Task Detected_opportunity_can_move_directly_to_ready_to_quote()
+    {
+        await using var factory=new ApiFactory();var seeded=await Seed(factory,VisitStatus.Closed);var seller=As(factory,"Seller","direct-quote-create");
+        var created=await seller.PostAsJsonAsync($"/api/oportunidades/desde-visita/{seeded.VisitId}",new { title="Repuesto urgente",description="Cliente solicita cotización",estimatedAmount=(decimal?)null,priority=2,estimatedCloseDate=(string?)null,nextAction="Contactar",followUpAt=DateTimeOffset.UtcNow.AddDays(1),attachmentIds=Array.Empty<long>() });
+        var opportunity=(await created.Content.ReadFromJsonAsync<TrackingResponse>())!;
+
+        var response=await As(factory,"Seller","direct-quote-stage").PatchAsJsonAsync($"/api/oportunidades/{opportunity.Id}/seguimiento",new { stage=4,nextAction="Preparar solicitud de cotización",followUpAt=DateTimeOffset.UtcNow.AddDays(1),reason=(string?)null,version=opportunity.Version });
+
+        Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+        var updated=(await response.Content.ReadFromJsonAsync<TrackingResponse>())!;
+        Assert.Equal(4,updated.Stage);
+        Assert.Contains(updated.StageHistory,x=>x.FromStage==0&&x.ToStage==4);
+    }
+
     private static async Task<(long VisitId,long AttachmentId)> Seed(ApiFactory factory,VisitStatus status)
     {
         using var scope=factory.Services.CreateScope();var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();

@@ -22,7 +22,7 @@ public sealed class IntegrationOutboxProcessorTests
         await db.SaveChangesAsync();
         using var http=new HttpClient(new Handler(_=>new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content=new StringContent("{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"pendiente_asignacion\",\"receivedAt\":\"2026-12-12T20:00:00Z\",\"correlationId\":\"corr-1\",\"replayed\":false}",Encoding.UTF8,"application/json")
+            Content=new StringContent("{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"pendiente_asignacion\",\"receivedAt\":\"Sun, 13 Dec 2026 03:02:05 GMT\",\"correlationId\":\"corr-1\",\"replayed\":false}",Encoding.UTF8,"application/json")
         }));
         var processor=Processor(db,http);
 

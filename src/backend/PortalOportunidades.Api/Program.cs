@@ -612,6 +612,7 @@ static bool CanTransition(OpportunityStage from,OpportunityStage to)
     if(from==to)return true;
     if(from==OpportunityStage.Lost)return false;
     if(to is OpportunityStage.Postponed or OpportunityStage.Lost)return true;
+    if(to==OpportunityStage.ReadyToQuote)return true;
     if(from==OpportunityStage.Postponed)return to is OpportunityStage.Detected or OpportunityStage.Discovery or OpportunityStage.AwaitingInformation or OpportunityStage.Evaluation or OpportunityStage.ReadyToQuote;
     return from switch { OpportunityStage.Detected=>to==OpportunityStage.Discovery,OpportunityStage.Discovery=>to is OpportunityStage.AwaitingInformation or OpportunityStage.Evaluation,OpportunityStage.AwaitingInformation=>to is OpportunityStage.Discovery or OpportunityStage.Evaluation,OpportunityStage.Evaluation=>to is OpportunityStage.AwaitingInformation or OpportunityStage.ReadyToQuote,OpportunityStage.ReadyToQuote=>to==OpportunityStage.Evaluation,_=>false };
 }

@@ -6,6 +6,7 @@ using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
 using PortalOportunidades.Api.Security;
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace PortalOportunidades.Api.Services;
 
@@ -20,6 +21,7 @@ public sealed record MasterSnapshot(string ContractVersion,DateTimeOffset Genera
 public sealed record QuotePortalContact(long? Id,string Name,string Position,string Email,string? Phone);
 public sealed record QuotePortalRequest(string ContractVersion,long OpportunityId,long ClientId,string QuoteType,DateOnly? DueDate,string SellerEmail,string Description,QuotePortalContact Contact);
 public sealed record QuotePortalResponse(string ContractVersion,long InternalId,string Number,string Status,DateTimeOffset ReceivedAt,string CorrelationId,bool Replayed);
+public sealed record QuotePortalWireResponse(string ContractVersion,long InternalId,string Number,string Status,string ReceivedAt,string CorrelationId,bool Replayed);
 public sealed record PortalAuthentication(string ContractVersion,long UserId,string DisplayName,string Email,string AccessRole);
 
 public sealed class QuotesPortalSyncGate
@@ -79,8 +81,11 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);
             throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);
         }
-        return await response.Content.ReadFromJsonAsync<QuotePortalResponse>(cancellationToken)
+        var received=await response.Content.ReadFromJsonAsync<QuotePortalWireResponse>(cancellationToken)
             ?? throw new System.Text.Json.JsonException("Empty quote request response.");
+        if(!DateTimeOffset.TryParse(received.ReceivedAt,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out var receivedAt))
+            throw new System.Text.Json.JsonException("Invalid quote request receivedAt value.");
+        return new QuotePortalResponse(received.ContractVersion,received.InternalId,received.Number,received.Status,receivedAt,received.CorrelationId,received.Replayed);
     }
 
     public async Task<bool> SynchronizeSnapshotAsync(AppDbContext db, CancellationToken cancellationToken)
