@@ -378,6 +378,68 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("idempotency_records", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.IntegrationOutbox", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("OpportunityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OpportunityId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.ToTable("integration_outbox", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_integration_outbox_CorrelationId_length", "length(\"CorrelationId\") BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("CK_integration_outbox_IdempotencyKey_length", "length(\"IdempotencyKey\") BETWEEN 1 AND 200");
+                        });
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Notification", b =>
                 {
                     b.Property<long>("Id")
@@ -474,6 +536,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("QuoteCorrelationId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("QuoteLastError")
                         .HasColumnType("text");
 
                     b.Property<string>("QuoteNumber")
@@ -1023,6 +1088,17 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ActorUser");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.IntegrationOutbox", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Opportunity", "Opportunity")
+                        .WithMany()
+                        .HasForeignKey("OpportunityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Opportunity");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Opportunity", b =>

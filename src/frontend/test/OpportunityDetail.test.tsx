@@ -107,7 +107,7 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
     attachments: [], stageHistory: [],
   };
   vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
-  const submit=vi.spyOn(opportunityApi,"requestQuote").mockResolvedValue({internalId:44,number:"ITS-SOL-004016",status:"pendiente_asignacion",receivedAt:"2026-12-12T20:00:00Z",correlationId:"corr-9",replayed:false});
+  const submit=vi.spyOn(opportunityApi,"requestQuote").mockResolvedValue({internalId:null,number:null,status:"pending",receivedAt:null,correlationId:"corr-9",replayed:false});
   const user=userEvent.setup();
   render(<OpportunityDetail opportunityId={9} onBack={vi.fn()}/>);
   await user.click(await screen.findByRole("button",{name:"Preparar solicitud"}));
@@ -117,5 +117,5 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
   expect((screen.getByLabelText("Requerimiento o comentarios") as HTMLTextAreaElement).value).toContain("Cotizar sensores de pH");
   await user.click(screen.getByRole("button",{name:"Enviar a cotización"}));
   expect(submit).toHaveBeenCalledWith(9,expect.objectContaining({quoteType:"Comercial",contactEmail:"mauricio@cliente.cl",version:2}));
-  expect(await screen.findByText("ITS-SOL-004016")).toBeVisible();
+  expect(await screen.findByText("Pendiente de envío")).toBeVisible();
 });

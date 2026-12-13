@@ -1,0 +1,76 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using PortalOportunidades.Api.Data;
+using PortalOportunidades.Api.Domain;
+using PortalOportunidades.Api.Services;
+
+namespace PortalOportunidades.Api.Tests;
+
+public sealed class IntegrationOutboxProcessorTests
+{
+    [Fact]
+    public async Task Successful_delivery_marks_outbox_received_and_updates_opportunity()
+    {
+        await using var db=Database("outbox-success");
+        var opportunity=Opportunity();
+        db.Opportunities.Add(opportunity);
+        db.IntegrationOutbox.Add(Outbox(opportunity));
+        await db.SaveChangesAsync();
+        using var http=new HttpClient(new Handler(_=>new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content=new StringContent("{\"contractVersion\":\"1.0\",\"internalId\":44,\"number\":\"ITS-SOL-004016\",\"status\":\"pendiente_asignacion\",\"receivedAt\":\"2026-12-12T20:00:00Z\",\"correlationId\":\"corr-1\",\"replayed\":false}",Encoding.UTF8,"application/json")
+        }));
+        var processor=Processor(db,http);
+
+        Assert.True(await processor.ProcessNextAsync(CancellationToken.None));
+
+        var sent=await db.IntegrationOutbox.SingleAsync();
+        Assert.Equal(IntegrationDeliveryStatus.Received,sent.Status);
+        Assert.Equal(1,sent.Attempts);
+        Assert.Equal(44,opportunity.QuoteRequestId);
+        Assert.Equal("ITS-SOL-004016",opportunity.QuoteNumber);
+        Assert.Equal("received",opportunity.QuoteStatus);
+        Assert.Null(opportunity.QuoteLastError);
+        Assert.Single(db.AuditLogs);
+    }
+
+    [Fact]
+    public async Task Temporary_failure_is_persisted_and_scheduled_for_retry()
+    {
+        await using var db=Database("outbox-retry");
+        var opportunity=Opportunity();
+        db.Opportunities.Add(opportunity);
+        db.IntegrationOutbox.Add(Outbox(opportunity));
+        await db.SaveChangesAsync();
+        using var http=new HttpClient(new Handler(_=>throw new HttpRequestException("network unavailable")));
+        var processor=Processor(db,http);
+        var before=DateTimeOffset.UtcNow;
+
+        Assert.True(await processor.ProcessNextAsync(CancellationToken.None));
+
+        var failed=await db.IntegrationOutbox.SingleAsync();
+        Assert.Equal(IntegrationDeliveryStatus.TemporaryError,failed.Status);
+        Assert.Equal(1,failed.Attempts);
+        Assert.True(failed.NextAttemptAt>before);
+        Assert.Equal("temporary_error",opportunity.QuoteStatus);
+        Assert.Equal("Cotizaciones no respondió. El envío se reintentará automáticamente.",opportunity.QuoteLastError);
+    }
+
+    private static AppDbContext Database(string prefix)=>new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"{prefix}-{Guid.NewGuid()}").Options);
+    private static IntegrationOutboxProcessor Processor(AppDbContext db,HttpClient http)=>new(db,new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate()),NullLogger<IntegrationOutboxProcessor>.Instance);
+    private static Opportunity Opportunity()=>new() { Id=9,VisitId=5,ClientId=4,SellerId=3,CreatedById=3,Title="Sensores",Description="Cotizar sensores",Needs="Sensores de presión",NextAction="Enviar cotización",FollowUpAt=DateTimeOffset.UtcNow.AddDays(1),Stage=OpportunityStage.ReadyToQuote };
+    private static IntegrationOutbox Outbox(Opportunity opportunity)
+    {
+        var payload=new QuotePortalRequest("1.0",opportunity.Id,49,"Comercial",null,"seller@example.test","Cotizar sensores",new QuotePortalContact(null,"Mario Ahumada","Ingeniero","mario@cliente.cl",null));
+        return new IntegrationOutbox { Opportunity=opportunity,PayloadJson=JsonSerializer.Serialize(payload),IdempotencyKey="opportunity-9-v1",CorrelationId="corr-1",NextAttemptAt=DateTimeOffset.UtcNow.AddSeconds(-1) };
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> response):HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)=>Task.FromResult(response(request));
+    }
+}

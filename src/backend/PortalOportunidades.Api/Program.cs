@@ -62,9 +62,11 @@ builder.Services.AddScoped<VisitReportService>();
 builder.Services.AddScoped<VisitAttachmentService>();
 builder.Services.AddScoped<VisitDeadlineProcessor>();
 builder.Services.AddScoped<OpportunityFollowUpProcessor>();
+builder.Services.AddScoped<IntegrationOutboxProcessor>();
 builder.Services.AddScoped<VisitClosureService>();
 builder.Services.AddHostedService<VisitDeadlineWorker>();
 builder.Services.AddHostedService<OpportunityFollowUpWorker>();
+builder.Services.AddHostedService<IntegrationOutboxWorker>();
 builder.Services.AddHostedService<DirectorySyncWorker>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 11 * 1024 * 1024);
@@ -493,27 +495,24 @@ opportunities.MapPatch("/{id:long}/seguimiento",async(long id,UpdateOpportunityT
     try{await db.SaveChangesAsync(http.RequestAborted);return Results.Ok(ToOpportunityDto(item));}
     catch(DbUpdateConcurrencyException){return ApiProblem.Create(409,"opportunity_concurrent_update","La oportunidad cambió mientras la editabas. Actualiza la ficha e inténtalo nuevamente.");}
 }).AllowRoles(Seller,CommercialManager,Administrator);
-opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuoteRequest request,HttpContext http,AppDbContext db,QuotesPortalCatalog quotes)=>{
+opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuoteRequest request,HttpContext http,AppDbContext db)=>{
     var actor=http.Actor();
     var item=await db.Opportunities.Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
     if(item is null)return Results.NotFound();
-    if(item.QuoteRequestId.HasValue)return Results.Ok(new QuoteRequestDto(item.QuoteRequestId.Value,item.QuoteNumber!,item.QuoteStatus!,item.QuoteRequestedAt!.Value,item.QuoteCorrelationId!,true));
+    var existing=await db.IntegrationOutbox.AsNoTracking().SingleOrDefaultAsync(x=>x.OpportunityId==item.Id,http.RequestAborted);
+    if(existing is not null)return Results.Ok(new QuoteRequestDto(item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus??"pending",item.QuoteRequestedAt,item.QuoteCorrelationId??existing.CorrelationId,true,item.QuoteLastError));
     if(item.Stage!=OpportunityStage.ReadyToQuote)return ApiProblem.Create(409,"opportunity_not_ready_to_quote","La oportunidad debe estar en la etapa Lista para cotizar.");
     var errors=ValidateQuoteRequest(item,request);
     if(errors.Count>0)return Results.ValidationProblem(errors);
     if(!item.Client!.ExternalId.HasValue)return ApiProblem.Create(409,"client_not_synchronized","El cliente aún no está sincronizado con Cotizaciones.");
     if(string.IsNullOrWhiteSpace(item.Seller?.Email)||item.Seller.Email.EndsWith("@local",StringComparison.OrdinalIgnoreCase))return ApiProblem.Create(409,"seller_identity_not_linked","Vincula el vendedor con su usuario real de Cotizaciones antes de enviar la solicitud.");
     var correlationId=item.QuoteCorrelationId??Guid.NewGuid().ToString("N");
-    try
-    {
-        var response=await quotes.CreateQuoteRequestAsync(new QuotePortalRequest("1.0",item.Id,item.Client.ExternalId.Value,request.QuoteType.Trim(),request.DueDate,item.Seller.Email,request.Description.Trim(),new QuotePortalContact(item.Contact?.ExternalId,request.ContactName.Trim(),request.ContactPosition.Trim(),request.ContactEmail.Trim(),request.ContactPhone?.Trim())), $"opportunity-{item.Id}-v1",correlationId,http.RequestAborted);
-        item.QuoteRequestId=response.InternalId;item.QuoteNumber=response.Number;item.QuoteStatus=response.Status;item.QuoteCorrelationId=response.CorrelationId;item.QuoteRequestedAt=response.ReceivedAt;item.UpdatedAt=DateTimeOffset.UtcNow;item.Version++;
-        db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="opportunity.quote_requested",EntityType="Opportunity",EntityId=item.Id.ToString(),VisitId=item.VisitId,Details=$"Solicitud {response.Number} enviada a Cotizaciones.",CreatedAt=DateTimeOffset.UtcNow });
-        await db.SaveChangesAsync(http.RequestAborted);
-        return Results.Ok(new QuoteRequestDto(response.InternalId,response.Number,response.Status,response.ReceivedAt,response.CorrelationId,response.Replayed));
-    }
-    catch(QuotePortalRequestException exception){var status=exception.StatusCode is 400 or 409 or 422?exception.StatusCode:502;return ApiProblem.Create(status,exception.Code??"quotes_request_rejected",exception.Message??"Cotizaciones rechazó la solicitud.");}
-    catch(Exception exception) when(exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException){return ApiProblem.Create(503,"quotes_portal_unavailable","Cotizaciones no respondió. Puedes reintentar sin crear duplicados.");}
+    var payload=new QuotePortalRequest("1.0",item.Id,item.Client.ExternalId.Value,request.QuoteType.Trim(),request.DueDate,item.Seller.Email,request.Description.Trim(),new QuotePortalContact(item.Contact?.ExternalId,request.ContactName.Trim(),request.ContactPosition.Trim(),request.ContactEmail.Trim(),request.ContactPhone?.Trim()));
+    item.QuoteStatus="pending";item.QuoteCorrelationId=correlationId;item.QuoteLastError=null;item.UpdatedAt=DateTimeOffset.UtcNow;item.Version++;
+    db.IntegrationOutbox.Add(new IntegrationOutbox { OpportunityId=item.Id,PayloadJson=JsonSerializer.Serialize(payload),IdempotencyKey=$"opportunity-{item.Id}-v1",CorrelationId=correlationId,NextAttemptAt=DateTimeOffset.UtcNow });
+    db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="opportunity.quote_queued",EntityType="Opportunity",EntityId=item.Id.ToString(),VisitId=item.VisitId,Details="Solicitud guardada y pendiente de envío a Cotizaciones.",CreatedAt=DateTimeOffset.UtcNow });
+    try{await db.SaveChangesAsync(http.RequestAborted);return Results.Accepted($"/api/oportunidades/{item.Id}",new QuoteRequestDto(null,null,"pending",null,correlationId,false));}
+    catch(DbUpdateConcurrencyException){return ApiProblem.Create(409,"opportunity_concurrent_update","La oportunidad cambió mientras preparabas la solicitud. Actualiza e inténtalo nuevamente.");}
 }).AllowRoles(Seller,CommercialManager,Administrator);
 
 static IQueryable<Notification> RecipientNotifications(AppDbContext db, CurrentActor actor)
@@ -574,7 +573,7 @@ static bool CanTransition(OpportunityStage from,OpportunityStage to)
     return from switch { OpportunityStage.Detected=>to==OpportunityStage.Discovery,OpportunityStage.Discovery=>to is OpportunityStage.AwaitingInformation or OpportunityStage.Evaluation,OpportunityStage.AwaitingInformation=>to is OpportunityStage.Discovery or OpportunityStage.Evaluation,OpportunityStage.Evaluation=>to is OpportunityStage.AwaitingInformation or OpportunityStage.ReadyToQuote,OpportunityStage.ReadyToQuote=>to==OpportunityStage.Evaluation,_=>false };
 }
 static OpportunityDto ToOpportunityDto(Opportunity item)=>BuildOpportunityDto(item,item.Client!,item.Contact,item.Seller);
-static OpportunityDto BuildOpportunityDto(Opportunity item,Client client,Contact? contact,AppUser? seller)=>new(item.Id,item.VisitId,item.ClientId,client.TradeName??client.BusinessName,item.ContactId,contact?.FullName,contact?.Position,contact?.Email,contact?.Phone,item.SellerId,seller?.DisplayName??"Vendedor",item.Title,item.Description,item.Needs,item.EstimatedAmount,item.Priority,item.EstimatedCloseDate,item.Stage,item.NextAction,item.FollowUpAt,item.OutcomeReason,item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus,item.QuoteRequestedAt,item.Version,item.CreatedAt,item.UpdatedAt,item.Attachments.Select(x=>x.VisitAttachment).Where(x=>x is not null).Select(x=>new OpportunityAttachmentDto(x!.Id,x.OriginalName,x.ContentType,x.SizeBytes,x.Description)).ToList(),item.StageHistory.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Select(x=>new OpportunityStageChangeDto(x.Id,x.FromStage,x.ToStage,x.NextAction,x.FollowUpAt,x.Reason,x.ChangedBy?.DisplayName??"Usuario",x.CreatedAt)).ToList());
+static OpportunityDto BuildOpportunityDto(Opportunity item,Client client,Contact? contact,AppUser? seller)=>new(item.Id,item.VisitId,item.ClientId,client.TradeName??client.BusinessName,item.ContactId,contact?.FullName,contact?.Position,contact?.Email,contact?.Phone,item.SellerId,seller?.DisplayName??"Vendedor",item.Title,item.Description,item.Needs,item.EstimatedAmount,item.Priority,item.EstimatedCloseDate,item.Stage,item.NextAction,item.FollowUpAt,item.OutcomeReason,item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus,item.QuoteRequestedAt,item.QuoteLastError,item.Version,item.CreatedAt,item.UpdatedAt,item.Attachments.Select(x=>x.VisitAttachment).Where(x=>x is not null).Select(x=>new OpportunityAttachmentDto(x!.Id,x.OriginalName,x.ContentType,x.SizeBytes,x.Description)).ToList(),item.StageHistory.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Select(x=>new OpportunityStageChangeDto(x.Id,x.FromStage,x.ToStage,x.NextAction,x.FollowUpAt,x.Reason,x.ChangedBy?.DisplayName??"Usuario",x.CreatedAt)).ToList());
 static IResult ClientTaxIdConflict() => ApiProblem.Create(409, "client_tax_id_conflict", "Ya existe un cliente con ese RUT.");
 static IResult VisitNotPending() => ApiProblem.Create(409, "visit_not_pending", "La visita no está pendiente de aprobación.");
 static async Task<IResult> SaveDecision(AppDbContext db, Visit visit)

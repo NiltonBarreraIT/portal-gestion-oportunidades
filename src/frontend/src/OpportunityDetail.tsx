@@ -81,6 +81,12 @@ export default function OpportunityDetail({
       active = false;
     };
   }, [opportunityId]);
+  useEffect(()=>{
+    if(!item||!['pending','temporary_error'].includes(item.quoteStatus||''))return
+    let active=true
+    const timer=window.setTimeout(()=>{opportunityApi.get(opportunityId).then(value=>{if(active){setItem(value);onUpdated?.(value)}}).catch(()=>undefined)},5000)
+    return()=>{active=false;window.clearTimeout(timer)}
+  },[item,opportunityId,onUpdated])
   const downloadEvidence = async (id: number, name: string) => {
     if (!item) return;
     setBusy(`evidence-${id}`);
@@ -116,7 +122,7 @@ export default function OpportunityDetail({
   };
   const requestQuote=async()=>{
     if(!item)return;setBusy("quote");setError("");
-    try { const result=await opportunityApi.requestQuote(item.id,{...quoteForm,dueDate:quoteForm.dueDate||null,contactPhone:quoteForm.contactPhone||null,version:item.version});setItem({...item,quoteRequestId:result.internalId,quoteNumber:result.number,quoteStatus:result.status,quoteRequestedAt:result.receivedAt,version:item.version+1});setQuoteOpen(false); }
+    try { const result=await opportunityApi.requestQuote(item.id,{...quoteForm,dueDate:quoteForm.dueDate||null,contactPhone:quoteForm.contactPhone||null,version:item.version});setItem({...item,quoteRequestId:result.internalId,quoteNumber:result.number,quoteStatus:result.status,quoteRequestedAt:result.receivedAt,quoteLastError:result.lastError,version:item.version+1});setQuoteOpen(false); }
     catch(e){setError(apiErrorMessage(e))}finally{setBusy("")}
   };
   return (
@@ -181,11 +187,11 @@ export default function OpportunityDetail({
           </section>
           <section className="quote-request-panel">
             <div className="quote-request-summary">
-              <div><small>Solicitud de cotización</small><strong>{item.quoteNumber||"Aún no enviada"}</strong><span>{item.quoteStatus?`Estado: ${item.quoteStatus.replaceAll("_"," ")}`:"Usará los datos comerciales de esta oportunidad."}</span></div>
-              {!item.quoteRequestId&&<button type="button" disabled={Number(item.stage)!==4} onClick={()=>setQuoteOpen(!quoteOpen)}>{quoteOpen?"Cancelar":"Preparar solicitud"}</button>}
+              <div><small>Solicitud de cotización</small><strong>{item.quoteNumber||({pending:"Pendiente de envío",temporary_error:"Reintentando envío",validation_error:"Requiere corrección",received:"Recibida"}[item.quoteStatus||""]??"Aún no enviada")}</strong><span>{item.quoteStatus?`Estado: ${{pending:"Pendiente de envío",temporary_error:"Error temporal",validation_error:"Error de validación",received:"Recibida"}[item.quoteStatus]??item.quoteStatus.replaceAll("_"," ")}`:"Usará los datos comerciales de esta oportunidad."}</span>{item.quoteLastError&&<span className="is-overdue">{item.quoteLastError}</span>}</div>
+              {!item.quoteStatus&&<button type="button" disabled={Number(item.stage)!==4} onClick={()=>setQuoteOpen(!quoteOpen)}>{quoteOpen?"Cancelar":"Preparar solicitud"}</button>}
             </div>
-            {Number(item.stage)!==4&&!item.quoteRequestId&&<p className="quote-request-hint">Mueve la oportunidad a “Lista para cotizar” antes de enviarla.</p>}
-            {quoteOpen&&!item.quoteRequestId&&<div className="quote-request-form">
+            {Number(item.stage)!==4&&!item.quoteStatus&&<p className="quote-request-hint">Mueve la oportunidad a “Lista para cotizar” antes de enviarla.</p>}
+            {quoteOpen&&!item.quoteStatus&&<div className="quote-request-form">
               <header><div><h3>Nueva solicitud de cotización</h3><p>Los datos corresponden al formulario del Portal de Cotizaciones.</p></div><aside><span>Oportunidad #{item.id}</span><strong>{item.clientName}</strong><small>{item.title}</small></aside></header>
               <fieldset><legend>Datos de la solicitud</legend><div className="quote-request-grid">
                 <label>Tipo de cotización<select value={quoteForm.quoteType} onChange={e=>setQuoteForm({...quoteForm,quoteType:e.target.value})}><option>Comercial</option><option>Referencial</option><option>Técnica-Comercial</option><option>Técnica</option></select></label>
