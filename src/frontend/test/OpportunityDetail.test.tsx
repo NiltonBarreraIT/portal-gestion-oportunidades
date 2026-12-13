@@ -130,12 +130,16 @@ test("shows synchronized quote status, reason, link and history", async () => {
     quoteRequestId:44,quoteNumber:"ITS-SOL-004016",quoteStatus:"requires_information",
     quoteRemoteChangedAt:"2026-12-13T20:00:00Z",quoteStatusReason:"Falta plano eléctrico",
     quoteUrl:"https://cotizaciones.example.test/quote/44",attachments:[],stageHistory:[],
-    quoteStatusHistory:[{id:1,previousStatus:"received",newStatus:"requires_information",sourceStatus:"requiere_informacion/borrador",reason:"Falta plano eléctrico",remoteChangedAt:"2026-12-13T20:00:00Z",source:"webhook",result:"applied",receivedAt:"2026-12-13T20:00:01Z"}],
+    quoteStatusHistory:[
+      {id:2,previousStatus:"received",newStatus:"requires_information",sourceStatus:"requiere_informacion/borrador",reason:"Evento descartado",remoteChangedAt:"2026-12-13T19:59:00Z",source:"webhook",result:"ignored",receivedAt:"2026-12-13T19:59:01Z"},
+      {id:1,previousStatus:"received",newStatus:"requires_information",sourceStatus:"requiere_informacion/borrador",reason:"Falta plano eléctrico",remoteChangedAt:"2026-12-13T20:00:00Z",source:"webhook",result:"applied",receivedAt:"2026-12-13T20:00:01Z"},
+    ],
   });
   render(<OpportunityDetail opportunityId={9} onBack={vi.fn()}/>);
   expect((await screen.findAllByText("Requiere información")).length).toBeGreaterThan(0);
   expect(screen.queryByText("Lista para cotizar")).not.toBeInTheDocument();
   expect(screen.getAllByText("Falta plano eléctrico").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Evento descartado")).not.toBeInTheDocument();
   expect(screen.getByRole("link",{name:"Abrir en Cotizaciones"})).toHaveAttribute("href","https://cotizaciones.example.test/quote/44");
   expect(screen.queryByRole("textbox",{name:/respuesta/i})).not.toBeInTheDocument();
 });

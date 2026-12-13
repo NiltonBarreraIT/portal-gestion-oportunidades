@@ -126,6 +126,7 @@ export default function OpportunityDetail({
     try { const result=await opportunityApi.requestQuote(item.id,{...quoteForm,dueDate:quoteForm.dueDate||null,contactPhone:quoteForm.contactPhone||null,version:item.version});setItem({...item,quoteRequestId:result.internalId,quoteNumber:result.number,quoteStatus:result.status,quoteRequestedAt:result.receivedAt,quoteLastError:result.lastError,version:item.version+1});setQuoteOpen(false); }
     catch(e){setError(apiErrorMessage(e))}finally{setBusy("")}
   };
+  const appliedQuoteStatusHistory=item?.quoteStatusHistory?.filter(event=>event.result==="applied")??[];
   return (
     <section className="opportunity-detail" aria-label="Detalle de oportunidad">
       <div className="opportunity-detail-nav">
@@ -193,7 +194,7 @@ export default function OpportunityDetail({
               {!item.quoteStatus&&<button type="button" disabled={Number(item.stage)!==4} onClick={()=>setQuoteOpen(!quoteOpen)}>{quoteOpen?"Cancelar":"Preparar solicitud"}</button>}
             </div>
             {item.quoteStatus==="requires_information"&&<p className="quote-request-hint">El cotizador necesita una aclaración. Revisa el motivo y responde directamente en Cotizaciones.</p>}
-            {!!item.quoteStatusHistory?.length&&<details className="quote-status-history"><summary>Historial de sincronización ({item.quoteStatusHistory.length})</summary><ul>{item.quoteStatusHistory.map(event=><li key={event.id}><strong>{{received:"Recibida",in_preparation:"En preparación",requires_information:"Requiere información",issued:"Emitida",rejected:"Rechazada",cancelled:"Cancelada"}[event.newStatus]??event.newStatus}</strong><span>{new Date(event.remoteChangedAt).toLocaleString("es-CL")}</span>{event.reason&&<p>{event.reason}</p>}</li>)}</ul></details>}
+            {!!appliedQuoteStatusHistory.length&&<details className="quote-status-history"><summary>Historial de sincronización ({appliedQuoteStatusHistory.length})</summary><ul>{appliedQuoteStatusHistory.map(event=><li key={event.id}><strong>{{received:"Recibida",in_preparation:"En preparación",requires_information:"Requiere información",issued:"Emitida",rejected:"Rechazada",cancelled:"Cancelada"}[event.newStatus]??event.newStatus}</strong><span>{new Date(event.remoteChangedAt).toLocaleString("es-CL")}</span>{event.reason&&<p>{event.reason}</p>}</li>)}</ul></details>}
             {Number(item.stage)!==4&&!item.quoteStatus&&<p className="quote-request-hint">Mueve la oportunidad a “Lista para cotizar” antes de enviarla.</p>}
             {quoteOpen&&!item.quoteStatus&&<div className="quote-request-form">
               <header><div><h3>Nueva solicitud de cotización</h3><p>Los datos corresponden al formulario del Portal de Cotizaciones.</p></div><aside><span>Oportunidad #{item.id}</span><strong>{item.clientName}</strong><small>{item.title}</small></aside></header>
