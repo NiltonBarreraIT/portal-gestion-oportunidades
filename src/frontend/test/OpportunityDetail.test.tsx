@@ -118,5 +118,23 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
   expect((screen.getByLabelText("Requerimiento o comentarios") as HTMLTextAreaElement).value).toContain("Cotizar sensores de pH");
   await user.click(screen.getByRole("button",{name:"Enviar a cotización"}));
   expect(submit).toHaveBeenCalledWith(9,expect.objectContaining({quoteType:"Comercial",contactEmail:"mauricio@cliente.cl",version:2}));
-  expect(await screen.findByText("Pendiente de envío")).toBeVisible();
+  expect((await screen.findAllByText("Pendiente de envío")).length).toBeGreaterThan(0);
+});
+
+test("shows synchronized quote status, reason, link and history", async () => {
+  vi.spyOn(opportunityApi,"get").mockResolvedValue({
+    id:9,visitId:5,clientId:2,clientName:"Minera",sellerId:1,sellerName:"Ariel",
+    title:"Modernización",description:"Cotizar",needs:"Plano",priority:1,stage:4,
+    nextAction:"Transferida",followUpAt:"2026-12-20T15:00:00Z",version:3,
+    createdAt:"2026-12-12T12:00:00Z",updatedAt:"2026-12-13T20:00:00Z",
+    quoteRequestId:44,quoteNumber:"ITS-SOL-004016",quoteStatus:"requires_information",
+    quoteRemoteChangedAt:"2026-12-13T20:00:00Z",quoteStatusReason:"Falta plano eléctrico",
+    quoteUrl:"https://cotizaciones.example.test/quote/44",attachments:[],stageHistory:[],
+    quoteStatusHistory:[{id:1,previousStatus:"received",newStatus:"requires_information",sourceStatus:"requiere_informacion/borrador",reason:"Falta plano eléctrico",remoteChangedAt:"2026-12-13T20:00:00Z",source:"webhook",result:"applied",receivedAt:"2026-12-13T20:00:01Z"}],
+  });
+  render(<OpportunityDetail opportunityId={9} onBack={vi.fn()}/>);
+  expect((await screen.findAllByText("Requiere información")).length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Falta plano eléctrico").length).toBeGreaterThan(0);
+  expect(screen.getByRole("link",{name:"Abrir en Cotizaciones"})).toHaveAttribute("href","https://cotizaciones.example.test/quote/44");
+  expect(screen.queryByRole("textbox",{name:/respuesta/i})).not.toBeInTheDocument();
 });
