@@ -384,6 +384,8 @@
   position: relative;
 }
 .bell {
+  display: grid;
+  place-items: center;
   position: relative;
   width: 42px;
   height: 42px;
@@ -761,26 +763,45 @@ legend {
   padding: 13px 18px;
   border-radius: 7px;
 }
+.menu-toggle { display: none; }
 @media (max-width: 900px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .sidebar {
-    padding: 15px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 9px 16px;
   }
-  .brand {
-    padding-bottom: 14px;
-  }
-  .sidebar nav {
+  .brand { padding: 0; gap: 9px; }
+  .menu-toggle {
     display: flex;
-    overflow: auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    background: transparent;
+    border: 0;
+    color: white;
+    font-size: 14px;
   }
-  .profile {
-    display: none;
+  .sidebar nav, .sidebar .profile {
+    grid-column: 1 / -1;
+    margin-top: 12px;
   }
+  .sidebar:not(.expanded) :is(nav, .profile) { display: none; }
+  .sidebar nav { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .sidebar .profile { padding: 12px 0 6px; }
+  .demo-profile select { font-size: 16px; min-height: 44px; }
   main {
-    padding: 25px 20px;
+    padding: 20px 16px;
+    min-width: 0;
   }
+  main > header { align-items: center; margin-bottom: 18px; }
+  .header-actions { flex-direction: row-reverse; }
+  .bell { width: 44px; height: 44px; }
+  .notification-popover { max-height: 65dvh; overflow: auto; }
   .work-grid {
     grid-template-columns: 1fr;
   }
@@ -792,24 +813,38 @@ legend {
   }
 }
 @media (max-width: 560px) {
-  header {
-    align-items: flex-start;
-    gap: 12px;
+  main > header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 14px 6px;
   }
-  h1 {
-    font-size: 24px;
-  }
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
+  .header-actions { display: contents; }
+  .header-actions .primary { grid-column: 1 / -1; }
+  h1 { font-size: clamp(21px, 6vw, 24px); }
+  .work-grid { gap: 14px; }
+  .work-grid .panel { padding: 16px; }
+  .heading { flex-wrap: wrap; margin-bottom: 8px; }
+  .heading .link { padding: 0; min-height: 44px; font-size: 14px; }
   .visit {
-    grid-template-columns: 42px 1fr;
+    grid-template-columns: 52px 1fr;
+    gap: 6px 14px;
   }
-  .visit > time,
-  .status,
-  .dots {
-    display: none;
+  .visit .date { grid-area: 1 / 1; }
+  .visit time { grid-area: 2 / 1; font-size: 14px; font-weight: 700; color: var(--green); }
+  .visit .status { justify-self: start; font-size: 12px; }
+  .visit .dots { display: none; }
+  .backdrop { padding: 0; grid-template-columns: minmax(0, 1fr); }
+  .modal { max-height: 100dvh; overscroll-behavior: contain; }
+  .visit-modal, .contact-modal { padding: 18px 16px; }
+  .modal-head button { min-width: 44px; min-height: 44px; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  form, fieldset, form > *, .form-grid > * { min-width: 0; }
+  .app-shell :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+    min-width: 0;
   }
+  .actions :is(.primary, .secondary, .ghost) { min-height: 44px; }
   .actions {
     flex-wrap: wrap;
   }
@@ -1173,6 +1208,8 @@ legend {
   color: #59696d;
 }
 .add-day {
+  background: transparent;
+  border: 0;
   position: absolute;
   right: 8px;
   top: 7px;
@@ -1180,7 +1217,7 @@ legend {
   color: var(--green);
   font-weight: 700;
 }
-.day-cell:hover .add-day {
+.day-cell:hover .add-day, .add-day:focus-visible {
   opacity: 1;
 }
 .week-calendar {
@@ -1354,15 +1391,34 @@ legend {
     width: 100%;
     justify-content: space-between;
   }
+  .period-nav { width: 100%; gap: 4px; }
+  .period-nav h2 { flex: 1; margin: 0; font-size: 17px; text-align: center; }
+  .period-nav button, .view-switch button { min-height: 44px; min-width: 44px; }
+  .calendar-controls { flex-wrap: wrap; }
+  .month-grid, .weekday-row { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .day-cell {
-    min-height: 85px;
-    padding: 7px;
+    min-height: 74px;
+    padding: 4px 1px 0;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+  }
+  .today-cell .day-number { margin: 0 auto; }
+  .day-visits { margin: 4px 0; }
+  .calendar-event b { display: block; }
+  .day-cell .add-day {
+    position: static;
+    margin-top: auto;
+    min-height: 42px;
+    opacity: 1;
+    font-size: 18px;
   }
   .calendar-event {
     display: block;
   }
+  .calendar-event { min-height: 42px; padding: 3px 0; }
   .calendar-event time {
-    display: none;
+    display: block;
   }
   .weekday-row span {
     padding: 8px 5px;

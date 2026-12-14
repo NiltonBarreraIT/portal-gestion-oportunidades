@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import ClientsPage from "./ClientsPage";
 import CalendarPage from "./CalendarPage";
@@ -72,6 +72,8 @@ function Workspace() {
     active: "Inicio",
     editor: null,
   });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState("");
   const [calendarVersion, setCalendarVersion] = useState(0);
   const [opportunityVersion, setOpportunityVersion] = useState(0);
@@ -96,6 +98,7 @@ function Workspace() {
   }, []);
 
   const navigate = (page: AppPage) => {
+    setMenuOpen(false);
     setNavigation((current) =>
       canAccessPage(current.role, page)
         ? { ...current, active: page, review: undefined, detailId: undefined }
@@ -182,7 +185,15 @@ function Workspace() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside
+        className={menuOpen ? "sidebar expanded" : "sidebar"}
+        onKeyDown={(event) => {
+          if (menuOpen && event.key === "Escape") {
+            setMenuOpen(false);
+            menuButton.current?.focus();
+          }
+        }}
+      >
         <div className="brand">
           <span>O</span>
           <div>
@@ -190,10 +201,24 @@ function Workspace() {
             <small>Gestión comercial</small>
           </div>
         </div>
-        <nav>
+        <button
+          ref={menuButton}
+          className="menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="sections"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          {menuOpen ? "Cerrar" : "Menú"}
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path d={menuOpen ? "M4 4l12 12M4 16L16 4" : "M2 5h16M2 10h16M2 15h16"}
+              stroke="currentColor" strokeWidth="1.8" />
+          </svg>
+        </button>
+        <nav id="sections" aria-label="Secciones">
           {pagesForRole(role).map((page) => (
             <button
               key={page}
+              aria-current={active === page ? "page" : undefined}
               className={active === page ? "active" : ""}
               onClick={() => navigate(page)}
             >

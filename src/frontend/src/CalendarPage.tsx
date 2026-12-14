@@ -141,7 +141,9 @@ export default function CalendarPage({
                           </button>
                         ))}
                     </div>
-                    {onNewVisit && <span
+                    {onNewVisit && <button
+                      type="button"
+                      aria-label={`Planificar el ${day} de diciembre`}
                       className="add-day"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -149,7 +151,7 @@ export default function CalendarPage({
                       }}
                     >
                       +
-                    </span>}
+                    </button>}
                   </>
                 )}
               </div>

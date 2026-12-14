@@ -86,7 +86,9 @@ export default function NotificationsPanel({ onOpenVisit,onOpenOpportunity }: { 
   }
   return <div className="notifications" ref={root}>
     <button ref={trigger} className="bell" aria-label={`${unread} notificaciones sin leer`} aria-expanded={open} onClick={() => { if (open) close(); else { setOpen(true); void refresh() } }}>
-      ♢{unread > 0 && <span>{unread}</span>}
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 9a6 6 0 0 1 12 0c0 6 2 6 2 8H4c0-2 2-2 2-8ZM10 20a2.5 2.5 0 0 0 4 0M12 2v1" />
+      </svg>{unread > 0 && <span>{unread}</span>}
     </button>
     {open && <section className="notification-popover">
       <div className="notification-head">
