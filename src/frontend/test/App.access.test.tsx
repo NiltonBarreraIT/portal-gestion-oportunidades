@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../src/App";
 import VisitModal from "../src/VisitModal";
-import { actorApi, clientApi, notificationApi, visitApi } from "../src/api";
+import { actorApi, clientApi, notificationApi, visitApi, taskApi } from "../src/api";
 import type { Client, Visit, VisitDetail } from "../src/api";
 
 const client: Client = {
@@ -42,6 +42,38 @@ function detailFrom(item:Visit):VisitDetail{return {id:item.id,status:item.statu
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+test("Tareas abre la tarea exacta y mantiene el filtro al volver", async () => {
+  stubLists([visit(4)]);
+  const task = { id: 27, title: "Confirmar asistencia", visitId: 15, client: client.businessName,
+    assignee: "Vendedor", overdue: true, inProgress: false, dueAt: "2026-12-01T10:00:00Z" };
+  vi.mocked(visitApi.getDetail).mockResolvedValue({
+    ...detailFrom(visit(4)),
+    tasks: [{ ...task, origin: "Seller", status: "Pending", version: 1, isRequired: false, comments: [], assignee: null }],
+  });
+  const list = vi.spyOn(taskApi, "list").mockResolvedValue({ rows:[task], total:1, page:0, size:12 });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", {name:"Tareas"}));
+  await user.click(screen.getByRole("button", {name:"Vencidas"}));
+  await user.click(await screen.findByRole("button", {name:/Ver tarea en la visita/}));
+  expect(await screen.findByRole("article", {name:task.title})).toHaveFocus();
+  await user.click(screen.getByRole("button", {name:"Cerrar detalle de visita"}));
+  expect(await screen.findByRole("button", {name:"Vencidas"})).toHaveAttribute("aria-pressed","true");
+  expect(list).toHaveBeenLastCalledWith("overdue",0,expect.any(AbortSignal));
+});
+
+test("el calendario conserva el filtro al cerrar el detalle", async () => {
+  stubLists([visit(4)]);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", {name:"Calendario"}));
+  const filter = screen.getByRole("option", {name:"Todas"}).closest("select")!;
+  await user.selectOptions(filter, "Aprobada");
+  await user.click(await screen.findByText(client.businessName));
+  await user.click(await screen.findByRole("button", {name:"Cerrar detalle de visita"}));
+  expect(screen.getByRole("option", {name:"Todas"}).closest("select")).toHaveValue("Aprobada");
 });
 
 test("a seller never sees the approvals navigation or pending-review card", () => {

@@ -31,6 +31,12 @@ Propuesta para seis entregas independientes. La numeración UX convive con las f
 
 ## UX2 · Navegación según el trabajo de cada persona
 
+**Avance local.** Después de Inicio se priorizan Calendario y Tareas para ventas, Aprobaciones y Tareas para gerencia, Oportunidades y Clientes para Directorio, y Clientes y Aprobaciones para Administración. Este orden es una propuesta para el piloto. Se conservan los permisos y nombres de las secciones.
+
+La nueva consulta autenticada `GET /api/tareas` lista tareas pendientes o en curso de visitas aprobadas, en preparación, en ejecución o con informe pendiente. Ventas ve las tareas asignadas a su usuario en sus propias visitas. Los otros tres perfiles ven las del equipo. La lista permite filtrar las vencidas y las que están en curso. Inicio y Tareas abren la visita con la tarea seleccionada. El calendario y la lista de tareas conservan sus filtros al cerrar el detalle.
+
+**Validación pendiente en el piloto.** Confirmar el orden con usuarios de cada perfil y probar los enlaces con sus cuentas reales. La revisión en Edge usó datos simulados a 320, 360 y 1280 píxeles.
+
 - [ ] Ordenar el menú por frecuencia de uso. Priorizar agenda y visitas para ventas, aprobaciones para gerencia, resultados para Directorio y gestión para Administración. Mantener las acciones secundarias autorizadas al alcance.
 - [ ] Corregir el acceso a Tareas. Hoy figura en el menú y en `App.tsx` cae en la vista de Inicio. Darle una lista propia con acceso a la visita correspondiente.
 - [ ] Comprobar que cada opción abre la vista prometida, que volver conserva los filtros y que los enlaces desde notificaciones respetan los permisos.

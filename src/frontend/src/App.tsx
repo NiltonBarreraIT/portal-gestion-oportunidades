@@ -22,6 +22,17 @@ import {
 import type { AppPage, AppRole } from "./access";
 
 import Home from "./Home";
+import TasksPage from "./TasksPage";
+
+const sectionIcons: Record<AppPage, string> = {
+  Inicio: "M3 10 12 3 21 10V21H15V14H9V21H3Z",
+  Calendario: "M3 5H21V21H3Z M7 3V7 M17 3V7 M3 10H21 M7 15H10",
+  Clientes:
+    "M15 21V19A6 6 0 0 0 3 19V21 M13 7A4 4 0 1 1 5 7A4 4 0 1 1 13 7 M17 4Q23 7 17 10 M17 14Q21 15 21 21",
+  Tareas: "M3 6L5 8 9 4 M12 6H21 M3 13L5 15 9 11 M12 13H21 M12 20H21",
+  Aprobaciones: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12 M8 12L11 15 16 9",
+  Oportunidades: "M3 18L10 11 14 15 21 6 M14 6H21V13",
+};
 
 const homeTitles = {
   Seller: "Tu jornada comercial",
@@ -42,12 +53,13 @@ type Navigation = {
   editor: VisitEditor | null;
   review?: { id: number; version: number };
   detailId?: number;
+  taskId?: number;
   opportunityId?: number;
 };
 
 function Workspace() {
   const [
-    { role, active, editor, review, detailId, opportunityId },
+    { role, active, editor, review, detailId, opportunityId, taskId },
     setNavigation,
   ] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
@@ -85,6 +97,7 @@ function Workspace() {
   }, []);
 
   const navigate = (page: AppPage) => {
+    if (menuOpen) menuButton.current?.focus();
     setMenuOpen(false);
     setNavigation((current) =>
       canAccessPage(current.role, page)
@@ -119,9 +132,11 @@ function Workspace() {
       try {
         const detail = await visitApi.getDetail(visit.id);
         setNavigation((current) =>
-          detail.capabilities.canEditPlanning
-            ? { ...current, editor: { visit }, detailId: undefined }
-            : { ...current, editor: null, detailId: visit.id },
+          current.role !== role || current.active !== active
+            ? current
+            : detail.capabilities.canEditPlanning
+              ? { ...current, editor: { visit }, detailId: undefined }
+              : { ...current, editor: null, detailId: visit.id },
         );
       } catch (error) {
         setNotice(apiErrorMessage(error));
@@ -212,6 +227,19 @@ function Workspace() {
               className={active === page ? "active" : ""}
               onClick={() => navigate(page)}
             >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d={sectionIcons[page]} />
+              </svg>
               {page}
             </button>
           ))}
@@ -239,7 +267,6 @@ function Workspace() {
                 onOpenOpportunity={(id) =>
                   setNavigation((current) => ({
                     ...current,
-                    active: "Oportunidades",
                     opportunityId: id,
                   }))
                 }
@@ -272,9 +299,19 @@ function Workspace() {
               setNavigation((current) => ({ ...current, opportunityId: id }))
             }
           />
+        ) : active === "Tareas" ? (
+          <TasksPage
+            key={role}
+            personal={role === "Seller"}
+            refresh={calendarVersion}
+            onOpen={(detailId, taskId) =>
+              setNavigation((current) => ({ ...current, detailId, taskId }))
+            }
+          />
         ) : active === "Calendario" ? (
           <CalendarPage
-            key={`${role}:${calendarVersion}`}
+            key={role}
+            refresh={calendarVersion}
             onNewVisit={
               canCreateVisit(role)
                 ? (date) => openNewVisit({ initialDate: date })
@@ -284,7 +321,7 @@ function Workspace() {
           />
         ) : active === "Aprobaciones" && canReview ? (
           <ApprovalsPage
-            key={review?.version}
+            key={`${role}:${review?.version}`}
             initialVisitId={review?.id}
             onDone={showNotice}
             onApproved={(id) =>
@@ -304,7 +341,7 @@ function Workspace() {
             role={role}
             refresh={`${clock.getTime()}:${calendarVersion}:${opportunityVersion}`}
             review={() => navigate("Aprobaciones")}
-            open={async (key, id) => {
+            open={async (key, id, taskId) => {
               if (key === "correct") {
                 try {
                   const detail = await visitApi.getDetail(id);
@@ -351,7 +388,11 @@ function Workspace() {
               } else if (key === "created" || key === "errors") {
                 setNavigation((current) => ({ ...current, opportunityId: id }));
               } else {
-                setNavigation((current) => ({ ...current, detailId: id }));
+                setNavigation((current) => ({
+                  ...current,
+                  detailId: id,
+                  taskId,
+                }));
               }
             }}
           />
@@ -373,8 +414,13 @@ function Workspace() {
       {detailId !== undefined && (
         <VisitDetailModal
           visitId={detailId}
+          taskId={taskId}
           onClose={() => {
-            setNavigation((current) => ({ ...current, detailId: undefined }));
+            setNavigation((current) => ({
+              ...current,
+              detailId: undefined,
+              taskId: undefined,
+            }));
             setCalendarVersion((version) => version + 1);
           }}
         />

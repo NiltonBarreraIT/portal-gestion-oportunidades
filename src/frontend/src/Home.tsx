@@ -18,7 +18,7 @@ type Props = {
   role: AppRole;
   refresh: string;
   review: () => void;
-  open: (key: HomeGroup["key"], id: number) => void;
+  open: (key: HomeGroup["key"], id: number, taskId?: number) => void;
 };
 
 export default function Home({ role, refresh, review, open }: Props) {
@@ -100,7 +100,7 @@ export default function Home({ role, refresh, review, open }: Props) {
               <strong>{row.client}</strong>
               <span>{row.title}</span>
             </div>
-            <button onClick={() => open(key, row.id)}>{action}</button>
+            <button onClick={() => row.taskId ? open(key, row.id, row.taskId) : open(key, row.id)}>{action}</button>
           </div>
         ))}
         {total > 5 && (

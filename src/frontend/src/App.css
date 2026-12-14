@@ -325,6 +325,11 @@
   gap: 5px;
 }
 .sidebar nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  font-weight: 600;
   border: 0;
   background: transparent;
   color: #b9cac5;
@@ -339,6 +344,12 @@
 }
 .sidebar nav button.active {
   box-shadow: inset 3px 0 #87cbb8;
+}
+@media (min-width: 901px) {
+  .sidebar nav button:nth-child(4) { margin-top: 18px; }
+}
+@media (max-width: 900px) {
+  .sidebar nav button { padding: 10px 6px; gap: 6px; font-size: 14px; }
 }
 .profile {
   margin-top: auto;

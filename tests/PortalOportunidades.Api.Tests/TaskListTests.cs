@@ -1,0 +1,55 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using PortalOportunidades.Api.Data;
+using PortalOportunidades.Api.Domain;
+using TaskState = PortalOportunidades.Api.Domain.TaskStatus;
+
+namespace PortalOportunidades.Api.Tests;
+
+public class TaskListTests
+{
+    [Theory]
+    [InlineData("Seller", 2)]
+    [InlineData("CommercialManager", 4)]
+    [InlineData("Board", 4)]
+    [InlineData("Administrator", 4)]
+    public async Task Pending_tasks_match_the_role_and_link_to_the_visit(string role, int expected)
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Demo-Role", role);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var company = new Client { BusinessName = "Empresa", TaxId = "UX2" };
+        foreach (var seller in new long[] { 1, 2 })
+        foreach (var state in new[] { VisitStatus.Approved, VisitStatus.Cancelled, VisitStatus.Draft })
+        {
+            var visit = new Visit { SellerId = seller, Client = company, Objective = "Visita",
+                Status = state, Location = "Local", PlannedActivities = "" };
+            visit.Tasks.Add(new VisitTask { Title = $"Pendiente {seller}", AssigneeId = seller, DueAt = DateTimeOffset.UtcNow.AddDays(-1) });
+            visit.Tasks.Add(new VisitTask { Title = "En curso", AssigneeId = seller, Status = TaskState.InProgress });
+            visit.Tasks.Add(new VisitTask { Title = "Terminada", AssigneeId = seller, Status = TaskState.Completed });
+            db.Visits.Add(visit);
+        }
+        await db.SaveChangesAsync();
+        var result = await client.GetFromJsonAsync<JsonElement>("/api/tareas?page=99");
+        Assert.Equal(expected, result.GetProperty("total").GetInt32());
+        Assert.Equal(0, result.GetProperty("page").GetInt32());
+        Assert.DoesNotContain("Terminada", result.ToString());
+        if (role == "Seller") Assert.DoesNotContain("Pendiente 2", result.ToString());
+        foreach (var filter in new[] { "overdue", "progress" })
+        {
+            var filtered = await client.GetFromJsonAsync<JsonElement>("/api/tareas?filter=" + filter);
+            Assert.Equal(expected / 2, filtered.GetProperty("total").GetInt32());
+        }
+        if (role is "Seller" or "CommercialManager")
+        {
+            var home = await client.GetFromJsonAsync<JsonElement>("/api/inicio");
+            var tasks = home.GetProperty("groups").EnumerateArray().Single(g => g.GetProperty("key").GetString() == "tasks");
+            var row = tasks.GetProperty("rows")[0];
+            Assert.Equal(result.GetProperty("rows")[0].GetProperty("id").GetInt64(), row.GetProperty("taskId").GetInt64());
+            Assert.Equal(result.GetProperty("rows")[0].GetProperty("visitId").GetInt64(), row.GetProperty("id").GetInt64());
+        }
+    }
+}

@@ -115,9 +115,11 @@ function Accordion({
 
 export default function VisitDetailModal({
   visitId,
+  taskId,
   onClose,
 }: {
   visitId: number;
+  taskId?: number;
   onClose: () => void;
 }) {
   const emptyReport: VisitReportInput = {
@@ -246,9 +248,13 @@ export default function VisitDetailModal({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const selectedTask = useRef<HTMLElement>(null);
   useEffect(() => {
-    closeButton.current?.focus();
-  }, [loading]);
+    if (!loading && selectedTask.current) {
+      selectedTask.current.focus();
+      selectedTask.current.scrollIntoView?.({ block: "center" });
+    } else closeButton.current?.focus();
+  }, [loading, taskId]);
   const groups =
     detail?.tasks.reduce<Record<string, VisitTaskDetail[]>>((all, task) => {
       const key = String(task.origin);
@@ -1410,7 +1416,10 @@ export default function VisitDetailModal({
                       const currentStatus =
                         taskStatus[String(task.status)] || String(task.status);
                       return (
-                        <article className="detail-task" key={task.id}>
+                        <article className="detail-task" key={task.id}
+                          ref={task.id === taskId ? selectedTask : undefined}
+                          tabIndex={task.id === taskId ? -1 : undefined}
+                          aria-label={task.id === taskId ? task.title : undefined}>
                           <div className="task-card-head">
                             <div>
                               <strong>{task.title}</strong>

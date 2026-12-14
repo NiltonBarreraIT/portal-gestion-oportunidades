@@ -4,7 +4,7 @@ import { canAccessPage, canCreateVisit, canEditVisit, pagesForRole } from "../sr
 describe("frontend permissions", () => {
   test("sellers can navigate to their workspace but cannot access approvals", () => {
     expect(pagesForRole("Seller")).toEqual([
-      "Inicio", "Calendario", "Clientes", "Tareas", "Oportunidades",
+      "Inicio", "Calendario", "Tareas", "Clientes", "Oportunidades",
     ]);
     expect(canAccessPage("Seller", "Aprobaciones")).toBe(false);
     expect(canCreateVisit("Seller")).toBe(true);

@@ -11,7 +11,12 @@ const managerPages = [
 ] as const;
 export type AppPage = (typeof managerPages)[number];
 
-const sellerPages = managerPages.filter((page) => page !== "Aprobaciones");
+const menus: Record<AppRole, readonly AppPage[]> = {
+  Seller: ["Inicio", "Calendario", "Tareas", "Clientes", "Oportunidades"],
+  CommercialManager: ["Inicio", "Aprobaciones", "Tareas", "Calendario", "Oportunidades", "Clientes"],
+  Board: ["Inicio", "Oportunidades", "Clientes", "Calendario", "Tareas", "Aprobaciones"],
+  Administrator: ["Inicio", "Clientes", "Aprobaciones", "Oportunidades", "Calendario", "Tareas"],
+};
 const landingPages: readonly AppPage[] = ["Inicio"];
 
 export function isAppRole(role: unknown): role is AppRole {
@@ -20,7 +25,7 @@ export function isAppRole(role: unknown): role is AppRole {
 
 export function pagesForRole(role: unknown): readonly AppPage[] {
   if (!isAppRole(role)) return landingPages;
-  return role === "Seller" ? sellerPages : managerPages;
+  return menus[role];
 }
 
 export function canAccessPage(role: unknown, page: AppPage): boolean {

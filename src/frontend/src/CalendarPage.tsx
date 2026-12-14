@@ -21,31 +21,40 @@ const dateKey = (value: string) => new Date(value).toLocaleDateString('en-CA',{t
 const chileHour = (value:string) => Number(new Intl.DateTimeFormat('en-US',{hour:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'}).format(new Date(value)));
 
 export default function CalendarPage({
+  refresh = 0,
   onNewVisit,
   onOpenVisit,
 }: {
   onNewVisit?: (date: string) => void;
+  refresh?: number;
   onOpenVisit: (visit: Visit) => void;
 }) {
   const [mode, setMode] = useState<"month" | "week">("month"),
-    [items, setItems] = useState<Visit[]>([]),
-    [loadError, setLoadError] = useState(""),
+    [result, setResult] = useState<{refresh:number; items:Visit[]; error?:string}>(),
     [filter, setFilter] = useState("Todas");
+  const loadError = result?.refresh === refresh ? result.error : undefined;
   useEffect(() => {
+    let current = true;
     visitApi
       .list()
-      .then(setItems)
+      .then(items => {
+        if (!current) return;
+        setResult({refresh, items});
+      })
       .catch((error) => {
-        setItems([]);
-        setLoadError(apiErrorMessage(error));
+        if (!current) return;
+        setResult({refresh, items:[], error:apiErrorMessage(error)});
       });
-  }, []);
+    return () => { current = false; };
+  }, [refresh]);
   const visible = useMemo(
-    () =>
-      filter === "Todas"
-        ? items
-        : items.filter((v) => statusName(v.status) === filter),
-    [items, filter],
+    () => {
+      if (result?.refresh !== refresh) return [];
+      return filter === "Todas"
+        ? result.items
+        : result.items.filter((v) => statusName(v.status) === filter);
+    },
+    [result, refresh, filter],
   );
   const days = Array.from({ length: 35 }, (_, i) => {
     const day = i;
@@ -67,7 +76,7 @@ export default function CalendarPage({
           <button className="today">Hoy</button>
         </div>
         <div className="calendar-controls">
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select aria-label="Estado de la visita" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option>Todas</option>
             <option>Aprobada</option>
             <option>Pendiente</option>
