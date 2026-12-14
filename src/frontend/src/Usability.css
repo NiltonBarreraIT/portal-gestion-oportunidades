@@ -103,3 +103,12 @@ body:has([aria-modal="true"]) {
     transition-duration: 0s;
   }
 }
+
+.date-time-24 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.date-time-24 label { flex: 1 1 145px; min-width: 0; }
+.date-time-24 input { width: 100%; min-width: 0; }

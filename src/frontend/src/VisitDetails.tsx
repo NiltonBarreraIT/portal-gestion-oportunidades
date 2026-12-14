@@ -2,6 +2,7 @@ import type { Visit } from "./api";
 
 const dateTime = new Intl.DateTimeFormat("es-CL", {
   dateStyle: "medium",
+  hourCycle: "h23",
   timeStyle: "short",
   timeZone: "America/Santiago",
 });

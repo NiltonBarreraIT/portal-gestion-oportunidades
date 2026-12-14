@@ -1,7 +1,7 @@
 import type { VisitDetail } from './api'
 
 const resolutionLabel:Record<string,string>={Completed:'Completada',Rescheduled:'Reprogramada',Replaced:'Reemplazada',ClosedUnfulfilled:'Cerrada sin cumplir',2:'Completada',3:'Reprogramada',4:'Reemplazada',5:'Cerrada sin cumplir'}
-const chileDate=new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeStyle:'short',timeZone:'America/Santiago'})
+const chileDate=new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeStyle:'short',hourCycle:'h23',timeZone:'America/Santiago'})
 
 const dataUrl=(blob:Blob)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})
 

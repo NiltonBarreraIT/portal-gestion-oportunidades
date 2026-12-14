@@ -1,5 +1,5 @@
 import type { Opportunity, VisitDetail } from "./api";
-import { fromChileFormParts, toChileFormParts } from "./visitDateTime";
+import { validTime24, fromChileFormParts, toChileFormParts } from "./visitDateTime";
 
 export const stageNames = [
   "Detected",
@@ -68,7 +68,7 @@ export function chileInput(value: string) {
 }
 export function followUpUtc(value: string) {
   const [date, time] = value.split("T");
-  if (!date || !time) return null;
+  if (!date || !time || !validTime24(time)) return null;
   const iso = fromChileFormParts(date, time);
   return chileInput(iso) === value ? iso : null;
 }

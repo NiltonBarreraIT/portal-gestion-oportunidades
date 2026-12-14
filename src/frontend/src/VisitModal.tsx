@@ -1,3 +1,4 @@
+import { Time24 } from "./Time24";
 import {useDialogFocus} from "./useDialogFocus";
 import "./VisitPlan.css";
 import { AccountKey } from "./accountKey";
@@ -19,7 +20,7 @@ import type {
 } from "./api";
 import { canEditVisit, visitNotEditableMessage } from "./access";
 import type { AppRole } from "./access";
-import { fromChileFormParts, toChileFormParts } from "./visitDateTime";
+import { validTime24, fromChileFormParts, toChileFormParts } from "./visitDateTime";
 
 type Props = {
   decisionNote?: string | null;
@@ -397,6 +398,8 @@ export default function VisitModal({
     if (!date) return fail(1, "Indica la fecha.", "date");
     if (!start) return fail(1, "Indica la hora de inicio.", "start");
     if (!end) return fail(1, "Indica la hora de término.", "end");
+    if (!validTime24(start)) return fail(1, "Usa el formato de 24 horas, por ejemplo 09:30.", "start");
+    if (!validTime24(end)) return fail(1, "Usa el formato de 24 horas, por ejemplo 15:30.", "end");
     if (end <= start)
       return fail(
         1,
@@ -826,7 +829,7 @@ export default function VisitModal({
                   <>
                     <p className="plan-context">
                       {selected?.tradeName || selected?.businessName} · Hora de
-                      Santiago
+                      Santiago (24 h). Escribe 1530 para indicar las 15:30.
                     </p>
                     <div className="form-grid">
                       <div>
@@ -846,12 +849,11 @@ export default function VisitModal({
                         <div>
                           <label>
                             Desde
-                            <input
-                              type="time"
+                            <Time24
                               required
                               {...fieldProps("start")}
                               value={start}
-                              onChange={(e) => setStart(e.target.value)}
+                              onValue={setStart}
                             />
                           </label>
                           {warning("start")}
@@ -859,12 +861,11 @@ export default function VisitModal({
                         <div>
                           <label>
                             Hasta
-                            <input
-                              type="time"
+                            <Time24
                               required
                               {...fieldProps("end")}
                               value={end}
-                              onChange={(e) => setEnd(e.target.value)}
+                              onValue={setEnd}
                             />
                           </label>
                           {warning("end")}

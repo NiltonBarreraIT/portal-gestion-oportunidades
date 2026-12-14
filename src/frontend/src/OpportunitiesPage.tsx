@@ -22,6 +22,7 @@ const when = (value: string) =>
     timeZone:"America/Santiago",
     day: "2-digit",
     month: "short",
+    hourCycle: "h23",
     hour: "2-digit",
     minute: "2-digit",
   });

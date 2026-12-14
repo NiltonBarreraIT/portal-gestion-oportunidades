@@ -1,3 +1,4 @@
+import { DateTime24 } from "./Time24";
 import { useEffect, useRef, useState } from "react";
 import {
   apiErrorMessage,
@@ -6,7 +7,7 @@ import {
   type VisitReportInput,
   type TaskResolutionInput,
 } from "./api";
-import { fromChileFormParts, toChileFormParts } from "./visitDateTime";
+import { validTime24, fromChileFormParts, toChileFormParts } from "./visitDateTime";
 import "./VisitGuide.css";
 
 const labels = {
@@ -47,6 +48,7 @@ const fields = [
 function dueAt(when: string) {
   if (!when) return null;
   const [date, time] = when.split("T");
+  if (!date || !time || !validTime24(time)) return null;
   const iso = fromChileFormParts(date, time);
   const shown = toChileFormParts(iso);
   return shown.date === date && shown.time === time ? iso : null;
@@ -303,17 +305,11 @@ export default function VisitClosurePanel({
                   </label>
                 )}
                 {item.status === "Rescheduled" && (
-                  <label>
-                    Nueva fecha y hora de Santiago
-                    <input
-                      aria-label={"Nueva fecha de " + task.title}
-                      type="datetime-local"
-                      value={item.when}
-                      onChange={(e) =>
-                        update(task.id, { when: e.target.value })
-                      }
-                    />
-                  </label>
+                  <DateTime24
+                    label={"Nueva fecha de " + task.title}
+                    value={item.when}
+                    onValue={(when) => update(task.id, { when })}
+                  />
                 )}
                 {missing(item, now) && <small>{missing(item, now)}</small>}
               </article>

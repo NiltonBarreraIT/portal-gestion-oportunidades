@@ -9,6 +9,7 @@ const date = new Intl.DateTimeFormat("es-CL", {
   day: "numeric",
   month: "short",
   year: "numeric",
+  hourCycle: "h23",
   hour: "2-digit",
   minute: "2-digit",
 });

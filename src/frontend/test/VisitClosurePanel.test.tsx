@@ -78,8 +78,9 @@ test("precarga el informe y guía la resolución obligatoria", async () => {
   expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
   await user.type(
     screen.getByLabelText("Nueva fecha de Revisar equipo"),
-    "2099-12-20T10:00",
+    "2099-12-20",
   );
+  await user.type(screen.getByLabelText("Hora (24 h)"), "1000");
   expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
 });
 
@@ -174,10 +175,11 @@ test("reprograma en hora de Santiago y al fallar la recarga no vuelve a cerrar",
     "Nueva cita",
   );
   const date = screen.getByLabelText("Nueva fecha de Revisar equipo");
-  await user.type(date, "2020-07-21T10:00");
+  await user.type(date, "2020-07-21");
+  await user.type(screen.getByLabelText("Hora (24 h)"), "1000");
   expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
   await user.clear(date);
-  await user.type(date, "2099-07-21T10:00");
+  await user.type(date, "2099-07-21");
   await next();
   expect(screen.getByText(/Nueva cita/)).toBeVisible();
   await user.click(screen.getByRole("checkbox"));

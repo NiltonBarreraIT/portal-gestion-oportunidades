@@ -1,3 +1,4 @@
+import { DateTime24 } from "./Time24";
 import {useDialogFocus} from "./useDialogFocus";
 import {suggestedFields,quoteState,quoteLabel,followUpUtc,chileInput} from "./commercialFlow";
 import "./CommercialFlow.css";
@@ -26,6 +27,7 @@ import { optimizeUploadImage } from "./imageOptimization";
 
 const dateTime = new Intl.DateTimeFormat("es-CL", {
   dateStyle: "medium",
+  hourCycle: "h23",
   timeStyle: "short",
   timeZone: "America/Santiago",
 });
@@ -933,14 +935,11 @@ export default function VisitDetailModal({
                                 placeholder="Ej. Confirmar especificaciones con el cliente"
                               />
                             </label>
-                            <label>
-                              Seguimiento (hora de Santiago)
-                              <input
-                                type="datetime-local"
-                                value={opportunity.followUpAt}
-                                onChange={(e) => setOpportunity({...opportunity,followUpAt:e.target.value})}
-                              />
-                            </label>
+                            <DateTime24
+                              label="Seguimiento (hora de Santiago)"
+                              value={opportunity.followUpAt}
+                              onValue={(followUpAt) => setOpportunity({...opportunity, followUpAt})}
+                            />
                           </div>
                           <label>
                             Descripción

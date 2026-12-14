@@ -1,3 +1,5 @@
+import { DateTime24 } from "./Time24";
+import { chileStamp } from "./visitDateTime";
 import {
   chileInput,
   followUpUtc,
@@ -404,15 +406,13 @@ export default function OpportunityDetail({
                   <strong>{item.nextAction}</strong>
                   <span
                     className={
-                      new Date(item.followUpAt).getTime() < now
+                      item.followUpAt && new Date(item.followUpAt).getTime() < now
                         ? "is-overdue"
                         : ""
                     }
                   >
                     Seguimiento:{" "}
-                    {new Date(item.followUpAt).toLocaleString("es-CL", {
-                      timeZone: "America/Santiago",
-                    })}
+                    {chileStamp(item.followUpAt)}
                   </span>
                 </div>
                 {!readOnly && stage !== 6 && !quoteOpen && (
@@ -488,19 +488,11 @@ export default function OpportunityDetail({
                           }
                         />
                       </label>
-                      <label>
-                        Fecha de seguimiento (Santiago)
-                        <input
-                          type="datetime-local"
-                          value={tracking.followUpAt}
-                          onChange={(e) =>
-                            setTracking({
-                              ...tracking,
-                              followUpAt: e.target.value,
-                            })
-                          }
-                        />
-                      </label>
+                      <DateTime24
+                        label="Fecha de seguimiento (Santiago)"
+                        value={tracking.followUpAt}
+                        onValue={(followUpAt) => setTracking({ ...tracking, followUpAt })}
+                      />
                     </>
                   )}
                   {(tracking.stage === 5 || tracking.stage === 6) && (
@@ -565,10 +557,7 @@ export default function OpportunityDetail({
                 {item.quoteRemoteChangedAt && (
                   <span>
                     Actualizada:{" "}
-                    {new Date(item.quoteRemoteChangedAt).toLocaleString(
-                      "es-CL",
-                      { timeZone: "America/Santiago" },
-                    )}
+                    {chileStamp(item.quoteRemoteChangedAt)}
                   </span>
                 )}
                 {item.quoteStatusReason && (
@@ -659,9 +648,7 @@ export default function OpportunityDetail({
                         }[event.newStatus] ?? event.newStatus}
                       </strong>
                       <span>
-                        {new Date(event.remoteChangedAt).toLocaleString(
-                          "es-CL",
-                        )}
+                        {chileStamp(event.remoteChangedAt)}
                       </span>
                       {event.reason && <p>{event.reason}</p>}
                     </li>
@@ -890,9 +877,9 @@ export default function OpportunityDetail({
                       )}
                       <small>
                         {change.changedByName} ·{" "}
-                        {new Date(change.createdAt).toLocaleString("es-CL")} ·
+                        {chileStamp(change.createdAt)} ·
                         seguimiento{" "}
-                        {new Date(change.followUpAt).toLocaleString("es-CL")}
+                        {chileStamp(change.followUpAt)}
                       </small>
                     </div>
                   </li>

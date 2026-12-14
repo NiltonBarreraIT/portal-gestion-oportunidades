@@ -35,3 +35,19 @@ export function fromChileFormParts(date:string,time:string){
   }
   return new Date(candidate).toISOString()
 }
+
+export function validTime24(value: string) {
+  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+const stamp = new Intl.DateTimeFormat("es-CL", {
+  timeZone: "America/Santiago",
+  dateStyle: "short",
+  timeStyle: "short",
+  hourCycle: "h23",
+})
+
+export function chileStamp(value?: string | null) {
+  const instant = value ? Date.parse(value) : NaN
+  return Number.isFinite(instant) ? stamp.format(instant) : "Sin fecha"
+}

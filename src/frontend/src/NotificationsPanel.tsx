@@ -98,7 +98,7 @@ export default function NotificationsPanel({ onOpenVisit,onOpenOpportunity }: { 
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="notification-list">{items.map(item =>
         <button key={item.id} className={item.readAt ? 'notification-item read' : 'notification-item'} disabled={opening} onClick={() => activate(item)}>
-          <i/><span><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.createdAt).toLocaleString('es-CL', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}</small></span>
+          <i/><span><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.createdAt).toLocaleString('es-CL', {day:'numeric', month:'short', timeZone:'America/Santiago', hourCycle:'h23', hour:'2-digit', minute:'2-digit'})}</small></span>
         </button>
       )}{!items.length && !error && <div className="empty">No tienes notificaciones.</div>}</div>
     </section>}

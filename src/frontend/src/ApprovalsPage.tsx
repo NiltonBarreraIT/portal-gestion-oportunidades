@@ -171,6 +171,7 @@ export default function ApprovalsPage({
                   <small>
                     Hora:{" "}
                     {new Date(v.startsAt).toLocaleTimeString("es-CL", {
+                      hourCycle: "h23",
                       hour: "2-digit",
                       minute: "2-digit",
                       timeZone: "America/Santiago",
