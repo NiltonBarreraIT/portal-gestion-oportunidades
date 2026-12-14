@@ -69,6 +69,14 @@ El cierre comienza con resultado y actividades. El resto del informe es opcional
 
 ## UX5 · Continuidad entre tareas, oportunidades y cotizaciones
 
+**Avance local.** La visita cerrada permite terminar sin registrar una oportunidad. Cuando se detectó una necesidad, el formulario propone título, descripción y próxima acción editables. Se heredan cliente, contacto y vendedor de la visita. Solo se vinculan los documentos seleccionados. Los reintentos del mismo formulario usan la misma clave de creación.
+
+En Tareas, «Después del cierre» muestra los seguimientos registrados al cerrar, con visita de origen, responsable y vencimiento. Esta vista es de consulta para preservar el informe y sus resoluciones.
+
+La ficha permite revisar el paso a «Lista para cotizar» y guardar el seguimiento antes de preparar la solicitud. La fecha de entrega se completa por separado del cierre comercial estimado. Si ya existe una solicitud, se muestra su estado y se puede volver a consultar el último registro local sincronizado. Directorio conserva acceso de consulta.
+
+**Pendiente para el piloto.** Probar con cuentas reales y el portal de Cotizaciones conectado. Confirmar recepción, cambios remotos, tiempos de sincronización y acceso al enlace de la solicitud. La revisión local en Edge usó datos simulados a 360 y 1280 píxeles.
+
 - [ ] Desde la visita cerrada, ofrecer crear una oportunidad cuando haya una necesidad o finalizar sin crearla. Reutilizar cliente, contacto y antecedentes disponibles, con revisión previa.
 - [ ] Vincular tareas con su origen, responsable y vencimiento. Desde la oportunidad, mostrar la solicitud de cotización existente antes de ofrecer otra.
 - [ ] Probar un cierre sin oportunidad y otro con solicitud. Comprobar que reintentar tras un fallo no duplica registros. Validar los estados remotos con la fase 10 y distinguir una actualización pendiente de un rechazo.

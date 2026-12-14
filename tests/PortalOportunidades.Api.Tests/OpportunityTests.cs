@@ -82,6 +82,24 @@ public sealed class OpportunityTests
         var updated=(await response.Content.ReadFromJsonAsync<TrackingResponse>())!;
         Assert.Equal(4,updated.Stage);
         Assert.Contains(updated.StageHistory,x=>x.FromStage==0&&x.ToStage==4);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Clients.SingleAsync(x=>x.Id==1)).ExternalId = 48;
+            await db.SaveChangesAsync();
+        }
+        var quote = new { quoteType="Comercial", description="Repuesto urgente", contactName="Pedro Soto",
+            contactPosition="Compras", contactEmail="pedro@example.test", version=updated.Version };
+        var path = $"/api/oportunidades/{updated.Id}/solicitar-cotizacion";
+        var first = await seller.PostAsJsonAsync(path,quote);
+        var repeated = await seller.PostAsJsonAsync(path,quote);
+        Assert.Equal(HttpStatusCode.Accepted,first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK,repeated.StatusCode);
+        var result = await repeated.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.True(result.GetProperty("replayed").GetBoolean());
+        using var check = factory.Services.CreateScope();
+        Assert.Equal(1,await check.ServiceProvider.GetRequiredService<AppDbContext>()
+            .IntegrationOutbox.CountAsync(x=>x.OpportunityId==updated.Id));
     }
 
     [Fact]

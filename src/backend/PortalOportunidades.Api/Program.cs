@@ -615,6 +615,8 @@ opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuot
     if(item is null)return Results.NotFound();
     var existing=await db.IntegrationOutbox.AsNoTracking().SingleOrDefaultAsync(x=>x.OpportunityId==item.Id,http.RequestAborted);
     if(existing is not null)return Results.Ok(new QuoteRequestDto(item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus??"pending",item.QuoteRequestedAt,item.QuoteCorrelationId??existing.CorrelationId,true,item.QuoteLastError));
+    if(item.QuoteRequestId.HasValue || item.QuoteRequestedAt.HasValue || !string.IsNullOrWhiteSpace(item.QuoteNumber) || !string.IsNullOrWhiteSpace(item.QuoteStatus))
+        return ApiProblem.Create(409,"quote_already_linked","Esta oportunidad ya tiene una solicitud. Actualiza la ficha para consultar su estado.");
     if(item.Stage!=OpportunityStage.ReadyToQuote)return ApiProblem.Create(409,"opportunity_not_ready_to_quote","La oportunidad debe estar en la etapa Lista para cotizar.");
     var errors=ValidateQuoteRequest(item,request);
     if(errors.Count>0)return Results.ValidationProblem(errors);

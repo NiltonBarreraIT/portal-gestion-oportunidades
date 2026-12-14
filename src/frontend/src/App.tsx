@@ -418,6 +418,8 @@ function Workspace() {
       )}
       {detailId !== undefined && (
         <VisitDetailModal
+          readOnlyCommercial={role === "Board"}
+          onCommercialChange={() => setOpportunityVersion(version=>version+1)}
           visitId={detailId}
           startClosure={startClosure}
           taskId={taskId}
@@ -447,6 +449,7 @@ function Workspace() {
             onMouseDown={(e) => e.stopPropagation()}
           >
             <OpportunityDetail
+              readOnly={role === "Board"}
               opportunityId={opportunityId}
               onUpdated={() => setOpportunityVersion((version) => version + 1)}
               onBack={() =>

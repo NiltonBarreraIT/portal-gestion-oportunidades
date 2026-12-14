@@ -1,3 +1,5 @@
+import {suggestedFields,quoteState,quoteLabel,followUpUtc,chileInput} from "./commercialFlow";
+import "./CommercialFlow.css";
 import { guide } from "./visitGuide";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -26,7 +28,7 @@ const dateTime = new Intl.DateTimeFormat("es-CL", {
   timeStyle: "short",
   timeZone: "America/Santiago",
 });
-const defaultFollowUp=()=>{const date=new Date(Date.now()+24*60*60*1000),offset=date.getTimezoneOffset();return new Date(date.getTime()-offset*60000).toISOString().slice(0,16)};
+const defaultFollowUp=()=>chileInput(new Date(Date.now()+86400000).toISOString());
 const originLabel: Record<string, string> = {
   0: "Tareas del vendedor",
   1: "Tareas de aprobación",
@@ -44,6 +46,7 @@ const taskStatus: Record<string, string> = {
   Pending: "Pending",
   InProgress: "InProgress",
   Completed: "Completed",
+  Rescheduled:"Reprogramada",Replaced:"Reemplazada",ClosedUnfulfilled:"Cerrada sin cumplir",Cancelled:"Anulada",
 };
 const taskOptions = [
   ["Pending", "Pendiente"],
@@ -96,11 +99,15 @@ export default function VisitDetailModal({
   visitId,
   taskId,
   startClosure=false,
+  readOnlyCommercial=false,
+  onCommercialChange,
   onClose,
 }: {
   visitId: number;
   taskId?: number;
   startClosure?:boolean;
+  readOnlyCommercial?:boolean;
+  onCommercialChange?:()=>void;
   onClose: () => void;
 }) {
   const emptyReport: VisitReportInput = {
@@ -116,6 +123,7 @@ export default function VisitDetailModal({
     [notice, setNotice] = useState(""),
     [loading, setLoading] = useState(true),
     [closureOpen, setClosureOpen] = useState(false);
+  const creating=useRef(false);
   const closureDirty=useRef(false);
   const closureBusy=useRef(false);
   const leaveClosure=()=>{
@@ -124,7 +132,7 @@ export default function VisitDetailModal({
     closureDirty.current=false;
     setClosureOpen(false);
   };
-  const exitDetail=()=>closureOpen?leaveClosure():onClose();
+  const exitDetail=()=>{if(!creating.current){if(closureOpen)leaveClosure();else onClose()}};
   const [taskComments, setTaskComments] = useState<Record<number, string>>({}),
     [generalComment, setGeneralComment] = useState(""),
     [boardTask, setBoardTask] = useState(""),
@@ -140,6 +148,10 @@ export default function VisitDetailModal({
   const [previewAttachment, setPreviewAttachment] = useState<
     VisitDetail["attachments"][number] | null
   >(null);
+  const [links,setLinks]=useState<"loading"|"ready"|"failed">("loading");
+  const [linkRetry,setLinkRetry]=useState(0);
+  const creationKey=useRef<string | null>(null);
+
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]),
     [opportunityOpen, setOpportunityOpen] = useState(false),
     [opportunityDetailId, setOpportunityDetailId] = useState<number | null>(
@@ -225,13 +237,13 @@ export default function VisitDetailModal({
     opportunityApi
       .list({ visitId })
       .then((value) => {
-        if (active) setOpportunities(value);
+        if (active) {setOpportunities(value);setLinks("ready");}
       })
-      .catch(() => {});
+      .catch(() => {if(active)setLinks("failed")});
     return () => {
       active = false;
     };
-  }, [visitId]);
+  }, [visitId,linkRetry]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !previewAttachment) exitDetail();
@@ -263,10 +275,15 @@ export default function VisitDetailModal({
   const openOpportunityForm = () => {
     setError("");
     setNotice("");
-    setOpportunity((current) => ({ ...current, attachmentIds: [] }));
+    if(!detail || links!=="ready")return;
+    if(!creationKey.current) {
+      creationKey.current=globalThis.crypto?.randomUUID?.() || "opportunity-"+detail.id+"-"+Date.now();
+      setOpportunity(current=>({...current,...suggestedFields(detail), followUpAt:defaultFollowUp()}));
+    }
     setOpportunityOpen(true);
   };
   const closeOpportunityForm = () => {
+    if(creating.current)return;
     setOpportunityOpen(false);
     setError("");
   };
@@ -659,8 +676,11 @@ export default function VisitDetailModal({
     }
   };
   const createOpportunity = async () => {
-    if (!detail || !opportunity.title.trim() || !opportunity.description.trim())
+    if (!detail || creating.current || !creationKey.current || !opportunity.title.trim() || !opportunity.description.trim())
       return;
+    const followUpAt=followUpUtc(opportunity.followUpAt);
+    if(!followUpAt || Date.parse(followUpAt)<=Date.now()){setError("Elige una fecha de seguimiento futura en hora de Santiago.");return;}
+    creating.current=true;
     setBusy("opportunity");
     setError("");
     try {
@@ -675,13 +695,14 @@ export default function VisitDetailModal({
           priority: opportunity.priority,
           estimatedCloseDate: opportunity.estimatedCloseDate || null,
           nextAction: opportunity.nextAction.trim(),
-          followUpAt: new Date(opportunity.followUpAt).toISOString(),
+          followUpAt,
           attachmentIds: opportunity.attachmentIds,
         },
-        globalThis.crypto?.randomUUID?.() ||
-          `opportunity-${detail.id}-${Date.now()}`,
+        creationKey.current,
       );
-      setOpportunities((current) => [saved, ...current]);
+      creationKey.current=null;
+      setOpportunities(current=>[saved,...current.filter(x=>x.id!==saved.id)]);
+      onCommercialChange?.();
       setOpportunity({
         title: "",
         description: "",
@@ -693,10 +714,11 @@ export default function VisitDetailModal({
         attachmentIds: [],
       });
       setOpportunityOpen(false);
-      setNotice(`Se creó la oportunidad “${saved.title}”.`);
+      setNotice(`Se creó la oportunidad “${saved.title}”. Ábrela para continuar el seguimiento.`);
     } catch (e) {
       await recover(e);
     } finally {
+      creating.current=false;
       setBusy("");
     }
   };
@@ -798,10 +820,14 @@ export default function VisitDetailModal({
                   {opportunityDetailId ? (
                     <OpportunityDetail
                       opportunityId={opportunityDetailId}
+                    readOnly={readOnlyCommercial}
+                    onUpdated={updated=>{setOpportunities(current=>current.map(item=>item.id===updated.id?updated:item));onCommercialChange?.()}}
                       onBack={() => setOpportunityDetailId(null)}
                     />
                   ) : (
                     <>
+                      {links==="failed" ? <div className="form-error" role="alert">No se pudieron comprobar las oportunidades de esta visita. <button type="button" onClick={()=>{setLinks("loading");setLinkRetry(v=>v+1)}}>Reintentar</button></div> :
+                      links==="loading" ? <p role="status">Buscando oportunidades vinculadas…</p> :
                       <div className="visit-opportunities-head">
                         <div>
                           <p>
@@ -812,16 +838,12 @@ export default function VisitDetailModal({
                           <strong>
                             {opportunityOpen
                               ? "Registra la necesidad comercial detectada"
-                              : `${opportunities.length} registrada${opportunities.length === 1 ? "" : "s"}`}
+                              : opportunities.length ? "Abre una oportunidad para continuar la gestión." : "¿Detectaste una necesidad comercial?"}
                           </strong>
                         </div>
-                        {detail.capabilities.canCreateOpportunity &&
-                          !opportunityOpen && (
-                            <button type="button" onClick={openOpportunityForm}>
-                              + Nueva oportunidad
-                            </button>
-                          )}
-                      </div>
+                        {detail.capabilities.canCreateOpportunity && !opportunityOpen &&
+                          <button type="button" onClick={openOpportunityForm}>Nueva oportunidad</button>}
+                      </div>}
                       {!opportunityOpen && opportunities.length > 0 && (
                         <div className="visit-opportunity-items">
                           {opportunities.map((item) => (
@@ -841,7 +863,7 @@ export default function VisitDetailModal({
                               }}
                             >
                               <strong>{item.title}</strong>
-                              <span>{item.description}</span>
+                              <span>{quoteState(item) ? [item.quoteNumber,quoteLabel(item)].filter(Boolean).join(" · ") : item.nextAction || item.description}</span>
                             </article>
                           ))}
                         </div>
@@ -852,16 +874,16 @@ export default function VisitDetailModal({
                             <div>
                               <strong>Informe de visita incluido</strong>
                               <p>
-                                La oportunidad conservará el resumen,
-                                actividades, necesidades, acuerdos y vínculo con
-                                la visita original.
+                                {detail.client.tradeName || detail.client.businessName} · {detail.contact?.fullName || "Sin contacto"} · {detail.seller.displayName}
+                              </p>
+                              <p>Revisa y ajusta los datos del informe antes de crear la oportunidad. El informe original se conserva.
                               </p>
                             </div>
-                            <span>
+                            {attachments.length>0 && <span>
                               {attachments.length} documento
                               {attachments.length === 1 ? "" : "s"} disponible
                               {attachments.length === 1 ? "" : "s"}
-                            </span>
+                            </span>}
                           </aside>
                           <div>
                             <label>
@@ -907,7 +929,7 @@ export default function VisitDetailModal({
                               />
                             </label>
                             <label>
-                              Seguimiento
+                              Seguimiento (hora de Santiago)
                               <input
                                 type="datetime-local"
                                 value={opportunity.followUpAt}
@@ -929,7 +951,7 @@ export default function VisitDetailModal({
                               placeholder="Describe la necesidad y el alcance comercial detectado"
                             />
                           </label>
-                          <div>
+                          <details className="commercial-extras"><summary>Monto, fecha estimada y documentos (opcional)</summary><div>
                             <label>
                               Monto estimado (opcional)
                               <input
@@ -991,6 +1013,7 @@ export default function VisitDetailModal({
                               ))}
                             </fieldset>
                           )}
+                          </details>
                           <div className="opportunity-form-actions">
                             <button
                               type="button"
@@ -1405,7 +1428,7 @@ export default function VisitDetailModal({
                             <div>
                               <strong>{task.title}</strong>
                               <small>
-                                Asignada a {task.assignee?.displayName}
+                                Asignada a {task.assignee?.displayName || "responsable no disponible"}{task.dueAt && " · Vence "+dateTime.format(new Date(task.dueAt))}
                               </small>
                             </div>
                             {task.isRequired && (
@@ -1634,15 +1657,6 @@ export default function VisitDetailModal({
               </button>
             ) : (
               <>
-                {detail?.capabilities.canCreateOpportunity && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={openOpportunityForm}
-                  >
-                    Nueva oportunidad
-                  </button>
-                )}
                 {detail?.capabilities.canDownloadReport && (
                   <button
                     type="button"
@@ -1671,7 +1685,7 @@ export default function VisitDetailModal({
                   </button>
                 )}
                 <button type="button" className="secondary" onClick={onClose}>
-                  Salir
+                  {detail?.capabilities.canCreateOpportunity && links==="ready" && !opportunities.length ? "Finalizar sin oportunidad" : "Salir"}
                 </button>
                 {detail?.capabilities.canClose && (
                   <button

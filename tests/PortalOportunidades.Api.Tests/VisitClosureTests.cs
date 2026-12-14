@@ -50,6 +50,12 @@ public sealed class VisitClosureTests
         Assert.NotNull(rescheduled.ResolvedAt);
         Assert.Equal(1, rescheduled.ResolvedById);
         Assert.NotNull(rescheduled.FollowUpTaskId);
+        var followups = await seller.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/tareas?filter=followup");
+        var row = followups.GetProperty("rows").EnumerateArray().Single(x =>
+            x.GetProperty("id").GetInt64() == rescheduled.FollowUpTaskId);
+        Assert.Equal(rescheduled.Title, row.GetProperty("original").GetString());
+        Assert.Equal(visit.Id, row.GetProperty("visitId").GetInt64());
+        Assert.Contains("Enviar minuta", followups.ToString());
         Assert.Contains(visit.Tasks, x => x.Id == rescheduled.FollowUpTaskId && x.Title == "Retomar levantamiento" && x.Origin == TaskOrigin.Field && x.Status == DomainTaskStatus.Pending);
         Assert.Contains(visit.Tasks, x => x.Title == "Enviar minuta" && x.Origin == TaskOrigin.Field && x.Status == DomainTaskStatus.Pending);
         Assert.Single(db.AuditLogs.Where(x => x.VisitId == seeded.VisitId && x.Action == "visit.closed"));

@@ -1,0 +1,113 @@
+.commercial-extras {
+  border-block: 1px solid var(--line);
+  padding: 4px 0;
+}
+.commercial-extras summary {
+  padding: 14px 0;
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 700;
+}
+.commercial-extras > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.visit-opportunities .visit-opportunity-items article {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.visit-opportunities .visit-opportunity-items article:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+.visit-opportunities .visit-opportunity-items article:hover {
+  background: #e7f2ec;
+}
+.visit-opportunities
+  .opportunity-create-form
+  :is(label, input, textarea, select, fieldset) {
+  min-width: 0;
+  max-width: 100%;
+}
+.opportunity-detail .quote-request-summary {
+  flex-wrap: wrap;
+}
+.opportunity-detail .quote-request-summary > div {
+  flex: 1 1 230px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.opportunity-detail .quote-request-summary :is(button, a),
+.visit-opportunities-head button {
+  min-height: 44px;
+}
+.opportunity-detail .quote-request-hint {
+  font-size: 14px;
+  line-height: 1.5;
+}
+@media (max-width: 720px) {
+  .commercial-extras > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opportunity-detail .quote-request-summary :is(button, a) {
+    width: 100%;
+    white-space: normal;
+  }
+  .visit-opportunities .opportunity-create-form > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .visit-opportunities .opportunity-create-form :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+.opportunity-detail.preparing-quote
+  > :is(
+    .opportunity-detail-head,
+    .opportunity-tracking,
+    .opportunity-detail-body,
+    .opportunity-history,
+    .opportunity-evidence
+  ),
+.opportunity-detail.preparing-quote .quote-request-summary {
+  display: none;
+}
+.opportunity-detail.preparing-quote .quote-request-form header {
+  margin-bottom: 0;
+}
+.opportunity-detail.preparing-quote h3:focus {
+  outline: none;
+}
+.opportunity-detail.preparing-quote
+  .quote-request-form
+  :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+.opportunity-detail.preparing-quote .quote-request-form fieldset {
+  min-width: 0;
+}
+.opportunity-detail .quote-request-form header aside {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .opportunity-detail.preparing-quote .quote-request-form {
+    padding: 12px;
+  }
+  .opportunity-detail.preparing-quote .quote-request-form header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .opportunity-detail.preparing-quote .quote-request-form header aside {
+    width: auto;
+    min-width: 0;
+  }
+  .opportunity-detail.preparing-quote .quote-request-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opportunity-detail.preparing-quote .quote-request-actions {
+    flex-wrap: wrap;
+  }
+}

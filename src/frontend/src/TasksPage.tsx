@@ -6,6 +6,7 @@ const filters = [
   ["all", "Todas"],
   ["overdue", "Vencidas"],
   ["progress", "En curso"],
+  ["followup", "Después del cierre"],
 ] as const;
 
 const date = new Intl.DateTimeFormat("es-CL", {
@@ -47,12 +48,19 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
 
   return (
     <section className="task-work" aria-label="Tareas pendientes">
-      <p>
-        {personal
-          ? "Tareas que tienes pendientes en tus visitas activas."
-          : "Tareas pendientes del equipo en visitas activas."}{" "}
-        Las más urgentes aparecen primero.
-      </p>
+      {filter === "followup" ? (
+        <p>
+          Seguimientos registrados al cerrar una visita. Abre la visita para
+          consultar el acuerdo original y sus oportunidades.
+        </p>
+      ) : (
+        <p>
+          {personal
+            ? "Tareas que tienes pendientes en tus visitas activas."
+            : "Tareas pendientes del equipo en visitas activas."}{" "}
+          Las más urgentes aparecen primero.
+        </p>
+      )}
       <div role="group" aria-label="Filtrar tareas" className="task-filters">
         {filters.map(([value, label]) => (
           <button
@@ -76,11 +84,13 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
         </div>
       ) : !data.total ? (
         <p role="status">
-          {filter === "all"
-            ? "No hay tareas pendientes en las visitas activas."
-            : filter === "overdue"
-              ? "No hay tareas vencidas."
-              : "No hay tareas en curso."}
+          {filter === "followup"
+            ? "No hay seguimientos registrados al cierre."
+            : filter === "all"
+              ? "No hay tareas pendientes en las visitas activas."
+              : filter === "overdue"
+                ? "No hay tareas vencidas."
+                : "No hay tareas en curso."}
         </p>
       ) : (
         <>
@@ -93,11 +103,20 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
                 <div>
                   <small>
                     {task.client}
-                    {!personal &&
-                      " · " + (task.assignee || "Responsable no disponible")}
+                    {" · Visita #" + task.visitId}
                   </small>
                   <h2>{task.title}</h2>
-                  <span>{task.inProgress ? "En curso" : "Por hacer"}</span>
+                  <span>
+                    {filter === "followup"
+                      ? "Seguimiento"
+                      : task.inProgress
+                        ? "En curso"
+                        : "Por hacer"}{" "}
+                    · {task.assignee || "Responsable no disponible"}
+                  </span>
+                  {task.original && (
+                    <small>Tarea original: {task.original}</small>
+                  )}
                 </div>
                 <div className={task.overdue ? "task-late" : ""}>
                   {task.dueAt ? (

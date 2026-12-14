@@ -1,39 +1,199 @@
+import { quoteState, quoteLabel, stageNumber } from "./commercialFlow";
 import { useEffect, useState } from "react";
 import { apiErrorMessage, opportunityApi, type Opportunity } from "./api";
 
-const columns=[{id:0,name:"Detectadas",hint:"Necesidad identificada"},{id:1,name:"Levantamiento",hint:"Comprendiendo alcance"},{id:2,name:"Esperando información",hint:"Pendiente del cliente"},{id:3,name:"Evaluación",hint:"Validando solución"},{id:4,name:"Lista para cotizar",hint:"Preparada para cotización"}];
-const namedStages:Record<string,number>={Detected:0,Discovery:1,AwaitingInformation:2,Evaluation:3,ReadyToQuote:4,Postponed:5,Lost:6};
-const stageNumber=(stage:number|string)=>typeof stage==="number"?stage:(namedStages[stage]??-1);
-const priority:Record<string,string>={0:"Baja",1:"Normal",2:"Alta",Low:"Baja",Normal:"Normal",High:"Alta"};
-const when=(value:string)=>new Date(value).toLocaleString("es-CL",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+const columns = [
+  { id: 0, name: "Detectadas", hint: "Necesidad identificada" },
+  { id: 1, name: "Levantamiento", hint: "Comprendiendo alcance" },
+  { id: 2, name: "Esperando información", hint: "Pendiente del cliente" },
+  { id: 3, name: "Evaluación", hint: "Validando solución" },
+  { id: 4, name: "Lista para cotizar", hint: "Preparada para cotización" },
+];
+const priority: Record<string, string> = {
+  0: "Baja",
+  1: "Normal",
+  2: "Alta",
+  Low: "Baja",
+  Normal: "Normal",
+  High: "Alta",
+};
+const when = (value: string) =>
+  new Date(value).toLocaleString("es-CL", {
+    timeZone:"America/Santiago",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
-function Card({item,onOpen,now}:{item:Opportunity;onOpen?:(id:number)=>void;now:number}){
-  const transferred=Boolean(item.quoteStatus),overdue=!transferred&&stageNumber(item.stage)!==6&&new Date(item.followUpAt).getTime()<now;
-  return <article className="pipeline-card" onClick={()=>onOpen?.(item.id)}>
-    <div><span>Prioridad {priority[String(item.priority)]||item.priority}</span><small>{item.sellerName}</small></div>
-    <h3><button type="button" onClick={event=>{event.stopPropagation();onOpen?.(item.id)}}>{item.title}</button></h3>
-    <p>{item.clientName}</p><p>Contacto cliente: {item.contactName||"Sin contacto específico"}</p><strong>{transferred?(item.quoteNumber||"Enviada a Cotizaciones"):(item.nextAction||"Definir próximo paso comercial")}</strong>
-    {!transferred&&item.followUpAt&&<time className={overdue?"is-overdue":""} dateTime={item.followUpAt}>{overdue?"Vencida · ":"Seguimiento · "}{when(item.followUpAt)}</time>}
-  </article>
+function Card({
+  item,
+  onOpen,
+  now,
+}: {
+  item: Opportunity;
+  onOpen?: (id: number) => void;
+  now: number;
+}) {
+  const transferred = Boolean(quoteState(item)),
+    overdue =
+      !transferred &&
+      stageNumber(item.stage) !== 6 &&
+      new Date(item.followUpAt).getTime() < now;
+  return (
+    <article className="pipeline-card" onClick={() => onOpen?.(item.id)}>
+      <div>
+        <span>
+          Prioridad {priority[String(item.priority)] || item.priority}
+        </span>
+        <small>{item.sellerName}</small>
+      </div>
+      <h3>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen?.(item.id);
+          }}
+        >
+          {item.title}
+        </button>
+      </h3>
+      <p>{item.clientName}</p>
+      <p>Contacto cliente: {item.contactName || "Sin contacto específico"}</p>
+      <strong>
+        {transferred
+          ? [item.quoteNumber, quoteLabel(item)].filter(Boolean).join(" · ")
+          : item.nextAction || "Definir próximo paso comercial"}
+      </strong>
+      {!transferred && item.followUpAt && (
+        <time
+          className={overdue ? "is-overdue" : ""}
+          dateTime={item.followUpAt}
+        >
+          {overdue ? "Vencida · " : "Seguimiento · "}
+          {when(item.followUpAt)}
+        </time>
+      )}
+    </article>
+  );
 }
 
-export default function OpportunitiesPage({onOpen}:{onOpen?:(id:number)=>void}){
-  const [items,setItems]=useState<Opportunity[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
-  const [now,setNow]=useState(()=>Date.now());
-  useEffect(()=>{opportunityApi.list().then(setItems).catch(e=>setError(apiErrorMessage(e))).finally(()=>setLoading(false))},[]);
-  useEffect(()=>{
-    const updateClock=()=>{if(document.visibilityState==="visible")setNow(Date.now())};
-    const timer=window.setInterval(updateClock,30_000);
-    document.addEventListener("visibilitychange",updateClock);
-    return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",updateClock)};
-  },[]);
-  const transferred=items.filter(x=>Boolean(x.quoteStatus)),active=items.filter(x=>!x.quoteStatus&&stageNumber(x.stage)<5),paused=items.filter(x=>!x.quoteStatus&&stageNumber(x.stage)===5),lost=items.filter(x=>!x.quoteStatus&&stageNumber(x.stage)===6),overdue=active.filter(x=>new Date(x.followUpAt).getTime()<now).length;
-  return <section className="opportunities-page">
-    <div className="pipeline-heading"><div><p>Gestión comercial</p><h2>Embudo de oportunidades</h2><span>La próxima acción mantiene cada negocio en movimiento.</span></div><div><strong>{active.length}</strong><span>abiertas</span></div><div className={overdue?"has-overdue":""}><strong>{overdue}</strong><span>vencidas</span></div></div>
-    {loading&&<p role="status">Cargando oportunidades…</p>}{error&&<div className="form-error" role="alert">{error}</div>}
-    {!loading&&!error&&!items.length&&<div className="opportunities-empty"><h3>Aún no hay oportunidades</h3><p>Crea una desde una visita cerrada para comenzar el seguimiento.</p></div>}
-    {!!active.length&&<div className="pipeline-board">{columns.map(column=>{const cards=active.filter(x=>stageNumber(x.stage)===column.id);return <section key={column.id} className="pipeline-column"><header><div><h3>{column.name}</h3><small>{column.hint}</small></div><span>{cards.length}</span></header><div>{cards.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}</div></section>})}</div>}
-    {!!transferred.length&&<section className="pipeline-closed pipeline-transferred"><h3>Cerradas en Oportunidades</h3><p>La gestión continúa en el Portal de Cotizaciones.</p><div>{transferred.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}</div></section>}
-    {(paused.length>0||lost.length>0)&&<section className="pipeline-closed"><h3>Fuera del embudo activo</h3><div>{paused.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}{lost.map(item=><Card key={item.id} item={item} onOpen={onOpen} now={now}/>)}</div></section>}
-  </section>
+export default function OpportunitiesPage({
+  onOpen,
+}: {
+  onOpen?: (id: number) => void;
+}) {
+  const [items, setItems] = useState<Opportunity[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    opportunityApi
+      .list()
+      .then(setItems)
+      .catch((e) => setError(apiErrorMessage(e)))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    const updateClock = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    const timer = window.setInterval(updateClock, 30_000);
+    document.addEventListener("visibilitychange", updateClock);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateClock);
+    };
+  }, []);
+  const transferred = items.filter((x) => Boolean(quoteState(x))),
+    active = items.filter((x) => !quoteState(x) && stageNumber(x.stage) < 5),
+    paused = items.filter((x) => !quoteState(x) && stageNumber(x.stage) === 5),
+    lost = items.filter((x) => !quoteState(x) && stageNumber(x.stage) === 6),
+    overdue = active.filter(
+      (x) => new Date(x.followUpAt).getTime() < now,
+    ).length;
+  return (
+    <section className="opportunities-page">
+      <div className="pipeline-heading">
+        <div>
+          <p>Gestión comercial</p>
+          <h2>Embudo de oportunidades</h2>
+          <span>La próxima acción mantiene cada negocio en movimiento.</span>
+        </div>
+        <div>
+          <strong>{active.length}</strong>
+          <span>abiertas</span>
+        </div>
+        <div className={overdue ? "has-overdue" : ""}>
+          <strong>{overdue}</strong>
+          <span>vencidas</span>
+        </div>
+      </div>
+      {loading && <p role="status">Cargando oportunidades…</p>}
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {!loading && !error && !items.length && (
+        <div className="opportunities-empty">
+          <h3>Aún no hay oportunidades</h3>
+          <p>Crea una desde una visita cerrada para comenzar el seguimiento.</p>
+        </div>
+      )}
+      {!!active.length && (
+        <div className="pipeline-board">
+          {columns.map((column) => {
+            const cards = active.filter(
+              (x) => stageNumber(x.stage) === column.id,
+            );
+            return (
+              <section key={column.id} className="pipeline-column">
+                <header>
+                  <div>
+                    <h3>{column.name}</h3>
+                    <small>{column.hint}</small>
+                  </div>
+                  <span>{cards.length}</span>
+                </header>
+                <div>
+                  {cards.map((item) => (
+                    <Card key={item.id} item={item} onOpen={onOpen} now={now} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+      {!!transferred.length && (
+        <section className="pipeline-closed pipeline-transferred">
+          <h3>Solicitudes de cotización</h3>
+          <p>
+            Abre una solicitud para consultar su estado o revisar una
+            incidencia.
+          </p>
+          <div>
+            {transferred.map((item) => (
+              <Card key={item.id} item={item} onOpen={onOpen} now={now} />
+            ))}
+          </div>
+        </section>
+      )}
+      {(paused.length > 0 || lost.length > 0) && (
+        <section className="pipeline-closed">
+          <h3>Fuera del embudo activo</h3>
+          <div>
+            {paused.map((item) => (
+              <Card key={item.id} item={item} onOpen={onOpen} now={now} />
+            ))}
+            {lost.map((item) => (
+              <Card key={item.id} item={item} onOpen={onOpen} now={now} />
+            ))}
+          </div>
+        </section>
+      )}
+    </section>
+  );
 }

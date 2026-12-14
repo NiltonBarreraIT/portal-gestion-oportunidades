@@ -24,8 +24,17 @@ public static class TaskListQuery
     {
         var actor = http.Actor();
         var now = DateTimeOffset.UtcNow;
-        var tasks = Pending(db, db.Visits.ScopeToActor(actor), actor);
-        if (filter == "overdue") tasks = tasks.Where(t => t.DueAt < now);
+        var visits = db.Visits.ScopeToActor(actor);
+        var tasks = Pending(db, visits, actor);
+        if (filter == "followup")
+        {
+            // El cierre conserva las resoluciones originales y crea tareas de terreno separadas.
+            tasks = db.VisitTasks.AsNoTracking().Where(t => t.Origin == TaskOrigin.Field &&
+                t.ResolvedAt == null && visits.Any(v => v.Id == t.VisitId && v.Status == VisitStatus.Closed));
+            if (actor.Role == UserRole.Seller)
+                tasks = tasks.Where(t => t.AssigneeId == actor.Id && t.Visit!.SellerId == actor.Id);
+        }
+        else if (filter == "overdue") tasks = tasks.Where(t => t.DueAt < now);
         else if (filter == "progress") tasks = tasks.Where(t => t.Status == TaskState.InProgress);
         else if (filter is not (null or "all")) return Results.BadRequest();
 
@@ -36,6 +45,8 @@ public static class TaskListQuery
             .Skip(index * size).Take(size)
             .Select(t => new {
                 t.Id, t.VisitId, t.Title, t.DueAt,
+                original = db.VisitTasks.Where(o => o.VisitId == t.VisitId && o.FollowUpTaskId == t.Id)
+                    .Select(o => o.Title).FirstOrDefault(),
                 client = t.Visit!.Client!.BusinessName,
                 assignee = db.Users.Where(u => u.Id == t.AssigneeId).Select(u => u.DisplayName).FirstOrDefault(),
                 overdue = t.DueAt != null && t.DueAt < now,
