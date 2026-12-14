@@ -1,3 +1,9 @@
+export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null }
+export type HomeGroup = { key:'correct'|'review'|'reports'|'tasks'|'agenda'|'errors'|'done'|'created'; total:number; previous?:number|null; page:number; rows:HomeRow[] }
+export type HomeData = { groups:HomeGroup[]; sellers?:EligibleSeller[]; directory?:string|null; quotes?:string|null }
+export const homeApi = {
+  load: (query:string, signal:AbortSignal) => request<HomeData>('/inicio?'+query,{signal})
+}
 export type Contact = { id:number; fullName:string; position?:string; email?:string; phone?:string; isActive:boolean }
 export type Client = { id:number; taxId:string; businessName:string; tradeName?:string; industry?:string; address?:string; isActive:boolean; contacts:Contact[] }
 export type ClientInput = Omit<Client, 'id'|'isActive'|'contacts'> & { ownerSellerId?:number }

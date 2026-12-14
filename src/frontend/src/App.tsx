@@ -21,32 +21,14 @@ import {
 } from "./access";
 import type { AppPage, AppRole } from "./access";
 
-const visits = [
-  [
-    "09",
-    "09:30",
-    "Andes Industrial",
-    "Levantamiento nueva línea",
-    "Aprobada",
-    "approved",
-  ],
-  [
-    "10",
-    "11:00",
-    "Puerto Norte",
-    "Revisión técnica en terreno",
-    "Pendiente",
-    "pending",
-  ],
-  [
-    "11",
-    "15:30",
-    "Agrícola Los Robles",
-    "Presentación de propuesta",
-    "Borrador",
-    "draft",
-  ],
-];
+import Home from "./Home";
+
+const homeTitles = {
+  Seller: "Tu jornada comercial",
+  CommercialManager: "Gestión del equipo",
+  Board: "Resumen comercial",
+  Administrator: "Administración del portal",
+};
 
 type VisitEditor = {
   initialDate?: string;
@@ -72,6 +54,11 @@ function Workspace() {
     active: "Inicio",
     editor: null,
   });
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 300000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState("");
@@ -210,8 +197,11 @@ function Workspace() {
         >
           {menuOpen ? "Cerrar" : "Menú"}
           <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-            <path d={menuOpen ? "M4 4l12 12M4 16L16 4" : "M2 5h16M2 10h16M2 15h16"}
-              stroke="currentColor" strokeWidth="1.8" />
+            <path
+              d={menuOpen ? "M4 4l12 12M4 16L16 4" : "M2 5h16M2 10h16M2 15h16"}
+              stroke="currentColor"
+              strokeWidth="1.8"
+            />
           </svg>
         </button>
         <nav id="sections" aria-label="Secciones">
@@ -231,12 +221,29 @@ function Workspace() {
       <main>
         <header>
           <div>
-            <p>Martes, 8 de diciembre</p>
-            <h1>{active === "Inicio" ? "Tu jornada comercial" : active}</h1>
+            <p>
+              {clock.toLocaleDateString("es-CL", {
+                timeZone: "America/Santiago",
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </p>
+            <h1>{active === "Inicio" && role ? homeTitles[role] : active}</h1>
           </div>
           <div className="header-actions">
             {role && (
-              <NotificationsPanel key={role} onOpenVisit={openNotifiedVisit} onOpenOpportunity={(id)=>setNavigation(current=>({...current,active:"Oportunidades",opportunityId:id}))} />
+              <NotificationsPanel
+                key={role}
+                onOpenVisit={openNotifiedVisit}
+                onOpenOpportunity={(id) =>
+                  setNavigation((current) => ({
+                    ...current,
+                    active: "Oportunidades",
+                    opportunityId: id,
+                  }))
+                }
+              />
             )}
             {canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>
@@ -292,97 +299,62 @@ function Workspace() {
             }
           />
         ) : (
-          <div className="work-grid">
-            <section className="panel agenda">
-              <div className="heading">
-                <div>
-                  <h2>Próximas visitas</h2>
-                  <p>Planifica el terreno antes de salir.</p>
-                </div>
-                {canAccessPage(role, "Calendario") && (
-                  <button
-                    className="link"
-                    onClick={() => navigate("Calendario")}
-                  >
-                    Ver calendario
-                  </button>
-                )}
-              </div>
-              {visits.map((v) => (
-                <article className="visit" key={v[2]}>
-                  <div className="date">
-                    <strong>{v[0]}</strong>
-                    <small>DIC</small>
-                  </div>
-                  <time>{v[1]}</time>
-                  <div>
-                    <h3>{v[2]}</h3>
-                    <p>{v[3]}</p>
-                  </div>
-                  <span className={`status ${v[5]}`}>{v[4]}</span>
-                  <button className="dots">•••</button>
-                </article>
-              ))}
-            </section>
-            {canReview && (
-              <aside className="approval">
-                <div>
-                  <strong>2</strong>
-                  <span>visitas esperan aprobación</span>
-                </div>
-                <p>
-                  El gerente puede revisar la planificación y agregar tareas
-                  antes de aprobar.
-                </p>
-                <button
-                  className="secondary"
-                  onClick={() => navigate("Aprobaciones")}
-                >
-                  Revisar pendientes
-                </button>
-              </aside>
-            )}
-            <section className="panel tasks">
-              <div className="heading">
-                <div>
-                  <h2>Preparación pendiente</h2>
-                  <p>Tareas necesarias para tus próximas visitas.</p>
-                </div>
-                <small>Esta semana</small>
-              </div>
-              {[
-                ["Preparar muestras de producto", "Andes Industrial", "Hoy"],
-                ["Revisar contrato vigente", "Puerto Norte", "Mañana"],
-                ["Coordinar apoyo técnico", "Agrícola Los Robles", "11 dic."],
-              ].map((t) => (
-                <label className="task" key={t[0]}>
-                  <input type="checkbox" />
-                  <span>
-                    <strong>{t[0]}</strong>
-                    <small>{t[1]}</small>
-                  </span>
-                  <time>{t[2]}</time>
-                </label>
-              ))}
-            </section>
-            <section className="panel pulse">
-              <h2>Pulso de diciembre</h2>
-              <div className="metric">
-                <span>Visitas realizadas</span>
-                <strong>8</strong>
-              </div>
-              <div className="meter">
-                <i style={{ width: "67%" }} />
-              </div>
-              <div className="metric">
-                <span>Informes al día</span>
-                <strong>6 de 8</strong>
-              </div>
-              <div className="meter">
-                <i style={{ width: "75%" }} />
-              </div>
-            </section>
-          </div>
+          <Home
+            key={role}
+            role={role}
+            refresh={`${clock.getTime()}:${calendarVersion}:${opportunityVersion}`}
+            review={() => navigate("Aprobaciones")}
+            open={async (key, id) => {
+              if (key === "correct") {
+                try {
+                  const detail = await visitApi.getDetail(id);
+                  const visit: Visit = {
+                    ...detail,
+                    clientId: detail.client.id,
+                    sellerId: detail.seller.id,
+                    contactId: detail.contact?.id,
+                    contact: detail.contact ?? undefined,
+                    client: undefined,
+                    attendeeIds: detail.attendees.map((a) => a.id),
+                    attendees: undefined,
+                  };
+                  setNavigation((current) => {
+                    if (
+                      current.role !== role ||
+                      current.active !== active ||
+                      current.editor ||
+                      current.detailId ||
+                      current.opportunityId
+                    )
+                      return current;
+                    return detail.capabilities.canEditPlanning
+                      ? {
+                          ...current,
+                          editor: {
+                            visit,
+                            initialClient:
+                              detail.client.tradeName ||
+                              detail.client.businessName,
+                          },
+                        }
+                      : { ...current, detailId: id };
+                  });
+                } catch (error) {
+                  setNotice(apiErrorMessage(error));
+                }
+              } else if (key === "review") {
+                setNavigation((current) => ({
+                  ...current,
+                  active: "Aprobaciones",
+                  review: { id, version: 1 },
+                }));
+              } else if (key === "created" || key === "errors") {
+                setNavigation((current) => ({ ...current, opportunityId: id }));
+              } else {
+                setNavigation((current) => ({ ...current, detailId: id }));
+              }
+            }}
+          />
         )}
       </main>
       {editor && (
@@ -401,9 +373,10 @@ function Workspace() {
       {detailId !== undefined && (
         <VisitDetailModal
           visitId={detailId}
-          onClose={() =>
-            setNavigation((current) => ({ ...current, detailId: undefined }))
-          }
+          onClose={() => {
+            setNavigation((current) => ({ ...current, detailId: undefined }));
+            setCalendarVersion((version) => version + 1);
+          }}
         />
       )}
       {opportunityId !== undefined && (

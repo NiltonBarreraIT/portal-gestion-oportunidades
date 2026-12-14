@@ -1,0 +1,218 @@
+import { useEffect, useState } from "react";
+import { homeApi, type HomeData, type HomeGroup } from "./api";
+import type { AppRole } from "./access";
+import "./Home.css";
+
+const date = new Intl.DateTimeFormat("es-CL", {
+  timeZone: "America/Santiago",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const stamp = (value?: string | null) =>
+  value ? date.format(new Date(value)) : "Sin registro";
+
+type Props = {
+  role: AppRole;
+  refresh: string;
+  review: () => void;
+  open: (key: HomeGroup["key"], id: number) => void;
+};
+
+export default function Home({ role, refresh, review, open }: Props) {
+  const manager = role === "CommercialManager";
+  const admin = role === "Administrator";
+  const board = role === "Board";
+  const [seller, setSeller] = useState("");
+  const [period, setPeriod] = useState("all");
+  const [paging, setPaging] = useState({ section: "", page: 0 });
+  const [retry, setRetry] = useState(0);
+  const requestKey = JSON.stringify([seller, period, paging, refresh, retry]);
+  const [result, setResult] = useState<{ key: string; data?: HomeData }>();
+  const data = result?.key === requestKey ? result.data : undefined;
+  const failed = result?.key === requestKey && !data;
+  const labels = {
+    review: ["Solicitudes por aprobar", "Revisar"],
+    correct: ["Visitas con observaciones", "Corregir"],
+    reports: [
+      "Informes pendientes",
+      manager ? "Ver visita" : "Completar informe",
+    ],
+    tasks: [manager ? "Tareas vencidas" : "Mis tareas pendientes", "Ver tarea"],
+    agenda: ["Mi agenda", "Ver visita"],
+    errors: ["Cotizaciones con errores registrados", "Ver oportunidad"],
+    done: ["Visitas realizadas", "Ver visita"],
+    created: ["Oportunidades creadas", "Ver oportunidad"],
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      period,
+      section: paging.section,
+      page: String(paging.page),
+    });
+    if (seller) params.set("sellerId", seller);
+    homeApi
+      .load(params.toString(), controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(result?.groups))
+          throw new Error("Respuesta incompleta");
+        setResult({ key: requestKey, data: result });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ key: requestKey });
+      });
+    return () => controller.abort();
+  }, [seller, period, paging, requestKey]);
+
+  function list(group: HomeGroup) {
+    const { key, rows, total, page, previous } = group;
+    const [heading, action] = labels[key];
+    const agenda = key === "agenda";
+    return (
+      <section className="home-list" key={key}>
+        <h2>
+          {heading} <span>{total}</span>
+        </h2>
+        {previous != null && <p>Mes anterior: {previous}</p>}
+        {!total && (
+          <p>
+            {agenda
+              ? "No tienes visitas próximas confirmadas. Puedes programar una nueva visita."
+              : board
+                ? "Sin registros este mes."
+                : admin
+                  ? "No hay errores registrados en las solicitudes."
+                  : "Sin pendientes."}
+          </p>
+        )}
+        {rows.map((row, i) => (
+          <div className="home-row" key={i}>
+            <div>
+              <small>
+                {row.date ? stamp(row.date) : "Sin vencimiento"}
+                {row.seller && role !== "Seller" && " · " + row.seller}
+              </small>
+              <strong>{row.client}</strong>
+              <span>{row.title}</span>
+            </div>
+            <button onClick={() => open(key, row.id)}>{action}</button>
+          </div>
+        ))}
+        {total > 5 && (
+          <div className="home-pages">
+            <button
+              disabled={!page}
+              onClick={() => setPaging({ section: key, page: page - 1 })}
+            >
+              Anterior
+            </button>
+            {page * 5 + 1}–{page * 5 + rows.length} de {total}
+            <button
+              disabled={(page + 1) * 5 >= total}
+              onClick={() => setPaging({ section: key, page: page + 1 })}
+            >
+              Siguiente
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  const agenda = data?.groups.find((g) => g.key === "agenda");
+  const work = data?.groups.filter((g) => g.key !== "agenda");
+  return (
+    <div className="home">
+      {(manager || admin) && (
+        <div className="home-tools">
+          <button className="primary" onClick={review}>
+            Revisar pendientes
+          </button>
+          {manager && (
+            <>
+              <label>
+                Vendedor
+                <select
+                  value={seller}
+                  onChange={(e) => {
+                    setSeller(e.target.value);
+                    setPaging({ section: "", page: 0 });
+                  }}
+                >
+                  <option value="">Todo el equipo</option>
+                  {result?.data?.sellers?.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Fecha de visita
+                <select
+                  value={period}
+                  onChange={(e) => {
+                    setPeriod(e.target.value);
+                    setPaging({ section: "", page: 0 });
+                  }}
+                >
+                  <option value="all">Todas las fechas</option>
+                  <option value="today">Hoy</option>
+                  <option value="month">Este mes</option>
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+      )}
+      {failed ? (
+        <div role="alert">
+          No se pudo cargar el resumen.{" "}
+          <button onClick={() => setRetry(retry + 1)}>Reintentar</button>
+        </div>
+      ) : !data ? (
+        <p role="status">Cargando resumen…</p>
+      ) : (
+        <>
+          {board && (
+            <p>
+              Mes en curso comparado con el mes anterior completo. Se cuentan
+              las visitas cerradas o con informe pendiente según su fecha
+              programada.
+            </p>
+          )}
+          <div className="home-columns">
+            {board ? (
+              work?.map(list)
+            ) : (
+              <>
+                <div>{work?.map(list)}</div>
+                {agenda && list(agenda)}
+                {admin && (
+                  <section className="home-list">
+                    <h2>Últimos registros</h2>
+                    <dl>
+                      <dt>Actualización del directorio</dt>
+                      <dd>{stamp(data.directory)}</dd>
+                      <dt>Recepción de estados de cotización</dt>
+                      <dd>{stamp(data.quotes)}</dd>
+                    </dl>
+                    <p>
+                      Estas fechas indican la última actividad registrada. No
+                      confirman el estado actual de la conexión.
+                    </p>
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
