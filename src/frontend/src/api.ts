@@ -1,4 +1,4 @@
-export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null }
+export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null }
 export type PendingTask = { id:number; visitId:number; title:string; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean }
 export type TaskList = { total:number; page:number; size:number; rows:PendingTask[] }
 export const taskApi = {

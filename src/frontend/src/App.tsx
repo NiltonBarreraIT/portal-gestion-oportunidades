@@ -55,12 +55,13 @@ type Navigation = {
   review?: { id: number; version: number };
   detailId?: number;
   taskId?: number;
+  startClosure?:boolean;
   opportunityId?: number;
 };
 
 function Workspace() {
   const [
-    { role, active, editor, review, detailId, opportunityId, taskId },
+    { role, active, editor, review, detailId, opportunityId, taskId, startClosure },
     setNavigation,
   ] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
@@ -158,6 +159,7 @@ function Workspace() {
   };
 
   const openNotifiedVisit = (visit: Visit) => {
+    if (canEditVisit(visit.status)) {void openVisit(visit);return;}
     setNavigation((current) => {
       if (current.role !== role) return current;
       if (
@@ -393,6 +395,7 @@ function Workspace() {
                 setNavigation((current) => ({
                   ...current,
                   detailId: id,
+                  startClosure:key==="reports" && role==="Seller",
                   taskId,
                 }));
               }
@@ -416,12 +419,14 @@ function Workspace() {
       {detailId !== undefined && (
         <VisitDetailModal
           visitId={detailId}
+          startClosure={startClosure}
           taskId={taskId}
           onClose={() => {
             setNavigation((current) => ({
               ...current,
               detailId: undefined,
               taskId: undefined,
+              startClosure:undefined,
             }));
             setCalendarVersion((version) => version + 1);
           }}

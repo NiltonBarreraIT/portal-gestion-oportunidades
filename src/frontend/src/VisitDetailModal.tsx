@@ -1,3 +1,4 @@
+import { guide } from "./visitGuide";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
@@ -26,28 +27,6 @@ const dateTime = new Intl.DateTimeFormat("es-CL", {
   timeZone: "America/Santiago",
 });
 const defaultFollowUp=()=>{const date=new Date(Date.now()+24*60*60*1000),offset=date.getTimezoneOffset();return new Date(date.getTime()-offset*60000).toISOString().slice(0,16)};
-const statusLabel: Record<string, string> = {
-  0: "Borrador",
-  1: "Pendiente de aprobación",
-  2: "Correcciones solicitadas",
-  3: "Rechazada",
-  4: "Aprobada",
-  5: "En preparación",
-  6: "Informe pendiente",
-  7: "Cerrada",
-  8: "Cancelada",
-  9: "En ejecución",
-  Draft: "Borrador",
-  PendingApproval: "Pendiente de aprobación",
-  ChangesRequested: "Correcciones solicitadas",
-  Rejected: "Rechazada",
-  Approved: "Aprobada",
-  InPreparation: "En preparación",
-  ReportPending: "Informe pendiente",
-  Closed: "Cerrada",
-  Cancelled: "Cancelada",
-  InExecution: "En ejecución",
-};
 const originLabel: Record<string, string> = {
   0: "Tareas del vendedor",
   1: "Tareas de aprobación",
@@ -116,10 +95,12 @@ function Accordion({
 export default function VisitDetailModal({
   visitId,
   taskId,
+  startClosure=false,
   onClose,
 }: {
   visitId: number;
   taskId?: number;
+  startClosure?:boolean;
   onClose: () => void;
 }) {
   const emptyReport: VisitReportInput = {
@@ -135,6 +116,15 @@ export default function VisitDetailModal({
     [notice, setNotice] = useState(""),
     [loading, setLoading] = useState(true),
     [closureOpen, setClosureOpen] = useState(false);
+  const closureDirty=useRef(false);
+  const closureBusy=useRef(false);
+  const leaveClosure=()=>{
+    if(closureBusy.current)return;
+    if(closureDirty.current&&!window.confirm("¿Descartar los cambios del cierre y volver al detalle?"))return;
+    closureDirty.current=false;
+    setClosureOpen(false);
+  };
+  const exitDetail=()=>closureOpen?leaveClosure():onClose();
   const [taskComments, setTaskComments] = useState<Record<number, string>>({}),
     [generalComment, setGeneralComment] = useState(""),
     [boardTask, setBoardTask] = useState(""),
@@ -190,6 +180,7 @@ export default function VisitDetailModal({
       .getDetail(visitId, controller.signal)
       .then((value) => {
         setDetail({ ...value, attendees: value.attendees ?? [] });
+        if(startClosure && value.capabilities.canClose) setClosureOpen(true);
         if (value.report)
           setReport({
             summary: value.report.summary,
@@ -207,7 +198,7 @@ export default function VisitDetailModal({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [visitId]);
+  }, [visitId,startClosure]);
   useEffect(()=>{
     if(!detail||![4,5,"Approved","InPreparation"].includes(detail.status))return
     const delay=new Date(detail.startsAt).getTime()-Date.now()+250
@@ -243,18 +234,19 @@ export default function VisitDetailModal({
   }, [visitId]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !previewAttachment) exitDetail();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
   const selectedTask = useRef<HTMLElement>(null);
   useEffect(() => {
+    if(closureOpen)return;
     if (!loading && selectedTask.current) {
       selectedTask.current.focus();
       selectedTask.current.scrollIntoView?.({ block: "center" });
     } else closeButton.current?.focus();
-  }, [loading, taskId]);
+  }, [loading, taskId,closureOpen]);
   const groups =
     detail?.tasks.reduce<Record<string, VisitTaskDetail[]>>((all, task) => {
       const key = String(task.origin);
@@ -267,7 +259,7 @@ export default function VisitDetailModal({
     ).length ?? 0;
   const attachments = detail?.attachments ?? [];
   const photos=attachments.filter((item)=>item.contentType.startsWith("image/"));
-  const isReportPending=String(detail?.status)==="6"||String(detail?.status)==="ReportPending";
+  const guidance = detail ? guide(detail.status,detail.capabilities) : null;
   const openOpportunityForm = () => {
     setError("");
     setNotice("");
@@ -710,7 +702,7 @@ export default function VisitDetailModal({
   };
 
   return (
-    <div className="backdrop visit-detail-backdrop" onMouseDown={onClose}>
+    <div className="backdrop visit-detail-backdrop" onMouseDown={exitDetail}>
       <section
         className="modal visit-detail-modal"
         role="dialog"
@@ -731,15 +723,15 @@ export default function VisitDetailModal({
             ref={closeButton}
             className="visit-close"
             type="button"
-            aria-label="Cerrar detalle de visita"
-            onClick={onClose}
+            aria-label={closureOpen?"Salir del cierre":"Cerrar detalle de visita"}
+            onClick={exitDetail}
           >
             ×
           </button>
           {detail && (
             <div className="visit-meta">
               <span className="status">
-                {statusLabel[String(detail.status)] || String(detail.status)}
+                {guidance?.label}
               </span>
               <strong>
                 {dateTime.formatRange(
@@ -774,7 +766,11 @@ export default function VisitDetailModal({
             <div
               className={`visit-detail-content${closureOpen ? " is-closing" : ""}${opportunityOpen ? " is-opportunity" : ""}${opportunityDetailId ? " is-opportunity-detail" : ""}${detail.capabilities.canClose ? " can-close" : ""}`}
             >
-              <div className="visit-progress-card">
+              {!closureOpen && <section className="visit-guidance" aria-label="Siguiente paso">
+                <strong>{guidance?.info}</strong>
+                {detail.decisionNote && <p>{detail.decisionNote}</p>}
+              </section>}
+              {detail.tasks.length>0 && <div className="visit-progress-card">
                 <div>
                   <strong>Avance de la visita</strong>
                   <span>
@@ -795,21 +791,7 @@ export default function VisitDetailModal({
                     }}
                   />
                 </div>
-              </div>
-              {isReportPending&&!closureOpen&&(
-                <section className="report-pending-guide" aria-labelledby="report-pending-title">
-                  <div>
-                    <strong id="report-pending-title">La visita terminó. Prepara el informe final.</strong>
-                    <p>Completa el resumen, resuelve las tareas y agrega las evidencias antes de cerrar.</p>
-                  </div>
-                  <ol>
-                    <li><span>1</span><small>Informe</small><strong>{detail.report?.summary?"Iniciado":"Pendiente"}</strong></li>
-                    <li><span>2</span><small>Fotografías</small><strong>{photos.length} de 10</strong></li>
-                    <li><span>3</span><small>Cierre</small><strong>Pendiente</strong></li>
-                  </ol>
-                  {detail.capabilities.canClose&&<button type="button" onClick={()=>{setError("");setNotice("");setClosureOpen(true)}}>Completar y cerrar visita</button>}
-                </section>
-              )}
+              </div>}
               {(detail.capabilities.canCreateOpportunity ||
                 opportunities.length > 0) && (
                 <section className="visit-opportunities">
@@ -1042,9 +1024,13 @@ export default function VisitDetailModal({
               {closureOpen && detail.capabilities.canClose && (
                 <VisitClosurePanel
                   detail={detail}
-                  onCancel={() => setClosureOpen(false)}
+                  initialReport={report}
+                  onBusy={value=>{closureBusy.current=value}}
+                  onDirty={()=>{closureDirty.current=true}}
+                  onCancel={leaveClosure}
                   onClosed={(value) => {
                     setDetail(value);
+                    closureDirty.current=false;
                     setClosureOpen(false);
                     setNotice(
                       "La visita fue cerrada correctamente. El informe quedó disponible en modo consulta.",
@@ -1087,12 +1073,7 @@ export default function VisitDetailModal({
                   <p>
                     {detail.plannedActivities || "Sin actividades adicionales."}
                   </p>
-                  {detail.decisionNote && (
-                    <>
-                      <h4>Observación de decisión</h4>
-                      <p>{detail.decisionNote}</p>
-                    </>
-                  )}
+
                 </div>
               </Accordion>
               <Accordion
@@ -1632,10 +1613,10 @@ export default function VisitDetailModal({
                     ? "Procesando…"
                     : error
                       ? "Revisa la indicación mostrada"
-                      : notice || "Los cambios se guardan automáticamente"}
+                      : notice || ""}
           </span>
           <div>
-            {opportunityDetailId ? (
+            {closureOpen ? null : opportunityDetailId ? (
               <button
                 type="button"
                 className="secondary"
@@ -1675,13 +1656,13 @@ export default function VisitDetailModal({
                   </button>
                 )}
                 {detail?.capabilities.canStartVisit && (
-                  <button type="button" className="close-visit-action" disabled={busy==="start"} onClick={()=>void moveVisit("start")}>
-                    {busy==="start"?"Iniciando…":"Iniciar visita"}
+                  <button type="button" className="close-visit-action" disabled={Boolean(busy)||cancelOpen} onClick={()=>void moveVisit("start")}>
+                    {busy==="start"?"Iniciando…":guidance?.action}
                   </button>
                 )}
                 {detail?.capabilities.canFinishVisit && (
-                  <button type="button" className="close-visit-action" disabled={busy==="finish"} onClick={()=>void moveVisit("finish")}>
-                    {busy==="finish"?"Finalizando…":"Finalizar visita"}
+                  <button type="button" className="close-visit-action" disabled={Boolean(busy)||cancelOpen} onClick={()=>void moveVisit("finish")}>
+                    {busy==="finish"?"Finalizando…":guidance?.action}
                   </button>
                 )}
                 {detail?.capabilities.canCancelVisit && !cancelOpen && (
@@ -1696,13 +1677,14 @@ export default function VisitDetailModal({
                   <button
                     type="button"
                     className="close-visit-action"
+                    disabled={Boolean(busy)}
                     onClick={() => {
                       setError("");
                       setNotice("");
                       setClosureOpen(true);
                     }}
                   >
-                    Cerrar visita
+                    {guidance?.action}
                   </button>
                 )}
               </>

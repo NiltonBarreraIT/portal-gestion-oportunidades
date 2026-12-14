@@ -1,3 +1,4 @@
+import { guide } from "./visitGuide";
 import { useEffect, useState } from "react";
 import { homeApi, type HomeData, type HomeGroup } from "./api";
 import type { AppRole } from "./access";
@@ -34,11 +35,17 @@ export default function Home({ role, refresh, review, open }: Props) {
   const data = result?.key === requestKey ? result.data : undefined;
   const failed = result?.key === requestKey && !data;
   const labels = {
-    review: ["Solicitudes por aprobar", "Revisar"],
-    correct: ["Visitas con observaciones", "Corregir"],
+    review: [
+      "Solicitudes por aprobar",
+      guide("PendingApproval", { canDecide: true }).action,
+    ],
+    correct: [
+      "Visitas con observaciones",
+      guide("ChangesRequested", { canEditPlanning: true }).action,
+    ],
     reports: [
       "Informes pendientes",
-      manager ? "Ver visita" : "Completar informe",
+      guide("ReportPending", { canClose: role === "Seller" }).action,
     ],
     tasks: [manager ? "Tareas vencidas" : "Mis tareas pendientes", "Ver tarea"],
     agenda: ["Mi agenda", "Ver visita"],
@@ -99,8 +106,17 @@ export default function Home({ role, refresh, review, open }: Props) {
               </small>
               <strong>{row.client}</strong>
               <span>{row.title}</span>
+              {row.visitStatus != null && (
+                <small>{guide(row.visitStatus).label}</small>
+              )}
             </div>
-            <button onClick={() => row.taskId ? open(key, row.id, row.taskId) : open(key, row.id)}>{action}</button>
+            <button
+              onClick={() =>
+                row.taskId ? open(key, row.id, row.taskId) : open(key, row.id)
+              }
+            >
+              {action}
+            </button>
           </div>
         ))}
         {total > 5 && (

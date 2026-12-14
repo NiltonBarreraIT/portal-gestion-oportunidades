@@ -1,19 +1,15 @@
+import { visitState, visitStates } from "./visitGuide";
 import { useEffect, useMemo, useState } from "react";
 import { apiErrorMessage, visitApi } from "./api";
 import type { Visit } from "./api";
 
 const names = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const statusName = (status: number | string) =>
-  typeof status === "string"
-    ? status
-    : ["Borrador", "Pendiente", "Corrección", "Rechazada", "Aprobada", "En preparación", "Informe pendiente", "Cerrada", "Cancelada", "En ejecución"][
-        status
-      ] || "Programada";
+const statusName = (status:number|string) => visitState(status)[1];
 const tone = (s: number | string) => {
   const n = statusName(s);
   return n === "Aprobada"
     ? "approved"
-    : n === "Pendiente"
+    : n === "Pendiente de aprobación"
       ? "pending"
       : "draft";
 };
@@ -78,9 +74,7 @@ export default function CalendarPage({
         <div className="calendar-controls">
           <select aria-label="Estado de la visita" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option>Todas</option>
-            <option>Aprobada</option>
-            <option>Pendiente</option>
-            <option>Borrador</option>
+            {visitStates.map(([key,label]) => <option key={key}>{label}</option>)}
           </select>
           <div className="view-switch">
             <button
@@ -129,7 +123,7 @@ export default function CalendarPage({
                           <button
                             className={`calendar-event ${tone(v.status)}`}
                             key={v.id}
-                            aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
+                            title={visitState(v.status)[2]} aria-description={statusName(v.status)} aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
                             onClick={(event) => {
                               event.stopPropagation();
                               onOpenVisit(v);
@@ -147,6 +141,7 @@ export default function CalendarPage({
                                 v.client?.businessName ||
                                 "Cliente"}
                             </b>
+                            <small className="calendar-state">{statusName(v.status)}</small>
                           </button>
                         ))}
                     </div>
@@ -201,7 +196,7 @@ export default function CalendarPage({
                         <button
                           className={`week-event ${tone(v.status)}`}
                           key={v.id}
-                          aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
+                          title={visitState(v.status)[2]} aria-description={statusName(v.status)} aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
                           onClick={() => onOpenVisit(v)}
                         >
                           <b>{v.client?.tradeName || v.client?.businessName}</b>
@@ -212,6 +207,7 @@ export default function CalendarPage({
                               timeZone:"America/Santiago",
                             })}
                           </small>
+                          <small className="calendar-state">{statusName(v.status)}</small>
                         </button>
                       ))}
                   </div>

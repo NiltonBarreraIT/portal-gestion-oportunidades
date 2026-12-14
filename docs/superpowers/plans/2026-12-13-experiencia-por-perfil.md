@@ -56,6 +56,12 @@ El avance incompleto se conserva en la pestaña por cuenta, perfil y visita, con
 
 ## UX4 · Siguiente acción y cierre de visita
 
+**Avance local.** Inicio, calendario y detalle comparten los nombres de estado. El detalle muestra una orientación según los permisos de la visita. Desde Inicio el vendedor puede abrir el informe pendiente directamente, siempre que la API autorice el cierre. Las observaciones acompañan la corrección.
+
+El cierre comienza con resultado y actividades. El resto del informe es opcional. Cada tarea pendiente requiere elegir un resultado. Las tareas que ya estaban completas mantienen esa selección. Sin tareas se explica cómo continuar. La pantalla final resume el informe y las resoluciones y exige confirmar de nuevo si se vuelve atrás. Reprogramar usa la hora de Santiago. Si se confirma el cierre y falla la consulta posterior se puede recargar sin repetir el cierre.
+
+**Validación local.** La prueba de integración con vendedor y gerente recorre envío, devolución, corrección, aprobación, inicio, término y cierre, verificando las listas de Inicio. Se revisó el cierre en Edge a 360 y 1280 píxeles con respuestas simuladas. Falta validar con cuentas reales en el piloto. El calendario conserva la limitación previa de periodo fijo.
+
 - [ ] Relacionar cada estado real con una explicación y la acción permitida para cada perfil. Reutilizar la misma regla en Inicio, calendario y detalle.
 - [ ] Para una visita observada, mostrar el comentario y «Corregir visita». Para una solicitud en revisión, mostrar «Ver solicitud» al vendedor y «Revisar» al responsable autorizado.
 - [ ] Adaptar `VisitClosurePanel.tsx` conservando sus tres pasos y confirmación final. Mostrar los campos obligatorios primero. El paso de tareas debe explicar cómo continuar si no hay tareas.

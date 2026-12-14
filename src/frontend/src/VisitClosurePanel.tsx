@@ -1,25 +1,409 @@
-import { useMemo, useState } from 'react'
-import { apiErrorMessage, visitApi, type TaskResolutionInput, type VisitClosureInput, type VisitDetail, type VisitReportInput } from './api'
+import { useEffect, useRef, useState } from "react";
+import {
+  apiErrorMessage,
+  visitApi,
+  type VisitDetail,
+  type VisitReportInput,
+  type TaskResolutionInput,
+} from "./api";
+import { fromChileFormParts, toChileFormParts } from "./visitDateTime";
+import "./VisitGuide.css";
 
-type ResolutionDraft = Omit<TaskResolutionInput,'taskId'|'version'>
-const labels={Completed:'Completada',Rescheduled:'Reprogramada',Replaced:'Reemplazada',ClosedUnfulfilled:'Cerrada sin cumplir'} as const
-const emptyReport:VisitReportInput={summary:'',activitiesPerformed:'',needs:'',agreements:'',nextSteps:'',observations:''}
+const labels = {
+  Completed: "Completada",
+  Rescheduled: "Reprogramada",
+  Replaced: "Reemplazada",
+  ClosedUnfulfilled: "Cerrada sin cumplir",
+};
+type Choice = keyof typeof labels;
+type Draft = {
+  status: Choice | "";
+  reason: string;
+  title: string;
+  when: string;
+};
+const blank: Draft = { status: "", reason: "", title: "", when: "" };
+const fields = [
+  [
+    "summary",
+    "Resultado",
+    "¿Qué resultado obtuvo el cliente?",
+    4000,
+    "Resumen de cierre",
+  ],
+  [
+    "activitiesPerformed",
+    "Actividades",
+    "¿Qué realizaron durante la visita?",
+    8000,
+    "Actividades de cierre",
+  ],
+  ["needs", "Necesidad", "¿Qué necesidad detectaste?", 8000],
+  ["agreements", "Acuerdos", "¿Qué acordaron?", 8000],
+  ["nextSteps", "Próximo paso", "¿Qué harán después?", 4000],
+  ["observations", "Observaciones", "¿Hay algo más que registrar?", 4000],
+] as const;
 
-export default function VisitClosurePanel({detail,onClosed,onCancel}:{detail:VisitDetail;onClosed:(detail:VisitDetail)=>void;onCancel:()=>void}){
- const [step,setStep]=useState(0),[report,setReport]=useState<VisitReportInput>(detail.report?{summary:detail.report.summary,activitiesPerformed:detail.report.activitiesPerformed,needs:detail.report.needs,agreements:detail.report.agreements,nextSteps:detail.report.nextSteps,observations:detail.report.observations}:emptyReport)
- const [resolutions,setResolutions]=useState<Record<number,ResolutionDraft>>(()=>Object.fromEntries(detail.tasks.map(task=>[task.id,{status:'Completed',justification:'',followUpTitle:'',followUpDueAt:null}]))),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false)
- const [key]=useState(()=>globalThis.crypto?.randomUUID?.()||`close-${detail.id}-${Date.now()}`)
- const reportValid=!!report.summary.trim()&&!!report.activitiesPerformed.trim()
- const resolutionErrors=useMemo(()=>detail.tasks.flatMap(task=>{const item=resolutions[task.id];if(!item)return [task.title];if(item.status!=='Completed'&&!item.justification?.trim())return [task.title];if(item.status==='Rescheduled'&&!item.followUpDueAt)return [task.title];if(item.status==='Replaced'&&!item.followUpTitle?.trim())return [task.title];return []}),[detail.tasks,resolutions])
- const update=(id:number,change:Partial<ResolutionDraft>)=>setResolutions(current=>({...current,[id]:{...current[id],...change}}))
- const submit=async()=>{if(!reportValid||resolutionErrors.length)return;setBusy(true);setError('');const payload:VisitClosureInput={...report,resolutions:detail.tasks.map(task=>({taskId:task.id,version:task.version,...resolutions[task.id]})),newTasks:[]};try{await visitApi.close(detail.id,payload,key);onClosed(await visitApi.getDetail(detail.id))}catch(e){setError(apiErrorMessage(e))}finally{setBusy(false)}}
- return <section className="closure-panel" aria-labelledby="closure-title">
-  <div className="closure-heading"><div><small>Bitácora de terreno</small><h3 id="closure-title">Cerrar visita</h3><p>Registra lo necesario para dejar una entrega clara al equipo.</p></div><span>Paso {step+1} de 3</span></div>
-  <ol className="closure-steps"><li className={step>=0?'active':''}>Informe</li><li className={step>=1?'active':''}>Tareas</li><li className={step>=2?'active':''}>Confirmación</li></ol>
-  {error&&<div className="form-error" role="alert">{error}</div>}
-  {step===0&&<div className="closure-fields"><div className="closure-prompt"><strong>Resultado de la visita</strong><span>Los dos primeros campos son obligatorios.</span></div><label><span>¿Qué resultado obtuvo el cliente?</span><textarea aria-label="Resumen de cierre" value={report.summary} maxLength={4000} placeholder="Ej. Se validó la solución y el cliente solicitó una propuesta técnica…" onChange={e=>setReport({...report,summary:e.target.value})}/></label><label><span>¿Qué realizaron durante la visita?</span><textarea aria-label="Actividades de cierre" value={report.activitiesPerformed} maxLength={8000} placeholder="Ej. Recorrido por planta, revisión del equipo y reunión con mantenimiento…" onChange={e=>setReport({...report,activitiesPerformed:e.target.value})}/></label><div className="closure-report-grid"><label><span>¿Qué necesidad detectó?</span><textarea value={report.needs} placeholder="Problema, requerimiento o mejora identificada" onChange={e=>setReport({...report,needs:e.target.value})}/></label><label><span>¿Qué acordaron?</span><textarea value={report.agreements} placeholder="Compromisos del cliente y de I&T Solutions" onChange={e=>setReport({...report,agreements:e.target.value})}/></label><label><span>¿Cuál es el próximo paso?</span><textarea value={report.nextSteps} placeholder="Acción concreta y responsable" onChange={e=>setReport({...report,nextSteps:e.target.value})}/></label><label><span>Observaciones opcionales</span><textarea value={report.observations} placeholder="Información adicional relevante" onChange={e=>setReport({...report,observations:e.target.value})}/></label></div></div>}
-  {step===1&&<div className="closure-task-list"><p>Indica qué ocurrió con cada tarea original.</p>{detail.tasks.map(task=>{const item=resolutions[task.id];return <article key={task.id}><strong>{task.title}</strong><label>Resultado<select aria-label={`Resolución de ${task.title}`} value={item.status} onChange={e=>update(task.id,{status:e.target.value as ResolutionDraft['status']})}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>{item.status!=='Completed'&&<label>Justificación<textarea aria-label={`Justificación de ${task.title}`} maxLength={2000} value={item.justification||''} onChange={e=>update(task.id,{justification:e.target.value})}/></label>}{item.status==='Rescheduled'&&<label>Nueva fecha<input aria-label={`Nueva fecha de ${task.title}`} type="datetime-local" value={item.followUpDueAt?.slice(0,16)||''} onChange={e=>update(task.id,{followUpDueAt:e.target.value?new Date(e.target.value).toISOString():null})}/></label>}{item.status==='Replaced'&&<label>Nueva tarea<input aria-label={`Nueva tarea para ${task.title}`} maxLength={500} value={item.followUpTitle||''} onChange={e=>update(task.id,{followUpTitle:e.target.value})}/></label>}</article>})}</div>}
-  {step===2&&<div className="closure-confirm"><h4>Revisa antes de cerrar</h4><p><strong>{detail.tasks.length}</strong> tareas quedarán resueltas y el informe se volverá de solo lectura.</p>{resolutionErrors.length>0&&<div className="form-error">Falta completar: {resolutionErrors.join(', ')}.</div>}<label className="closure-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que la información registrada corresponde a la visita realizada.</label></div>}
-  <div className="closure-actions"><button type="button" onClick={step>0?()=>setStep(step-1):onCancel}>{step>0?'Atrás':'Volver al detalle'}</button>{step<2?<button type="button" className="primary" disabled={step===0&&!reportValid||step===1&&resolutionErrors.length>0} onClick={()=>setStep(step+1)}>Continuar</button>:<button type="button" className="primary" disabled={busy||resolutionErrors.length>0||!confirmed} onClick={submit}>{busy?'Cerrando…':'Cerrar visita definitivamente'}</button>}</div>
- </section>
+function dueAt(when: string) {
+  if (!when) return null;
+  const [date, time] = when.split("T");
+  const iso = fromChileFormParts(date, time);
+  const shown = toChileFormParts(iso);
+  return shown.date === date && shown.time === time ? iso : null;
+}
+function missing(item: Draft, now: number) {
+  if (!item.status) return "Elige el resultado de esta tarea.";
+  if (item.status === "Completed") return "";
+  if (!item.reason.trim()) return "Explica el motivo para continuar.";
+  if (item.status === "Replaced" && !item.title.trim())
+    return "Escribe la nueva tarea.";
+  if (item.status === "Rescheduled") {
+    const iso = dueAt(item.when);
+    if (!iso || Date.parse(iso) <= now)
+      return "Elige una fecha y hora futuras de Santiago.";
+  }
+  return "";
+}
+
+type Props = {
+  detail: VisitDetail;
+  initialReport?: VisitReportInput;
+  onClosed: (detail: VisitDetail) => void;
+  onCancel: () => void;
+  onBusy?: (busy: boolean) => void;
+  onDirty?: () => void;
+};
+export default function VisitClosurePanel({
+  detail,
+  initialReport,
+  onClosed,
+  onCancel,
+  onBusy,
+  onDirty,
+}: Props) {
+  const [step, setStep] = useState(0);
+  const [report, setReport] = useState<VisitReportInput>(
+    () =>
+      Object.fromEntries(
+        fields.map(([key]) => [
+          key,
+          (initialReport ?? detail.report)?.[key] ?? "",
+        ]),
+      ) as VisitReportInput,
+  );
+  const [drafts, setDrafts] = useState<Record<number, Draft>>(() =>
+    Object.fromEntries(
+      detail.tasks.map((t) => [
+        t.id,
+        {
+          ...blank,
+          status: t.status === 2 || t.status === "Completed" ? "Completed" : "",
+        },
+      ]),
+    ),
+  );
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [key] = useState(
+    () =>
+      globalThis.crypto?.randomUUID?.() ||
+      "close-" + detail.id + "-" + Date.now(),
+  );
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lock = useRef(false);
+  useEffect(() => {
+    heading.current?.focus();
+    heading.current?.closest(".visit-detail-scroll")?.scrollTo?.(0, 0);
+  }, [step]);
+  const validReport = Boolean(
+    report.summary.trim() && report.activitiesPerformed.trim(),
+  );
+  const ready = detail.tasks.every((t) => !missing(drafts[t.id], now));
+  function changeStep(next: number) {
+    setConfirmed(false);
+    setError("");
+    setNow(Date.now());
+    setStep(next);
+  }
+  function update(id: number, change: Partial<Draft>) {
+    setNow(Date.now());
+    setDrafts((current) => ({
+      ...current,
+      [id]: { ...current[id], ...change },
+    }));
+  }
+  async function submit() {
+    if (lock.current || !confirmed || !validReport) return;
+    const resolutions: TaskResolutionInput[] = [];
+    if (!closed)
+      for (const task of detail.tasks) {
+        const item = drafts[task.id];
+        if (!item.status || missing(item, Date.now())) {
+          changeStep(1);
+          return;
+        }
+        resolutions.push({
+          taskId: task.id,
+          version: task.version,
+          status: item.status,
+          justification:
+            item.status === "Completed" ? null : item.reason.trim(),
+          followUpDueAt:
+            item.status === "Rescheduled" ? dueAt(item.when) : null,
+          followUpTitle: item.status === "Replaced" ? item.title.trim() : null,
+        });
+      }
+    lock.current = true;
+    setBusy(true);
+    onBusy?.(true);
+    setError("");
+    let saved = closed;
+    try {
+      if (!saved) {
+        await visitApi.close(
+          detail.id,
+          { ...report, resolutions, newTasks: [] },
+          key,
+        );
+        saved = true;
+        setClosed(true);
+      }
+      onClosed(await visitApi.getDetail(detail.id));
+    } catch (e) {
+      setError(
+        saved
+          ? "La visita se cerró. Vuelve a cargar el detalle para ver el informe."
+          : apiErrorMessage(e),
+      );
+    } finally {
+      lock.current = false;
+      setBusy(false);
+      onBusy?.(false);
+    }
+  }
+  const field = ([
+    name,
+    ,
+    prompt,
+    maxLength,
+    aria,
+  ]: (typeof fields)[number]) => (
+    <label key={name}>
+      <span>{prompt}</span>
+      <textarea
+        aria-label={aria}
+        required={!!aria}
+        value={report[name]}
+        maxLength={maxLength}
+        onChange={(e) => setReport({ ...report, [name]: e.target.value })}
+      />
+    </label>
+  );
+  return (
+    <section
+      className="closure-panel"
+      aria-labelledby="closure-title"
+      onChangeCapture={onDirty}
+    >
+      <div className="closure-heading">
+        <h3 id="closure-title" tabIndex={-1} ref={heading}>
+          Cerrar visita
+        </h3>
+        <span>Paso {step + 1} de 3</span>
+      </div>
+      <ol className="closure-steps">
+        {["Informe", "Tareas", "Confirmación"].map((text, i) => (
+          <li
+            key={text}
+            aria-current={step === i ? "step" : undefined}
+            className={i <= step ? "active" : ""}
+          >
+            {text}
+          </li>
+        ))}
+      </ol>
+      {step === 0 && (
+        <div className="closure-fields">
+          <p>
+            Completa los dos campos obligatorios. Podrás revisarlos antes de
+            cerrar.
+          </p>
+          {fields.slice(0, 2).map(field)}
+          <details
+            open={fields.slice(2).some(([name]) => report[name].length > 0)}
+          >
+            <summary>Necesidades, acuerdos y otros detalles (opcional)</summary>
+            <div className="closure-report-grid">
+              {fields.slice(2).map(field)}
+            </div>
+          </details>
+        </div>
+      )}
+      {step === 1 && (
+        <div className="closure-task-list">
+          <p>
+            {detail.tasks.length
+              ? "Indica qué pasó con cada tarea. Revisa las que ya figuran como completadas."
+              : "Esta visita no tiene tareas. Continúa para revisar el informe."}
+          </p>
+          {detail.tasks.map((task) => {
+            const item = drafts[task.id];
+            return (
+              <article key={task.id}>
+                <strong>{task.title}</strong>
+                <label>
+                  Resultado
+                  <select
+                    aria-label={"Resolución de " + task.title}
+                    value={item.status}
+                    onChange={(e) =>
+                      update(task.id, {
+                        ...blank,
+                        status: e.target.value as Choice,
+                      })
+                    }
+                  >
+                    <option value="" disabled>
+                      Elige un resultado
+                    </option>
+                    {Object.entries(labels).map(([key, value]) => (
+                      <option key={key} value={key}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {item.status && item.status !== "Completed" && (
+                  <label>
+                    Motivo
+                    <textarea
+                      aria-label={"Justificación de " + task.title}
+                      maxLength={2000}
+                      value={item.reason}
+                      onChange={(e) =>
+                        update(task.id, { reason: e.target.value })
+                      }
+                    />
+                  </label>
+                )}
+                {item.status === "Replaced" && (
+                  <label>
+                    Nueva tarea
+                    <input
+                      aria-label={"Nueva tarea para " + task.title}
+                      maxLength={500}
+                      value={item.title}
+                      onChange={(e) =>
+                        update(task.id, { title: e.target.value })
+                      }
+                    />
+                  </label>
+                )}
+                {item.status === "Rescheduled" && (
+                  <label>
+                    Nueva fecha y hora de Santiago
+                    <input
+                      aria-label={"Nueva fecha de " + task.title}
+                      type="datetime-local"
+                      value={item.when}
+                      onChange={(e) =>
+                        update(task.id, { when: e.target.value })
+                      }
+                    />
+                  </label>
+                )}
+                {missing(item, now) && <small>{missing(item, now)}</small>}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="closure-confirm">
+          <h4>Revisa antes de cerrar</h4>
+          <dl>
+            {fields.map(
+              ([name, label]) =>
+                report[name].trim() && (
+                  <div key={name}>
+                    <dt>{label}</dt>
+                    <dd>{report[name]}</dd>
+                  </div>
+                ),
+            )}
+            {detail.tasks.map((task) => {
+              const item = drafts[task.id];
+              return (
+                <div key={task.id}>
+                  <dt>{task.title}</dt>
+                  <dd>
+                    {item.status && labels[item.status]}
+                    {item.reason && " · " + item.reason}
+                    {item.title && " · " + item.title}
+                    {item.when &&
+                      " · " + item.when.replace("T", " ") + " (Santiago)"}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <p>Al cerrar, el informe quedará disponible solo para consulta.</p>
+          <label className="closure-check">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              disabled={busy || closed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            Confirmo que la información corresponde a la visita realizada.
+          </label>
+        </div>
+      )}
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="closure-actions">
+        {!closed && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => (step ? changeStep(step - 1) : onCancel)}
+          >
+            {step ? "Atrás" : "Volver al detalle"}
+          </button>
+        )}
+        {step < 2 ? (
+          <button
+            key="next"
+            type="button"
+            className="primary"
+            disabled={step === 0 ? !validReport : !ready}
+            onClick={() => changeStep(step + 1)}
+          >
+            Continuar
+          </button>
+        ) : (
+          <button
+            key="submit"
+            type="button"
+            className="primary"
+            disabled={busy || !confirmed}
+            onClick={submit}
+          >
+            {busy
+              ? "Procesando…"
+              : closed
+                ? "Volver a cargar el detalle"
+                : "Cerrar visita definitivamente"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
 }

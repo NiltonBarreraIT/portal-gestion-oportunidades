@@ -109,7 +109,7 @@ test("shows the guided closure only when the assigned seller can close", async (
   expect(
     screen.queryByRole("button", { name: "Informe de visita" }),
   ).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Cerrar visita" }));
+  await user.click(screen.getByRole("button", { name: "Completar informe" }));
   expect(screen.getByRole("heading", { name: "Cerrar visita" })).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Volver al detalle" }),
@@ -408,3 +408,14 @@ test("seller attaches field evidence with a description", async () => {
   expect(screen.getByRole("status")).toHaveTextContent("Se adjuntó");
   expect(screen.getByLabelText("Archivo")).toHaveValue("");
 });
+
+test.each([true,false])("el acceso desde Inicio respeta el permiso de cierre %s",async canClose=>{
+ vi.spyOn(visitApi,"getDetail").mockResolvedValue({...detail,status:6,capabilities:{...detail.capabilities,canClose}})
+ render(<VisitDetailModal visitId={4} startClosure onClose={vi.fn()}/>)
+ await screen.findByRole("heading",{name:"El Abra"})
+ if(canClose)expect(screen.getByRole("heading",{name:"Cerrar visita"})).toBeVisible()
+ else {
+   expect(screen.queryByRole("heading",{name:"Cerrar visita"})).toBeNull()
+   expect(screen.getByText(/Falta que el vendedor/)).toBeVisible()
+ }
+})

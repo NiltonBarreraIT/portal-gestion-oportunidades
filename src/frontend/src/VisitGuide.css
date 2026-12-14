@@ -1,0 +1,108 @@
+.visit-detail-modal .visit-detail-header {
+  display: block;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.visit-detail-header .visit-title { padding-right: 48px; }
+.visit-detail-header .visit-title h2 { padding-right: 0; }
+.visit-detail-header .visit-title p { text-transform: none; }
+.visit-detail-header .visit-meta { display: flex; gap: 6px 12px; margin-top: 10px; }
+.visit-detail-header .visit-meta .status { font-size: 13px; }
+.visit-detail-modal .visit-detail-footer .danger-button {
+  background: white;
+  color: #912f2b;
+}
+.visit-guidance {
+  border-left: 4px solid var(--green);
+  background: #e7f2ec;
+  padding: 14px 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.visit-guidance p {
+  margin: 4px 0 0;
+}
+.visit-detail-footer.is-closing {
+  display: none;
+}
+.visit-detail-footer > div {
+  flex-wrap: wrap;
+}
+.visit-detail-footer button {
+  min-height: 44px;
+}
+.calendar-state {
+  grid-column: 1/-1;
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.closure-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.closure-panel h3:focus {
+  outline: none;
+}
+.closure-panel .closure-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.closure-panel .closure-steps li {
+  color: #435f59;
+  text-align: center;
+  font-size: 14px;
+  padding: 8px 2px;
+}
+.closure-panel .closure-steps li[aria-current] {
+  color: var(--green);
+  background: #e7f2ec;
+}
+.closure-fields summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--green);
+  font-weight: 600;
+}
+.closure-panel :is(input, select, textarea, label, article) {
+  min-width: 0;
+  max-width: 100%;
+}
+.closure-task-list small {
+  color: #8d3b17;
+  font-size: 14px;
+}
+.closure-confirm dl > div {
+  padding: 10px 0;
+  border-bottom: 1px solid #ccded6;
+}
+.closure-confirm dt {
+  font-weight: 700;
+}
+.closure-confirm dd {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.closure-check input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 600px) {
+  .closure-panel .closure-steps li {
+    font-size: 12px;
+  }
+  .closure-panel .closure-steps {
+    grid-template-columns: 1fr 1fr 1.4fr;
+  }
+  .closure-confirm {
+    padding: 12px;
+  }
+  .closure-panel :is(textarea, select, input) {
+    font-size: 16px;
+  }
+  .closure-heading > span {
+    flex-shrink: 0;
+  }
+}
