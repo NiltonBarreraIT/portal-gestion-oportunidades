@@ -1,90 +1,162 @@
+import { useEffect, useState } from "react";
 import { visitState, visitStates } from "./visitGuide";
-import { useEffect, useMemo, useState } from "react";
-import { apiErrorMessage, visitApi } from "./api";
-import type { Visit } from "./api";
+import { apiErrorMessage, visitApi, type Visit } from "./api";
+import { toChileFormParts } from "./visitDateTime";
+import "./CalendarPage.css";
 
 const names = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const statusName = (status:number|string) => visitState(status)[1];
-const tone = (s: number | string) => {
-  const n = statusName(s);
-  return n === "Aprobada"
-    ? "approved"
-    : n === "Pendiente de aprobación"
-      ? "pending"
-      : "draft";
-};
-const dateKey = (value: string) => new Date(value).toLocaleDateString('en-CA',{timeZone:'America/Santiago'});
-const chileHour = (value:string) => Number(new Intl.DateTimeFormat('en-US',{hour:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'}).format(new Date(value)));
+// Use UTC arithmetic on civil dates so moving one day never crosses a DST gap.
+const keyOf = (date: Date) => date.toISOString().slice(0, 10);
+const todayInChile = () => toChileFormParts(new Date().toISOString()).date;
+const dayOf = (key: string) => new Date(key + "T00:00:00Z");
+function shift(day: Date, delta: number) {
+  const next = new Date(day);
+  next.setUTCDate(day.getUTCDate() + delta);
+  return next;
+}
+const monthName = new Intl.DateTimeFormat("es-CL", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const longDate = new Intl.DateTimeFormat("es-CL", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+const shortDate = new Intl.DateTimeFormat("es-CL", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 export default function CalendarPage({
   refresh = 0,
   onNewVisit,
   onOpenVisit,
 }: {
-  onNewVisit?: (date: string) => void;
   refresh?: number;
+  onNewVisit?: (date: string) => void;
   onOpenVisit: (visit: Visit) => void;
 }) {
-  const [mode, setMode] = useState<"month" | "week">("month"),
-    [result, setResult] = useState<{refresh:number; items:Visit[]; error?:string}>(),
-    [filter, setFilter] = useState("Todas");
-  const loadError = result?.refresh === refresh ? result.error : undefined;
+  const [mode, setMode] = useState<"month" | "week">("month");
+  const [today, setToday] = useState(todayInChile);
+  const [cursor, setCursor] = useState<string>();
+  const [allDays, setAllDays] = useState(false);
+  const [filter, setFilter] = useState("Todas");
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    items: Visit[];
+    error?: string;
+  }>();
+  const requestKey = refresh + ":" + retry;
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(todayInChile()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     let current = true;
     visitApi
       .list()
-      .then(items => {
-        if (!current) return;
-        setResult({refresh, items});
+      .then((items) => {
+        if (current) setResult({ key: requestKey, items });
       })
       .catch((error) => {
-        if (!current) return;
-        setResult({refresh, items:[], error:apiErrorMessage(error)});
+        if (current)
+          setResult({
+            key: requestKey,
+            items: [],
+            error: apiErrorMessage(error),
+          });
       });
-    return () => { current = false; };
-  }, [refresh]);
-  const visible = useMemo(
-    () => {
-      if (result?.refresh !== refresh) return [];
-      return filter === "Todas"
-        ? result.items
-        : result.items.filter((v) => statusName(v.status) === filter);
-    },
-    [result, refresh, filter],
-  );
-  const days = Array.from({ length: 35 }, (_, i) => {
-    const day = i;
-    return day >= 1 && day <= 31 ? day : null;
-  });
-  const weekDays = [7, 8, 9, 10, 11, 12, 13];
+    return () => {
+      current = false;
+    };
+  }, [requestKey]);
+  const focus = dayOf(cursor ?? today);
+  const month = mode === "month";
+  const offset = (focus.getUTCDay() + 6) % 7;
+  const first = shift(focus, month ? 1 - focus.getUTCDate() : -offset);
+  const start = keyOf(first);
+  const monthStart = (delta: number) =>
+    new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + delta, 1));
+  const end = keyOf(month ? monthStart(1) : shift(first, 7));
+  const count = month ? shift(monthStart(1), -1).getUTCDate() : 7;
+  const leading = month ? (first.getUTCDay() + 6) % 7 : 0;
+  const title = month
+    ? monthName.format(first)
+    : shortDate.formatRange(first, shift(first, 6));
+  const move = (direction: number) =>
+    setCursor(
+      keyOf(month ? monthStart(direction) : shift(focus, direction * 7)),
+    );
+  const loaded = result?.key === requestKey;
+  const grouped = new Map<string, Visit[]>();
+  if (loaded)
+    for (const v of result.items) {
+      const key = toChileFormParts(v.startsAt).date;
+      if (
+        key < start ||
+        key >= end ||
+        (filter !== "Todas" && visitState(v.status)[1] !== filter)
+      )
+        continue;
+      const entries = grouped.get(key) ?? [];
+      entries.push(v);
+      grouped.set(key, entries);
+    }
   return (
     <div className="calendar-page">
-      {loadError && (
-        <div className="form-error" role="alert">
-          {loadError}
-        </div>
-      )}
       <div className="calendar-toolbar">
         <div className="period-nav">
-          <button aria-label="Mes anterior">‹</button>
-          <h2>Diciembre 2026</h2>
-          <button aria-label="Mes siguiente">›</button>
-          <button className="today">Hoy</button>
+          <button
+            aria-label={month ? "Mes anterior" : "Semana anterior"}
+            onClick={() => move(-1)}
+          >
+            ‹
+          </button>
+          <h2 aria-live="polite">{title}</h2>
+          <button
+            aria-label={month ? "Mes siguiente" : "Semana siguiente"}
+            onClick={() => move(1)}
+          >
+            ›
+          </button>
+          <button
+            className="today"
+            onClick={() => {
+              setToday(todayInChile());
+              setCursor(undefined);
+            }}
+          >
+            Hoy
+          </button>
         </div>
         <div className="calendar-controls">
-          <select aria-label="Estado de la visita" value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select
+            aria-label="Estado de la visita"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
             <option>Todas</option>
-            {visitStates.map(([key,label]) => <option key={key}>{label}</option>)}
+            {visitStates.map(([key, label]) => (
+              <option key={key}>{label}</option>
+            ))}
           </select>
           <div className="view-switch">
             <button
-              className={mode === "month" ? "on" : ""}
+              className={month ? "on" : ""}
+              aria-pressed={month}
               onClick={() => setMode("month")}
             >
               Mes
             </button>
             <button
-              className={mode === "week" ? "on" : ""}
+              className={!month ? "on" : ""}
+              aria-pressed={!month}
               onClick={() => setMode("week")}
             >
               Semana
@@ -92,146 +164,123 @@ export default function CalendarPage({
           </div>
         </div>
       </div>
-      {mode === "month" ? (
-        <section className="month-calendar panel">
-          <div className="weekday-row">
-            {names.map((x) => (
-              <span key={x}>{x}</span>
-            ))}
-          </div>
-          <div className="month-grid">
-            {days.map((day, i) => (
+      {!loaded ? (
+        <p role="status">Cargando visitas…</p>
+      ) : result.error ? (
+        <div role="alert" className="form-error">
+          {result.error}{" "}
+          <button className="secondary" onClick={() => setRetry((x) => x + 1)}>
+            Reintentar
+          </button>
+        </div>
+      ) : (
+        <p className="period-hint">
+          {grouped.size === 0
+            ? filter === "Todas"
+              ? "No hay visitas en este periodo. "
+              : "No hay visitas con este estado en el periodo. "
+            : "Horarios de Santiago. "}
+          {onNewVisit && "Usa + para programar una visita en la fecha elegida."}
+        </p>
+      )}
+      {month && grouped.size > 0 && onNewVisit && (
+        <button
+          className="show-days secondary"
+          aria-pressed={allDays}
+          onClick={() => setAllDays(!allDays)}
+        >
+          {allDays ? "Volver a la agenda" : "Mostrar todas las fechas"}
+        </button>
+      )}
+      <section
+        className={
+          "period-calendar panel " +
+          (month ? "period-month" : "period-week") +
+          (allDays || grouped.size === 0 ? " all-days" : "")
+        }
+        aria-label={title}
+      >
+        <div className="weekday-row" aria-hidden="true">
+          {names.map((day) => (
+            <span key={day}>{day}</span>
+          ))}
+        </div>
+        <div className="month-grid">
+          {Array.from({ length: leading }, (_, i) => (
+            <div className="date-spacer" aria-hidden="true" key={i} />
+          ))}
+          {Array.from({ length: count }, (_, i) => {
+            const day = shift(first, i),
+              key = keyOf(day),
+              name = longDate.format(day);
+            const entries = grouped.get(key) ?? [];
+            return (
               <div
-                className={`day-cell ${day === 8 ? "today-cell" : ""}`}
-                key={i}
-                aria-disabled={!day}
-                onDoubleClick={() =>
-                  day && onNewVisit?.(`2026-12-${String(day).padStart(2, "0")}`)
-                }
+                className={"period-day" + (today === key ? " current-day" : "")}
+                key={key}
+                onDoubleClick={() => onNewVisit?.(key)}
               >
-                {day && (
-                  <>
-                    <span className="day-number">{day}</span>
-                    <div className="day-visits">
-                      {visible
-                        .filter(
-                          (v) =>
-                            dateKey(v.startsAt) ===
-                            `2026-12-${String(day).padStart(2, "0")}`,
-                        )
-                        .map((v) => (
-                          <button
-                            className={`calendar-event ${tone(v.status)}`}
-                            key={v.id}
-                            title={visitState(v.status)[2]} aria-description={statusName(v.status)} aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onOpenVisit(v);
-                            }}
-                            onDoubleClick={(event) => event.stopPropagation()}
-                          >
-                            <time>
-                              {new Date(v.startsAt).toLocaleTimeString(
-                                "es-CL",
-                                { hour: "2-digit", minute: "2-digit", timeZone:"America/Santiago" },
-                              )}
-                            </time>
-                            <b>
-                              {v.client?.tradeName ||
-                                v.client?.businessName ||
-                                "Cliente"}
-                            </b>
-                            <small className="calendar-state">{statusName(v.status)}</small>
-                          </button>
-                        ))}
-                    </div>
-                    {onNewVisit && <button
+                <div className="period-day-head">
+                  <time
+                    dateTime={key}
+                    aria-current={today === key ? "date" : undefined}
+                    aria-label={name}
+                  >
+                    <span>{day.getUTCDate()}</span>
+                    <b>{name}</b>
+                  </time>
+                  {onNewVisit && (
+                    <button
                       type="button"
-                      aria-label={`Planificar el ${day} de diciembre`}
-                      className="add-day"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onNewVisit?.(`2026-12-${String(day).padStart(2, "0")}`);
-                      }}
+                      aria-label={"Planificar el " + name}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onClick={() => onNewVisit(key)}
                     >
                       +
-                    </button>}
-                  </>
-                )}
+                    </button>
+                  )}
+                </div>
+                {entries
+                  .sort(
+                    (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
+                  )
+                  .map((v) => {
+                    const [state, label, hint] = visitState(v.status);
+                    const client =
+                      v.client?.tradeName ||
+                      v.client?.businessName ||
+                      "Cliente";
+                    const hour = toChileFormParts(v.startsAt).time;
+                    return (
+                      <button
+                        key={v.id}
+                        className="period-event"
+                        data-state={state}
+                        title={hint}
+                        aria-label={
+                          "Abrir visita de " +
+                          client +
+                          ", " +
+                          name +
+                          " a las " +
+                          hour +
+                          ", " +
+                          label
+                        }
+                        onClick={() => onOpenVisit(v)}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        <time>{hour}</time>
+                        <b>{client}</b>
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
               </div>
-            ))}
-          </div>
-        </section>
-      ) : (
-        <section className="week-calendar panel">
-          <div className="week-head">
-            <span>Hora</span>
-            {weekDays.map((d) => (
-              <button
-                key={d}
-                disabled={!onNewVisit}
-                className={d === 8 ? "current" : ""}
-                onClick={() =>
-                  onNewVisit?.(`2026-12-${String(d).padStart(2, "0")}`)
-                }
-              >
-                <small>{names[(d - 7) % 7]}</small>
-                <strong>{d}</strong>
-              </button>
-            ))}
-          </div>
-          <div className="week-body">
-            {[8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((hour) => (
-              <div className="time-row" key={hour}>
-                <time>{String(hour).padStart(2, "0")}:00</time>
-                {weekDays.map((d) => (
-                  <div className="time-slot" key={d}>
-                    {visible
-                      .filter(
-                        (v) =>
-                          Number(dateKey(v.startsAt).slice(-2)) === d &&
-                          chileHour(v.startsAt) === hour,
-                      )
-                      .map((v) => (
-                        <button
-                          className={`week-event ${tone(v.status)}`}
-                          key={v.id}
-                          title={visitState(v.status)[2]} aria-description={statusName(v.status)} aria-label={`Abrir visita de ${v.client?.tradeName || v.client?.businessName || "cliente sin nombre"}, a las ${new Date(v.startsAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" })}`}
-                          onClick={() => onOpenVisit(v)}
-                        >
-                          <b>{v.client?.tradeName || v.client?.businessName}</b>
-                          <small>
-                            {new Date(v.startsAt).toLocaleTimeString("es-CL", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              timeZone:"America/Santiago",
-                            })}
-                          </small>
-                          <small className="calendar-state">{statusName(v.status)}</small>
-                        </button>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      <div className="calendar-legend">
-        <span>
-          <i className="approved" />
-          Aprobada
-        </span>
-        <span>
-          <i className="pending" />
-          Pendiente de aprobación
-        </span>
-        <span>
-          <i className="draft" />
-          Borrador
-        </span>
-        {onNewVisit && <small>Doble clic en un día para planificar una visita.</small>}
-      </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

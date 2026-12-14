@@ -1,3 +1,4 @@
+import { useDialogFocus } from "./useDialogFocus";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { apiErrorMessage, clientApi, opportunityApi } from "./api";
@@ -31,18 +32,37 @@ export default function ClientsPage({
     [editId, setEditId] = useState<number | null>(null),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
-    [opportunities, setOpportunities] = useState<
-      Awaited<ReturnType<typeof opportunityApi.list>>
-    >([]);
+    [links, setLinks] = useState<{
+      id: number;
+      items: Awaited<ReturnType<typeof opportunityApi.list>>;
+      failed?: boolean;
+    }>(),
+    [retry, setRetry] = useState(0),
+    [linkRetry, setLinkRetry] = useState(0),
+    [loadFailed, setLoadFailed] = useState(false);
+  const linked = links && links.id === selected?.id ? links : undefined;
+  const opportunities = linked?.items ?? [];
+  const clientDialog = useDialogFocus(clientModal);
+  const contactDialog = useDialogFocus(contactModal);
   useEffect(() => {
+    let active = true;
     clientApi
       .list()
       .then((data) => {
+        if (!active) return;
         setClients(data);
         setSelected(data[0] ?? null);
       })
-      .catch((e) => setError(apiErrorMessage(e)));
-  }, []);
+      .catch((e) => {
+        if (active) {
+          setLoadFailed(true);
+          setError(apiErrorMessage(e));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [retry]);
   useEffect(() => {
     let active = true;
     const selectedId = selected?.id;
@@ -50,15 +70,15 @@ export default function ClientsPage({
     opportunityApi
       .list({ clientId: selectedId })
       .then((data) => {
-        if (active) setOpportunities(data);
+        if (active) setLinks({ id: selectedId, items: data });
       })
       .catch(() => {
-        if (active) setOpportunities([]);
+        if (active) setLinks({ id: selectedId, items: [], failed: true });
       });
     return () => {
       active = false;
     };
-  }, [selected]);
+  }, [selected, linkRetry]);
   const filtered = useMemo(
     () =>
       clients.filter(
@@ -150,7 +170,7 @@ export default function ClientsPage({
     setClients((x) =>
       x.map((c) => (c.id === selected.id ? { ...c, isActive: false } : c)),
     );
-    setOpportunities([]);
+    setLinks(undefined);
     setSelected(null);
     notify("Cliente desactivado");
   };
@@ -159,12 +179,25 @@ export default function ClientsPage({
       {!clientModal && !contactModal && error && (
         <div className="form-error" role="alert">
           {error}
+          {loadFailed && (
+            <button
+              className="secondary"
+              onClick={() => {
+                setError("");
+                setLoadFailed(false);
+                setRetry((x) => x + 1);
+              }}
+            >
+              Reintentar
+            </button>
+          )}
         </div>
       )}
       <div className="client-toolbar">
         <div className="search">
           <span>⌕</span>
           <input
+            aria-label="Buscar cliente por nombre o RUT"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nombre o RUT"
@@ -179,7 +212,11 @@ export default function ClientsPage({
       <div className="client-layout">
         <section className="client-list panel">
           <div className="list-head">
-            <span>{filtered.length} clientes activos</span>
+            <span>
+              {loadFailed
+                ? "Clientes sin cargar"
+                : `${filtered.length} clientes activos`}
+            </span>
             <span>Orden alfabético</span>
           </div>
           {filtered.map((c) => (
@@ -195,8 +232,8 @@ export default function ClientsPage({
                 <strong>{c.tradeName || c.businessName}</strong>
                 <small>Razón social: {c.businessName}</small>
                 <small>
-                  Industria: {c.industry || "Sin registrar"} · {c.contacts.filter((x) => x.isActive).length}{" "}
-                  contacto
+                  Industria: {c.industry || "Sin registrar"} ·{" "}
+                  {c.contacts.filter((x) => x.isActive).length} contacto
                   {c.contacts.filter((x) => x.isActive).length === 1 ? "" : "s"}
                 </small>
               </span>
@@ -212,7 +249,8 @@ export default function ClientsPage({
                   <small>RUT: {selected.taxId || "Sin registrar"}</small>
                   <h2>{selected.businessName}</h2>
                   <p>
-                    Industria: {selected.industry || "Sin registrar"} · Dirección: {selected.address || "Sin registrar"}
+                    Industria: {selected.industry || "Sin registrar"} ·
+                    Dirección: {selected.address || "Sin registrar"}
                   </p>
                 </div>
                 {!readOnly && (
@@ -287,12 +325,29 @@ export default function ClientsPage({
               <div className="client-opportunities">
                 <div>
                   <h3>Oportunidades</h3>
-                  <span>
-                    {opportunities.length} vinculada
-                    {opportunities.length === 1 ? "" : "s"} a este cliente
-                  </span>
+                  {linked && !linked.failed && (
+                    <span>
+                      {opportunities.length} vinculada
+                      {opportunities.length === 1 ? "" : "s"} a este cliente
+                    </span>
+                  )}
                 </div>
-                {opportunities.length ? (
+                {!linked ? (
+                  <p role="status">Consultando oportunidades…</p>
+                ) : linked.failed ? (
+                  <p role="status">
+                    No se pudieron consultar las oportunidades.{" "}
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        setLinks(undefined);
+                        setLinkRetry((x) => x + 1);
+                      }}
+                    >
+                      Reintentar
+                    </button>
+                  </p>
+                ) : opportunities.length ? (
                   <ul>
                     {opportunities.map((item) => (
                       <li key={item.id}>
@@ -323,6 +378,14 @@ export default function ClientsPage({
       {clientModal && (
         <div className="backdrop" onMouseDown={() => setClientModal(false)}>
           <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={editId ? "Editar cliente" : "Nuevo cliente"}
+            ref={clientDialog}
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setClientModal(false);
+            }}
             className="modal client-modal"
             onMouseDown={(e) => e.stopPropagation()}
           >
@@ -331,7 +394,12 @@ export default function ClientsPage({
                 <p>Base comercial</p>
                 <h2>{editId ? "Editar cliente" : "Nuevo cliente"}</h2>
               </div>
-              <button onClick={() => setClientModal(false)}>×</button>
+              <button
+                aria-label="Cerrar ficha de cliente"
+                onClick={() => setClientModal(false)}
+              >
+                ×
+              </button>
             </div>
             <form onSubmit={saveClient}>
               {error && (
@@ -410,6 +478,14 @@ export default function ClientsPage({
       {contactModal && (
         <div className="backdrop" onMouseDown={() => setContactModal(false)}>
           <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Agregar contacto"
+            ref={contactDialog}
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setContactModal(false);
+            }}
             className="modal contact-modal"
             onMouseDown={(e) => e.stopPropagation()}
           >
@@ -418,7 +494,12 @@ export default function ClientsPage({
                 <p>{selected?.tradeName || selected?.businessName}</p>
                 <h2>Agregar contacto</h2>
               </div>
-              <button onClick={() => setContactModal(false)}>×</button>
+              <button
+                aria-label="Cerrar ficha de contacto"
+                onClick={() => setContactModal(false)}
+              >
+                ×
+              </button>
             </div>
             <form onSubmit={saveContact}>
               {error && (

@@ -1,3 +1,4 @@
+import {useDialogFocus} from "./useDialogFocus";
 import "./VisitPlan.css";
 import { AccountKey } from "./accountKey";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -43,6 +44,7 @@ export default function VisitModal({
   onClose,
   onSaved,
 }: Props) {
+  const dialog=useDialogFocus();
   const saving = useRef(false);
   const visitStart = visit ? toChileFormParts(visit.startsAt) : null,
     visitEnd = visit ? toChileFormParts(visit.endsAt) : null;
@@ -474,6 +476,7 @@ export default function VisitModal({
   return (
     <div className="backdrop" onMouseDown={close}>
       <section
+        ref={dialog} tabIndex={-1}
         className="modal visit-modal planning"
         role="dialog"
         aria-modal="true"

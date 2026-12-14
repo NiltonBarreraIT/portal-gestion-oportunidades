@@ -60,7 +60,7 @@ El avance incompleto se conserva en la pestaña por cuenta, perfil y visita, con
 
 El cierre comienza con resultado y actividades. El resto del informe es opcional. Cada tarea pendiente requiere elegir un resultado. Las tareas que ya estaban completas mantienen esa selección. Sin tareas se explica cómo continuar. La pantalla final resume el informe y las resoluciones y exige confirmar de nuevo si se vuelve atrás. Reprogramar usa la hora de Santiago. Si se confirma el cierre y falla la consulta posterior se puede recargar sin repetir el cierre.
 
-**Validación local.** La prueba de integración con vendedor y gerente recorre envío, devolución, corrección, aprobación, inicio, término y cierre, verificando las listas de Inicio. Se revisó el cierre en Edge a 360 y 1280 píxeles con respuestas simuladas. Falta validar con cuentas reales en el piloto. El calendario conserva la limitación previa de periodo fijo.
+**Validación local.** La prueba de integración con vendedor y gerente recorre envío, devolución, corrección, aprobación, inicio, término y cierre, verificando las listas de Inicio. Se revisó el cierre en Edge a 360 y 1280 píxeles con respuestas simuladas. Falta validar con cuentas reales en el piloto. UX6 resuelve la limitación de periodo fijo del calendario.
 
 - [ ] Relacionar cada estado real con una explicación y la acción permitida para cada perfil. Reutilizar la misma regla en Inicio, calendario y detalle.
 - [ ] Para una visita observada, mostrar el comentario y «Corregir visita». Para una solicitud en revisión, mostrar «Ver solicitud» al vendedor y «Revisar» al responsable autorizado.
@@ -82,6 +82,10 @@ La ficha permite revisar el paso a «Lista para cotizar» y guardar el seguimien
 - [ ] Probar un cierre sin oportunidad y otro con solicitud. Comprobar que reintentar tras un fallo no duplica registros. Validar los estados remotos con la fase 10 y distinguir una actualización pendiente de un rechazo.
 
 ## UX6 · Prueba en terreno y despliegue gradual
+
+**Avance local.** El calendario ahora permite consultar otras semanas y meses, volver a hoy y abrir visitas fuera del horario de oficina. En pantallas pequeñas se presenta como agenda. Se añadieron avisos de conexión, reintentos de consulta y navegación con teclado en ventanas de detalle y edición.
+
+**Verificación.** En Edge con datos simulados se comprobó el retorno del foco al cerrar Nueva visita, la recuperación del calendario tras interrumpir una consulta y el ancho de Calendario, Clientes y Oportunidades a 320, 360, 768 y 1280 píxeles. Se repitieron los recorridos de planificación, cierre, oportunidad y tareas. La [pauta de terreno](2026-12-13-piloto-ux6.md) incluye consignas por perfil y criterios de avance. Aún no hay resultados de usuarios ni comparación con la medición inicial.
 
 - [ ] Desde UX1 probar pantalla pequeña, teclado, foco visible, contraste y controles con texto. En esta fase repetir el recorrido completo en teléfonos reales y con conexión inestable.
 - [ ] Observar a personas con poca experiencia digital sin explicarles dónde pulsar. Incluir lectura de resultados por Directorio e identificación de una incidencia por Administración. Añadir ayudas breves solo donde se repitan dudas.

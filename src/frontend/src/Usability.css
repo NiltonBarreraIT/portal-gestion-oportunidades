@@ -1,0 +1,105 @@
+.app-shell main {
+  min-width: 0;
+}
+body:has([aria-modal="true"]) {
+  overflow: hidden;
+}
+.app-shell
+  :is(
+    button,
+    select,
+    input,
+    textarea,
+    a,
+    summary,
+    [role="button"]
+  ):focus-visible {
+  outline: 3px solid #155b50;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+.app-shell .sidebar :focus-visible {
+  outline-color: #aae8d5;
+  box-shadow: none;
+}
+.connection-note {
+  padding: 12px 16px;
+  background: #fff1da;
+  color: #673508;
+  border-left: 4px solid #995515;
+}
+.app-shell main > header p {
+  color: #4e6660;
+}
+.app-shell :is(.form-error, .connection-note) {
+  overflow-wrap: anywhere;
+}
+.app-shell .form-error button {
+  min-height: 44px;
+  margin-left: 6px;
+}
+.app-shell .modal-head > button,
+.notification-head button {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (max-width: 900px) {
+  .app-shell
+    main
+    :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
+    min-width: 0;
+  }
+  .app-shell
+    :is(
+      .client-toolbar,
+      .approval-review,
+      .client-detail,
+      .client-list,
+      .manager-tasks,
+      .approval-list,
+      .client-layout,
+      .approval-layout
+    ) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .app-shell
+    :is(
+      .client-toolbar,
+      .review-actions,
+      .contact-actions,
+      .decision-box > div,
+      .manager-tasks .inline
+    ) {
+    flex-wrap: wrap;
+  }
+  .app-shell
+    :is(
+      .client-toolbar,
+      .client-detail,
+      .approval-review,
+      .decision-box,
+      .manager-tasks
+    )
+    button {
+    min-height: 44px;
+  }
+  .app-shell .manager-tasks input {
+    flex: 1 1 180px;
+  }
+  .app-shell .client-toolbar .search {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .app-shell .notification-popover {
+    max-width: calc(100vw - 32px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell * {
+    scroll-behavior: auto;
+    animation-duration: 0s;
+    transition-duration: 0s;
+  }
+}

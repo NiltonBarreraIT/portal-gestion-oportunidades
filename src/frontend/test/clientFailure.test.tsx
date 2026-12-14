@@ -1,9 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import ClientsPage from '../src/ClientsPage'
-import { ApiError, clientApi } from '../src/api'
+import { ApiError, clientApi, opportunityApi } from '../src/api'
 
+beforeEach(() => { vi.spyOn(opportunityApi, 'list').mockResolvedValue([]) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 test('client save failure leaves form open with its values and no invented client', async () => {
   vi.spyOn(clientApi, 'list').mockResolvedValue([])

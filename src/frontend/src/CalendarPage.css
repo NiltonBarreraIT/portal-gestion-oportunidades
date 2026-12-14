@@ -1,0 +1,167 @@
+.calendar-page {
+  min-width: 0;
+}
+.calendar-page .calendar-toolbar {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.period-nav h2 {
+  text-transform: none;
+  font-size: 19px;
+}
+.period-nav h2::first-letter,
+.period-day time b::first-letter {
+  text-transform: uppercase;
+}
+.calendar-page .calendar-toolbar :is(button, select) {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 6px;
+}
+.period-hint {
+  color: #415f57;
+  margin: 0;
+  font-size: 14px;
+}
+.period-calendar.panel {
+  padding: 0;
+  overflow: hidden;
+}
+.period-calendar :is(.weekday-row, .month-grid) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.period-calendar .weekday-row span {
+  font-size: 14px;
+  color: #415f57;
+}
+.period-day,
+.date-spacer {
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  min-width: 0;
+  padding: 5px;
+  min-height: 108px;
+}
+.date-spacer {
+  background: #f3f6f3;
+}
+.period-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.period-day-head time {
+  padding-left: 6px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.period-day-head b {
+  display: none;
+}
+.period-day-head button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  color: var(--green);
+  font-size: 22px;
+  background: transparent;
+  border-radius: 8px;
+}
+.period-day-head button:hover,
+.period-day-head button:focus-visible {
+  background: var(--mint);
+}
+.current-day {
+  background: #e9f5f0;
+  box-shadow: inset 0 3px var(--green);
+}
+.period-event {
+  width: 100%;
+  display: grid;
+  text-align: left;
+  gap: 3px;
+  min-height: 44px;
+  margin-bottom: 6px;
+  background: #edf2f4;
+  border: 0;
+  border-left: 3px solid var(--navy);
+  color: var(--ink);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  padding: 8px;
+}
+.period-event span {
+  font-size: 12px;
+}
+.period-event[data-state="Approved"],
+.period-event[data-state="InExecution"] {
+  border-color: var(--green);
+  background: #dcf0e5;
+}
+.period-event[data-state="PendingApproval"],
+.period-event[data-state="ChangesRequested"],
+.period-event[data-state="ReportPending"] {
+  background: #fff1da;
+  border-color: #996119;
+}
+.period-event:hover {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.period-week .period-day {
+  min-height: 240px;
+}
+@media (max-width: 1100px) {
+  .period-calendar .month-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .period-calendar :is(.date-spacer, .weekday-row, .period-day-head time span) {
+    display: none;
+  }
+  .period-day-head b {
+    display: block;
+  }
+  .period-calendar .period-day {
+    min-height: 0;
+    padding: 5px 12px;
+  }
+  .period-event {
+    grid-template-columns: 50px minmax(0, 1fr);
+    align-items: center;
+    font-size: 15px;
+    padding: 10px;
+  }
+  .period-event span {
+    grid-column: 2;
+    font-size: 14px;
+  }
+  .period-calendar.period-month:not(.all-days)
+    .period-day:not(.current-day):not(:has(.period-event)) {
+    display: none;
+  }
+  .calendar-page .calendar-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .calendar-page .calendar-controls select {
+    flex: 1;
+    max-width: 100%;
+  }
+  .calendar-page .period-nav {
+    width: 100%;
+  }
+  .calendar-page .period-nav h2 {
+    margin: 0;
+    flex: 1;
+    font-size: 16px;
+  }
+  .calendar-page .period-nav .today {
+    margin-left: 0;
+  }
+}
+
+@media (min-width: 1101px) {
+  .calendar-page .show-days {
+    display: none;
+  }
+}

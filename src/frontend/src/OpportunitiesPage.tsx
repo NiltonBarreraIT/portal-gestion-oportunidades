@@ -87,14 +87,17 @@ export default function OpportunitiesPage({
   const [items, setItems] = useState<Opportunity[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
+  const [retry,setRetry]=useState(0);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    let active=true;
     opportunityApi
       .list()
-      .then(setItems)
-      .catch((e) => setError(apiErrorMessage(e)))
-      .finally(() => setLoading(false));
-  }, []);
+      .then(data=>{if(active)setItems(data)})
+      .catch((e) => {if(active)setError(apiErrorMessage(e))})
+      .finally(() => {if(active)setLoading(false)});
+    return ()=>{active=false};
+  }, [retry]);
   useEffect(() => {
     const updateClock = () => {
       if (document.visibilityState === "visible") setNow(Date.now());
@@ -133,7 +136,7 @@ export default function OpportunitiesPage({
       {loading && <p role="status">Cargando oportunidades…</p>}
       {error && (
         <div className="form-error" role="alert">
-          {error}
+          {error} <button className="secondary" onClick={()=>{setError("");setLoading(true);setRetry(x=>x+1)}}>Reintentar</button>
         </div>
       )}
       {!loading && !error && !items.length && (

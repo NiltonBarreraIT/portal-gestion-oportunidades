@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../src/App";
 import VisitModal from "../src/VisitModal";
 import { actorApi, clientApi, notificationApi, visitApi, taskApi } from "../src/api";
@@ -40,7 +40,9 @@ function stubLists(visits: Visit[] = []) {
 
 function detailFrom(item:Visit):VisitDetail{return {id:item.id,status:item.status,client:item.client!,contact:item.contact??null,seller:{id:item.sellerId,displayName:'Vendedor Prueba'},startsAt:item.startsAt,endsAt:item.endsAt,location:item.location,objective:item.objective,plannedActivities:item.plannedActivities,tasks:[],comments:[],history:[],capabilities:{canEditPlanning:item.status===0||item.status===2,canDecide:false,canUpdateTasks:false,canAddBoardTask:false,canComment:false,canClose:false}}}
 
+beforeEach(()=>{vi.setSystemTime(new Date("2026-12-13T14:00:00Z"))});
 afterEach(() => {
+  vi.useRealTimers();
   sessionStorage.clear();
   vi.restoreAllMocks();
 });

@@ -10,7 +10,7 @@ En modo Entra, la API obtiene el rol del usuario activo en la base de Oportunida
 
 **La autorización por cartera depende de la Fase 8.** Cotizaciones es la fuente maestra y todavía no hay asignaciones confiables sincronizadas. El listado de clientes compartido y la selección de un cliente activo son provisionales para la demostración. La propiedad de una visita sí se exige hoy. No usar el listado provisional como control de acceso a datos comerciales de producción.
 
-Calendario y Aprobaciones consultan la API. Inicio consulta `/api/inicio` y adapta las listas al perfil autenticado. Ver el [plan de experiencia por perfil](docs/superpowers/plans/2026-12-13-experiencia-por-perfil.md) para los criterios de conteo y la validación pendiente. El calendario sigue fijado en diciembre de 2026 y parte de la agrupación y presentación usa UTC o la zona del navegador. La planificación usa un desfase fijo en algunos campos. La navegación por periodo y los casos de medianoche y cambio de hora en `America/Santiago` quedan para el trabajo de calendario de la Fase 3.
+Calendario y Aprobaciones consultan la API. Inicio consulta `/api/inicio` y adapta las listas al perfil autenticado. Ver el [plan de experiencia por perfil](docs/superpowers/plans/2026-12-13-experiencia-por-perfil.md) para los criterios de conteo y la validación pendiente. El calendario permite navegar por mes y semana y agrupa las visitas por fecha y hora de Santiago. La validación en dispositivos reales se detalla en la [pauta del piloto UX6](docs/superpowers/plans/2026-12-13-piloto-ux6.md).
 
 La especificación funcional inicial está disponible en:
 

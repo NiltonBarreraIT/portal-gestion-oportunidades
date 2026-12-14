@@ -1,5 +1,7 @@
+import {useDialogFocus} from "./useDialogFocus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
+import "./Usability.css";
 import ClientsPage from "./ClientsPage";
 import CalendarPage from "./CalendarPage";
 import VisitModal from "./VisitModal";
@@ -73,6 +75,14 @@ function Workspace() {
     const timer = window.setInterval(() => setClock(new Date()), 300000);
     return () => window.clearInterval(timer);
   }, []);
+  const opportunityDialog=useDialogFocus(opportunityId!==undefined);
+  const [offline,setOffline]=useState(()=>!navigator.onLine);
+  useEffect(()=>{
+    const update=()=>setOffline(!navigator.onLine);
+    window.addEventListener("online",update);
+    window.addEventListener("offline",update);
+    return ()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update)};
+  },[]);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState("");
@@ -250,6 +260,7 @@ function Workspace() {
         <AuthStatus role={role ?? ""} onRole={changeRole} />
       </aside>
       <main>
+        {offline && <p className="connection-note" role="status">Sin conexión. Mantén esta pestaña abierta y reintenta cuando tengas internet.</p>}
         <header>
           <div>
             <p>
@@ -445,6 +456,8 @@ function Workspace() {
           }
         >
           <section
+            ref={opportunityDialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Oportunidad"
+            onKeyDown={event=>{if(event.key==="Escape"&&!event.defaultPrevented)setNavigation(current=>({...current,opportunityId:undefined}))}}
             className="modal opportunity-detail-modal"
             onMouseDown={(e) => e.stopPropagation()}
           >

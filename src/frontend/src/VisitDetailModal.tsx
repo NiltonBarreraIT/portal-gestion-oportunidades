@@ -1,3 +1,4 @@
+import {useDialogFocus} from "./useDialogFocus";
 import {suggestedFields,quoteState,quoteLabel,followUpUtc,chileInput} from "./commercialFlow";
 import "./CommercialFlow.css";
 import { guide } from "./visitGuide";
@@ -110,6 +111,8 @@ export default function VisitDetailModal({
   onCommercialChange?:()=>void;
   onClose: () => void;
 }) {
+  const dialog=useDialogFocus();
+  const [detailRetry,setDetailRetry]=useState(0);
   const emptyReport: VisitReportInput = {
     summary: "",
     activitiesPerformed: "",
@@ -210,7 +213,7 @@ export default function VisitDetailModal({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [visitId,startClosure]);
+  }, [visitId,startClosure,detailRetry]);
   useEffect(()=>{
     if(!detail||![4,5,"Approved","InPreparation"].includes(detail.status))return
     const delay=new Date(detail.startsAt).getTime()-Date.now()+250
@@ -726,6 +729,7 @@ export default function VisitDetailModal({
   return (
     <div className="backdrop visit-detail-backdrop" onMouseDown={exitDetail}>
       <section
+        ref={dialog} tabIndex={-1}
         className="modal visit-detail-modal"
         role="dialog"
         aria-modal="true"
@@ -774,6 +778,7 @@ export default function VisitDetailModal({
           {error && (
             <div className="form-error" role="alert">
               {error}
+              {!detail&&!loading&&<button className="secondary" onClick={()=>{setError("");setLoading(true);setDetailRetry(x=>x+1)}}>Reintentar</button>}
             </div>
           )}
           {notice &&

@@ -1,3 +1,4 @@
+import {useDialogFocus} from "./useDialogFocus";
 import { useEffect, useRef, useState } from "react";
 import { apiErrorMessage } from "./api";
 
@@ -12,6 +13,7 @@ export default function AttachmentPreview({
   load: () => Promise<Blob>;
   onClose: () => void;
 }) {
+  const dialog=useDialogFocus();
   const loadFile = useRef(load);
   const [url, setUrl] = useState(""),
     [error, setError] = useState("");
@@ -52,6 +54,7 @@ export default function AttachmentPreview({
   return (
     <div className="attachment-preview-backdrop" onMouseDown={onClose}>
       <section
+        ref={dialog} tabIndex={-1}
         className="attachment-preview"
         role="dialog"
         aria-modal="true"

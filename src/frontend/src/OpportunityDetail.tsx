@@ -86,6 +86,7 @@ export default function OpportunityDetail({
   readOnly?: boolean;
   onUpdated?: (opportunity: Opportunity) => void;
 }) {
+  const [retry,setRetry]=useState(0);
   const formTitle = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const [item, setItem] = useState<Opportunity | null>(null),
@@ -148,7 +149,7 @@ export default function OpportunityDetail({
     return () => {
       active = false;
     };
-  }, [opportunityId]);
+  }, [opportunityId,retry]);
   useEffect(() => {
     if (
       checking ||
@@ -330,6 +331,12 @@ export default function OpportunityDetail({
         quoteOpen ? "opportunity-detail preparing-quote" : "opportunity-detail"
       }
       aria-label="Detalle de oportunidad"
+      onKeyDown={event=>{
+        if(event.key==="Escape" && (quoteOpen||editing||busy)){
+          event.stopPropagation();
+          if(!busy){setQuoteOpen(false);setEditing(false)}
+        }
+      }}
     >
       <div className="opportunity-detail-nav">
         <button
@@ -345,6 +352,7 @@ export default function OpportunityDetail({
       {error && (
         <div className="form-error" role="alert" ref={errorBox} tabIndex={-1}>
           {error}
+          {!item&&!loading&&<button className="secondary" onClick={()=>{setRetry(x=>x+1);setError("");setLoading(true)}}>Reintentar</button>}
         </div>
       )}
       {item && (

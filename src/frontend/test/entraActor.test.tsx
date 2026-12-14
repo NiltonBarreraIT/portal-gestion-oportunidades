@@ -112,8 +112,10 @@ test.each([
   } else {
     expect(await screen.findByText('No tienes permiso para realizar esta acción.')).toBeVisible()
     expect(screen.getByRole('heading', { name:'Aprobaciones' })).toBeVisible()
-    expect(screen.getByRole('button', { name:'Aprobar visita' })).toBeVisible()
     expect(screen.getByLabelText('Motivo del rechazo')).toHaveValue('Motivo de prueba')
+    expect(screen.queryByRole('button', { name:'Aprobar visita' })).toBeNull()
+    await user.click(screen.getByRole('button', {name:'Cancelar'}))
+    expect(screen.getByRole('button', { name:'Aprobar visita' })).toBeVisible()
     expect(screen.getByText(pendingVisit.objective)).toBeVisible()
   }
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/me')).toHaveLength(2)
