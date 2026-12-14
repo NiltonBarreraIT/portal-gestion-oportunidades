@@ -468,7 +468,7 @@ visits.MapPost("/{visitId:long}/cerrar", async (long visitId, CloseVisitRequest 
     };
 });
 var planning = visits.MapGroup("").AllowRoles(Seller, CommercialManager, Administrator, Board);
-planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDbContext db) => {
+planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDbContext db, IdempotencyService idempotency) => {
     var actor = http.Actor();
     var errors = new Dictionary<string,string[]>();
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
@@ -476,7 +476,32 @@ planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDb
     var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = sellerId, CreatedById = actor.Id, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location.Trim(), Objective = request.Objective.Trim(), PlannedActivities = request.PlannedActivities.Trim() };
     foreach(var attendeeId in request.AttendeeIds?.Distinct()??[])visit.Attendees.Add(new VisitAttendee { DirectoryUserId=attendeeId,AddedById=actor.Id });
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title.Trim(), AssigneeId = sellerId, CreatedById = actor.Id, DueAt = item.DueAt?.ToUniversalTime() });
-    db.Visits.Add(visit); await db.SaveChangesAsync(); return Results.Created($"/api/visitas/{visit.Id}", visit);
+    var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(key))
+    {
+        db.Visits.Add(visit);
+        await db.SaveChangesAsync();
+        return Results.Created($"/api/visitas/{visit.Id}", visit);
+    }
+    if (key.Length > 200) return Results.BadRequest();
+    try
+    {
+        var result = await idempotency.ExecutePersistedAsync(actor.Id, "visit.create", key, request,
+            async ct => {
+                db.Visits.Add(visit);
+                await db.SaveChangesAsync(ct);
+                return new IdempotentResource<long>(visit.Id, visit.Id, null);
+            }, record => record.ResourceId, http.RequestAborted);
+        if (!result.Replayed) return Results.Created($"/api/visitas/{visit.Id}", visit);
+        var original = await db.Visits.AsNoTracking().Include(v => v.Tasks).Include(v => v.Attendees)
+            .SingleOrDefaultAsync(v => v.Id == result.Value && v.CreatedById == actor.Id);
+        if (original is null) return Results.NotFound();
+        return Results.Ok(original);
+    }
+    catch (IdempotencyConflictException)
+    {
+        return ApiProblem.Create(409, "draft_changed", "Ya se guardó una versión de esta visita. Revisa el borrador en el calendario antes de continuar.");
+    }
 });
 planning.MapPut("/{id:long}", async (long id, CreateVisitRequest request, HttpContext http, AppDbContext db) => {
     var actor = http.Actor();

@@ -43,6 +43,12 @@ La nueva consulta autenticada `GET /api/tareas` lista tareas pendientes o en cur
 
 ## UX3 · Programar una visita en tres pasos
 
+**Avance local.** El asistente de visitas nuevas permite elegir cliente y contacto, definir fecha y lugar y revisar la visita antes de guardarla o enviarla. Las ediciones abren la revisión con la observación disponible y permiten volver a cualquier paso anterior. Las actividades, asistentes y tareas se agrupan en detalles opcionales.
+
+El avance incompleto se conserva en la pestaña por cuenta, perfil y visita, con un espacio para una visita nueva. Al reabrir la planificación se ofrece retomarlo o descartarlo. Para continuar en otro dispositivo se requiere guardar el borrador en el portal desde el último paso. La API exige los datos obligatorios incluso para borradores. La creación utiliza una clave por planificación para evitar duplicados al repetir una solicitud tras perder la conexión.
+
+**Pendiente para el piloto.** Comprobar la creación delegada, la recepción de observaciones y la recuperación de la pestaña con cuentas reales. Validar en terreno la facilidad de uso y el tiempo hasta enviar la solicitud.
+
 - [ ] Adaptar `VisitModal.tsx` siguiendo el patrón de pasos del cierre existente. Primero cliente y contacto, luego fecha, horario y lugar, por último objetivo y revisión antes del envío.
 - [ ] Agrupar actividades, asistentes y tareas opcionales en «Agregar detalles». Mantener visibles las obligaciones reales. Permitir volver sin perder información y corregir errores junto al campo.
 - [ ] Comprobar qué datos mínimos admite el servidor para borradores. Incorporar guardado automático cuando sea viable, con indicación de guardado, fallo y reintento. Mantener el envío a aprobación como acción expresa.

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import "./VisitPlan.css";
+import { AccountKey } from "./accountKey";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   actorApi,
   apiErrorMessage,
@@ -19,6 +21,7 @@ import type { AppRole } from "./access";
 import { fromChileFormParts, toChileFormParts } from "./visitDateTime";
 
 type Props = {
+  decisionNote?: string | null;
   initialDate?: string;
   initialClient?: string;
   visit?: Visit | null;
@@ -32,6 +35,7 @@ const searchable = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 export default function VisitModal({
+  decisionNote,
   initialDate = "",
   initialClient = "",
   visit,
@@ -39,7 +43,6 @@ export default function VisitModal({
   onClose,
   onSaved,
 }: Props) {
-  const savedId = useRef<number | undefined>(visit?.id);
   const saving = useRef(false);
   const visitStart = visit ? toChileFormParts(visit.startsAt) : null,
     visitEnd = visit ? toChileFormParts(visit.endsAt) : null;
@@ -64,9 +67,9 @@ export default function VisitModal({
     [location, setLocation] = useState(visit?.location || ""),
     [objective, setObjective] = useState(visit?.objective || ""),
     [activities, setActivities] = useState(visit?.plannedActivities || ""),
-    [tasks, setTasks] = useState<VisitTaskInput[]>(
-      visit?.tasks?.map((x) => ({ title: x.title, dueAt: x.dueAt })) || [],
-    ),
+    [tasks, setTasks] = useState<
+      (VisitTaskInput & { followVisitDate?: boolean })[]
+    >(visit?.tasks?.map((x) => ({ title: x.title, dueAt: x.dueAt })) || []),
     [taskText, setTaskText] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -85,6 +88,111 @@ export default function VisitModal({
         [],
     ),
     [attendeeChoice, setAttendeeChoice] = useState(0);
+  const account = useContext(AccountKey);
+  const storageKey = JSON.stringify([
+    "visit-plan-v1",
+    account,
+    role,
+    visit?.id ?? "new",
+  ]);
+  const [step, setStep] = useState(visit ? 2 : 0);
+  const [invalid, setInvalid] = useState<{ field: string; message: string }>();
+  const [dirty, setDirty] = useState(false);
+  const [failedStorage, setFailedStorage] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(visit?.id);
+  const [creationKey, setCreationKey] = useState(() =>
+    Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
+  );
+  const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
+  const initialMatch = useRef(Boolean(initialClient && !visit));
+  const snapshot = {
+    step,
+    contactDraft,
+    showContactForm,
+    sellerId,
+    clientId,
+    clientQuery,
+    contactId,
+    date,
+    start,
+    end,
+    location,
+    objective,
+    activities,
+    tasks,
+    taskText,
+    attendeeIds,
+    attendeeChoice,
+    creationKey,
+    savedDraft,
+  };
+  const serial = JSON.stringify(snapshot);
+  const [recovery, setRecovery] = useState<typeof snapshot | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (!raw) return null;
+      const value = JSON.parse(raw);
+      return [0, 1, 2].includes(value?.step) &&
+        Array.isArray(value.tasks) &&
+        Array.isArray(value.attendeeIds) &&
+        typeof value.creationKey === "string" &&
+        typeof value.clientQuery === "string"
+        ? value
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!dirty || recovery) return;
+    try {
+      sessionStorage.setItem(storageKey, serial);
+    } catch {
+      queueMicrotask(() => setFailedStorage(true));
+    }
+  }, [dirty, recovery, storageKey, serial]);
+  useEffect(() => {
+    heading.current?.focus();
+    heading.current?.closest(".visit-modal")?.scrollTo?.(0, 0);
+  }, [step, recovery]);
+  useEffect(() => {
+    if (error) alert.current?.focus();
+  }, [error]);
+  const clearLocal = () => {
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      setFailedStorage(true);
+    }
+  };
+  const resume = () => {
+    if (!recovery) return;
+    initialMatch.current = false;
+    setStep(recovery.step);
+    if (recovery.contactDraft) setContactDraft(recovery.contactDraft);
+    setShowContactForm(Boolean(recovery.showContactForm));
+    setSellerId(recovery.sellerId);
+    setClientId(recovery.clientId);
+    setClientQuery(recovery.clientQuery);
+    setContactId(recovery.contactId);
+    setDate(recovery.date);
+    setStart(recovery.start);
+    setEnd(recovery.end);
+    setLocation(recovery.location);
+    setObjective(recovery.objective);
+    setActivities(recovery.activities);
+    setTasks(recovery.tasks);
+    setTaskText(recovery.taskText);
+    setAttendeeIds(recovery.attendeeIds);
+    setAttendeeChoice(recovery.attendeeChoice);
+    setCreationKey(recovery.creationKey);
+    setSavedDraft(recovery.savedDraft);
+    setDirty(true);
+    setRecovery(null);
+  };
+  const [reload, setReload] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     let active = true;
     clientApi
@@ -97,7 +205,7 @@ export default function VisitModal({
           setClientQuery("");
           setContactId(0);
         }
-        if (!clientId && initialClient) {
+        if (!clientId && initialMatch.current && initialClient) {
           const found = data.find(
             (c) => (c.tradeName || c.businessName) === initialClient,
           );
@@ -110,13 +218,14 @@ export default function VisitModal({
       .catch((error) => {
         if (active) {
           setClients([]);
+          setLoadFailed(true);
           setError(apiErrorMessage(error));
         }
       });
     return () => {
       active = false;
     };
-  }, [clientId, delegated, initialClient, sellerId]);
+  }, [clientId, delegated, initialClient, sellerId, reload]);
   useEffect(() => {
     if (!delegated) return;
     let active = true;
@@ -131,13 +240,14 @@ export default function VisitModal({
       .catch((e) => {
         if (active) {
           setSellers([]);
+          setLoadFailed(true);
           setError(apiErrorMessage(e));
         }
       });
     return () => {
       active = false;
     };
-  }, [delegated, sellerId]);
+  }, [delegated, sellerId, reload]);
   useEffect(() => {
     let active = true;
     directoryApi
@@ -170,6 +280,10 @@ export default function VisitModal({
       .slice(0, 20);
   }, [clients, clientQuery]);
   const chooseClient = (client: Client) => {
+    setDirty(true);
+    initialMatch.current = false;
+    setInvalid(undefined);
+    setError("");
     setClientId(client.id);
     setClientQuery(client.tradeName || client.businessName);
     setContactId(0);
@@ -208,7 +322,10 @@ export default function VisitModal({
     if (!taskText.trim()) return;
     setTasks((x) => [
       ...x,
-      { title: taskText.trim(), dueAt: date ? `${date}T18:00:00-03:00` : null },
+      {
+        title: taskText.trim(),
+        followVisitDate: true,
+      },
     ]);
     setTaskText("");
   };
@@ -221,442 +338,772 @@ export default function VisitModal({
     location,
     objective,
     plannedActivities: activities,
-    tasks,
+    tasks: tasks.map((t) =>
+      t.followVisitDate
+        ? { title: t.title, dueAt: fromChileFormParts(date, "18:00") }
+        : t,
+    ),
     attendeeIds,
   });
+  const backTo = (target: number) => {
+    setError("");
+    setInvalid(undefined);
+    setStep(target);
+  };
+  const fieldProps = (name: string) =>
+    invalid?.field === name
+      ? { "aria-invalid": true, "aria-describedby": "plan-warning" }
+      : {};
+  const warning = (name: string) =>
+    invalid?.field === name && (
+      <span className="plan-warning" role="alert" id="plan-warning">
+        {invalid.message}
+      </span>
+    );
+  useEffect(() => {
+    if (invalid)
+      document
+        .querySelector<HTMLElement>('.planning [aria-invalid="true"]')
+        ?.focus();
+  }, [invalid]);
+  const validate = (through: number) => {
+    const fail = (target: number, message: string, field?: string) => {
+      setStep(target);
+      if (field) setInvalid({ field, message });
+      else setError(message);
+      return false;
+    };
+    if (delegated && !sellerId)
+      return fail(0, "Selecciona el responsable de la visita.", "sellerId");
+    if (!selected?.isActive)
+      return fail(0, "Busca al cliente y selecciónalo en la lista.", "client");
+    if (showContactForm)
+      return fail(
+        0,
+        "Guarda el contacto o cancela su creación para continuar.",
+      );
+    if (
+      contactId &&
+      !selected.contacts.some((c) => c.id === contactId && c.isActive)
+    )
+      return fail(
+        0,
+        "Selecciona un contacto activo o continúa sin contacto.",
+        "contact",
+      );
+    if (through === 0) return true;
+    if (!date) return fail(1, "Indica la fecha.", "date");
+    if (!start) return fail(1, "Indica la hora de inicio.", "start");
+    if (!end) return fail(1, "Indica la hora de término.", "end");
+    if (end <= start)
+      return fail(
+        1,
+        "La hora de término debe ser posterior a la de inicio.",
+        "end",
+      );
+    if (
+      [start, end].some((time) => {
+        const local = toChileFormParts(fromChileFormParts(date, time));
+        return local.date !== date || local.time !== time;
+      })
+    )
+      return fail(
+        1,
+        "Ese horario no está disponible en Chile. Elige otra hora.",
+      );
+    if (!location.trim())
+      return fail(
+        1,
+        "Escribe la dirección o indica si será una videollamada.",
+        "location",
+      );
+    if (through === 1) return true;
+    if (!objective.trim())
+      return fail(2, "Escribe qué esperas lograr en la visita.", "objective");
+    if (taskText.trim() || attendeeChoice)
+      return fail(
+        2,
+        "En los detalles opcionales, agrega o quita la tarea o el asistente pendiente.",
+      );
+    return true;
+  };
   const persist = async (send: boolean) => {
+    if (saving.current || contactBusy) return;
     if (visit && !canEditVisit(visit.status)) {
       setError(visitNotEditableMessage);
       return;
     }
+    if (!validate(2)) return;
     setError("");
-    if (
-      (delegated && !sellerId) ||
-      !clientId ||
-      !date ||
-      !start ||
-      !end ||
-      !location.trim() ||
-      !objective.trim()
-    ) {
-      setError(
-        delegated && !sellerId
-          ? "Selecciona el vendedor asignado."
-          : "Completa cliente, fecha, horario, lugar y objetivo.",
-      );
-      return;
-    }
-    if (saving.current) return;
     saving.current = true;
     setBusy(true);
+    let sending = false;
     try {
       const saved =
-        savedId.current !== undefined
-          ? await visitApi.update(savedId.current, payload())
-          : await visitApi.create(payload());
-      savedId.current = saved.id;
-      if (send) await visitApi.send(saved.id);
-      localStorage.removeItem("visit-recovery");
+        savedDraft !== undefined
+          ? await visitApi.update(savedDraft, payload())
+          : await visitApi.create(payload(), creationKey);
+      setSavedDraft(saved.id);
+      if (send) {
+        sending = true;
+        await visitApi.send(saved.id);
+      }
+      setDirty(false);
+      clearLocal();
       onSaved(send ? "Visita enviada para aprobación" : "Borrador guardado");
     } catch (e) {
-      localStorage.setItem("visit-recovery", JSON.stringify(payload()));
       setError(
-        `No se pudo guardar. Tus datos quedaron protegidos en este navegador. ${apiErrorMessage(e)}`,
+        (sending
+          ? "El borrador se guardó. No se pudo confirmar el envío. "
+          : "No se pudo confirmar el guardado. ") + apiErrorMessage(e),
       );
     } finally {
       saving.current = false;
       setBusy(false);
     }
   };
+  const close = () => {
+    if (!saving.current && !contactBusy) onClose();
+  };
+  const titles = [
+    "¿A quién visitarás?",
+    "¿Cuándo y dónde?",
+    "¿Qué esperas lograr?",
+  ];
+  const contact = selected?.contacts.find((c) => c.id === contactId);
   return (
-    <div className="backdrop" onMouseDown={onClose}>
+    <div className="backdrop" onMouseDown={close}>
       <section
-        className="modal visit-modal"
+        className="modal visit-modal planning"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="plan-title"
         onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !clientListOpen) close();
+        }}
       >
         <div className="modal-head">
           <div>
-            <p>{visit ? "Editar planificación" : "Nueva planificación"}</p>
-            <h2>Solicitar visita</h2>
-          </div>
-          <button onClick={onClose}>×</button>
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            persist(false);
-          }}
-        >
-          {error && (
-            <div className="form-error" role="alert">
-              {error}
-            </div>
-          )}
-          {delegated && (
-            <label>
-              Responsable asignado
-              <select
-                required
-                value={sellerId}
-                onChange={(e) => setSellerId(Number(e.target.value))}
-              >
-                <option value={0} disabled>
-                  Selecciona un usuario
-                </option>
-                {sellers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="form-grid">
-            <label>
-              Cliente
-              <div
-                className="client-picker"
-                onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget))
-                    setClientListOpen(false);
-                }}
-              >
-                <input
-                  role="combobox"
-                  aria-expanded={clientListOpen}
-                  aria-controls="client-results"
-                  aria-autocomplete="list"
-                  value={clientQuery}
-                  onFocus={() => setClientListOpen(true)}
-                  onChange={(e) => {
-                    setClientQuery(e.target.value);
-                    setClientId(0);
-                    setContactId(0);
-                    setShowContactForm(false);
-                    setClientListOpen(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") setClientListOpen(false);
-                    if (
-                      e.key === "Enter" &&
-                      clientListOpen &&
-                      clientMatches.length
-                    ) {
-                      e.preventDefault();
-                      chooseClient(clientMatches[0]);
-                    }
-                  }}
-                  placeholder="Buscar cliente por nombre o RUT"
-                  autoComplete="off"
-                />
-                {clientListOpen && (
-                  <div
-                    id="client-results"
-                    className="client-picker-results"
-                    role="listbox"
-                  >
-                    {clientMatches.length ? (
-                      clientMatches.map((c) => (
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={c.id === clientId}
-                          key={c.id}
-                          onClick={() => chooseClient(c)}
-                        >
-                          <span>{c.tradeName || c.businessName}</span>
-                          <small>
-                            {c.contacts.filter((x) => x.isActive).length}{" "}
-                            contacto
-                            {c.contacts.filter((x) => x.isActive).length === 1
-                              ? ""
-                              : "s"}
-                          </small>
-                        </button>
-                      ))
-                    ) : (
-                      <p>No encontramos clientes con ese nombre o RUT.</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </label>
-            <div className="contact-field">
-            <label>
-              Contacto cliente
-                <select
-                  value={contactId}
-                  onChange={(e) => setContactId(Number(e.target.value))}
-                  disabled={!selected}
-                >
-                  <option value={0}>Sin contacto cliente específico</option>
-                  {selected?.contacts
-                    .filter((c) => c.isActive)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.fullName} — {c.position}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {selected && (
-                <button
-                  type="button"
-                  className="contact-add-trigger"
-                  onClick={() => setShowContactForm((value) => !value)}
-                >
-                  {showContactForm ? "Cancelar" : "+ Crear contacto"}
-                </button>
-              )}
-            </div>
-          </div>
-          {selected &&
-            selected.contacts.filter((c) => c.isActive).length === 0 &&
-            !showContactForm && (
-              <div className="contact-empty">
-                <span>Este cliente aún no tiene contactos.</span>
-                <button type="button" onClick={() => setShowContactForm(true)}>
-                  Crear el primero
-                </button>
-              </div>
-            )}
-          {selected && showContactForm && (
-            <section className="quick-contact" aria-label="Nuevo contacto">
-              <div>
-                <strong>
-                  Nuevo contacto para{" "}
-                  {selected.tradeName || selected.businessName}
-                </strong>
-                <small>Se guardará también en el portal de cotizaciones.</small>
-              </div>
-              <div className="quick-contact-grid">
-                <label>
-                  Nombre completo
-                  <input
-                    required
-                    value={contactDraft.fullName}
-                    onChange={(e) =>
-                      setContactDraft({
-                        ...contactDraft,
-                        fullName: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Cargo
-                  <input
-                    value={contactDraft.position}
-                    onChange={(e) =>
-                      setContactDraft({
-                        ...contactDraft,
-                        position: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Correo
-                  <input
-                    type="email"
-                    value={contactDraft.email}
-                    onChange={(e) =>
-                      setContactDraft({
-                        ...contactDraft,
-                        email: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Teléfono
-                  <input
-                    value={contactDraft.phone}
-                    onChange={(e) =>
-                      setContactDraft({
-                        ...contactDraft,
-                        phone: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-              </div>
-              <button
-                type="button"
-                className="primary quick-contact-save"
-                disabled={contactBusy || !contactDraft.fullName.trim()}
-                onClick={createContact}
-              >
-                {contactBusy ? "Guardando…" : "Guardar y seleccionar"}
-              </button>
-            </section>
-          )}
-          <div className="form-grid">
-            <label>
-              Fecha
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </label>
-            <div className="time-pair">
-              <label>
-                Desde
-                <input
-                  type="time"
-                  required
-                  value={start}
-                  onChange={(e) => setStart(e.target.value)}
-                />
-              </label>
-              <label>
-                Hasta
-                <input
-                  type="time"
-                  required
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
-              </label>
-            </div>
-          </div>
-          <label>
-            Lugar o modalidad
-            <input
-              required
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="Dirección, oficina o videollamada"
-            />
-          </label>
-          <label>
-            Objetivo de la visita
-            <textarea
-              required
-              value={objective}
-              onChange={(e) => setObjective(e.target.value)}
-              placeholder="¿Qué resultado esperas obtener?"
-            />
-          </label>
-          <label>
-            Actividades planificadas
-            <textarea
-              value={activities}
-              onChange={(e) => setActivities(e.target.value)}
-              placeholder="Describe lo que realizarás con el cliente"
-            />
-          </label>
-          <fieldset className="attendee-fieldset">
-            <legend>
-              Asistentes internos <small>Opcional</small>
-            </legend>
             <p>
-              Puedes definirlos ahora o incorporarlos posteriormente desde el
-              detalle de la visita.
+              {visit ? "Editar visita" : "Nueva visita"}
+              {!recovery && " · Paso " + (step + 1) + " de 3"}
             </p>
-            <div className="attendee-add">
-              <select
-                aria-label="Seleccionar asistente"
-                value={attendeeChoice}
-                onChange={(e) => setAttendeeChoice(Number(e.target.value))}
-              >
-                <option value={0}>Selecciona una persona</option>
-                {directory
-                  .filter((user) => !attendeeIds.includes(user.id))
-                  .map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.displayName} — {user.role || user.email}
-                    </option>
-                  ))}
-              </select>
+            <h2 id="plan-title" tabIndex={-1} ref={heading}>
+              {recovery ? "¿Retomar tu planificación?" : titles[step]}
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label="Cerrar planificación"
+            onClick={close}
+            disabled={busy || contactBusy}
+          >
+            ×
+          </button>
+        </div>
+        {recovery ? (
+          <div className="plan-resume">
+            <p>
+              Hay un avance en esta pestaña para{" "}
+              {recovery.clientQuery || "una visita sin cliente"}. Puedes
+              retomarlo desde el paso {recovery.step + 1}.
+            </p>
+            <div className="actions">
               <button
-                type="button"
-                disabled={!attendeeChoice}
+                className="secondary"
                 onClick={() => {
-                  setAttendeeIds((current) => [...current, attendeeChoice]);
-                  setAttendeeChoice(0);
+                  clearLocal();
+                  setRecovery(null);
                 }}
               >
-                Agregar
+                Descartar avance local
+              </button>
+              <button className="primary" onClick={resume}>
+                Retomar visita
               </button>
             </div>
-            <div className="attendee-chips">
-              {attendeeIds.map((id) => {
-                const user = directory.find((item) => item.id === id);
-                return (
-                  <span key={id}>
-                    <b>{user?.displayName || `Usuario #${id}`}</b>
-                    <small>{user?.role || user?.email}</small>
-                    <button
-                      type="button"
-                      aria-label={`Quitar ${user?.displayName || "asistente"}`}
-                      onClick={() =>
-                        setAttendeeIds((current) =>
-                          current.filter((value) => value !== id),
-                        )
-                      }
-                    >
-                      ×
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Mis tareas de preparación</legend>
-            <div className="inline">
-              <input
-                value={taskText}
-                onChange={(e) => setTaskText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addTask();
-                  }
-                }}
-                placeholder="Ej. Preparar muestras"
-              />
-              <button type="button" onClick={addTask}>
-                Agregar
-              </button>
-            </div>
-            <div className="task-chips">
-              {tasks.map((t, i) => (
-                <span key={`${t.title}-${i}`}>
-                  {t.title}
+          </div>
+        ) : (
+          <>
+            <ol className="plan-track" aria-label="Pasos de la visita">
+              {["Cliente", "Fecha y lugar", "Revisión"].map((label, i) => (
+                <li
+                  key={label}
+                  aria-current={step === i ? "step" : undefined}
+                  className={step >= i ? "reached" : ""}
+                >
                   <button
                     type="button"
-                    onClick={() => setTasks((x) => x.filter((_, n) => n !== i))}
-                    aria-label={`Quitar ${t.title}`}
+                    disabled={i >= step || busy}
+                    onClick={() => backTo(i)}
                   >
-                    ×
+                    {label}
                   </button>
-                </span>
+                </li>
               ))}
-            </div>
-          </fieldset>
-          <div className="actions">
-            <button type="button" className="ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button className="secondary" disabled={busy}>
-              Guardar borrador
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => persist(true)}
+            </ol>
+            {decisionNote && (
+              <p className="plan-note">
+                <strong>Observación de la revisión</strong>
+                {decisionNote}
+              </p>
+            )}
+            <form
+              noValidate
+              onChangeCapture={() => {
+                setDirty(true);
+                setInvalid(undefined);
+                if (!loadFailed) setError("");
+              }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (step < 2 && validate(step)) backTo(step + 1);
+              }}
             >
-              {busy ? "Guardando…" : "Enviar para aprobación"}
-            </button>
-          </div>
-        </form>
+              {error && (
+                <div
+                  ref={alert}
+                  tabIndex={-1}
+                  className="form-error"
+                  role="alert"
+                >
+                  {error}
+                  {loadFailed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setLoadFailed(false);
+                        setReload((x) => x + 1);
+                      }}
+                    >
+                      Reintentar
+                    </button>
+                  )}
+                </div>
+              )}
+              <fieldset className="plan-body" disabled={busy || contactBusy}>
+                {step === 0 && (
+                  <>
+                    {delegated && (
+                      <div>
+                        <label>
+                          Responsable asignado
+                          <select
+                            required
+                            {...fieldProps("sellerId")}
+                            value={sellerId}
+                            onChange={(e) => {
+                              setSellerId(Number(e.target.value));
+                              setClients([]);
+                              setClientId(0);
+                              setContactId(0);
+                              setClientQuery("");
+                              setShowContactForm(false);
+                              initialMatch.current = false;
+                            }}
+                          >
+                            <option value={0} disabled>
+                              Selecciona un usuario
+                            </option>
+                            {sellers.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.displayName}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {warning("sellerId")}
+                      </div>
+                    )}
+                    <div className="form-grid">
+                      <div>
+                        <label>
+                          Cliente
+                          <div
+                            className="client-picker"
+                            onBlur={(e) => {
+                              if (!e.currentTarget.contains(e.relatedTarget))
+                                setClientListOpen(false);
+                            }}
+                          >
+                            <input
+                              role="combobox"
+                              aria-expanded={clientListOpen}
+                              aria-controls="client-results"
+                              aria-autocomplete="list"
+                              {...fieldProps("client")}
+                              value={clientQuery}
+                              onFocus={() => setClientListOpen(true)}
+                              onChange={(e) => {
+                                initialMatch.current = false;
+                                setClientQuery(e.target.value);
+                                setClientId(0);
+                                setContactId(0);
+                                setShowContactForm(false);
+                                setClientListOpen(true);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape")
+                                  setClientListOpen(false);
+                                if (
+                                  e.key === "Enter" &&
+                                  clientListOpen &&
+                                  clientMatches.length
+                                ) {
+                                  e.preventDefault();
+                                  chooseClient(clientMatches[0]);
+                                }
+                              }}
+                              placeholder="Buscar cliente por nombre o RUT"
+                              autoComplete="off"
+                            />
+                            {clientListOpen && (
+                              <div
+                                id="client-results"
+                                className="client-picker-results"
+                                role="listbox"
+                              >
+                                {clientMatches.length ? (
+                                  clientMatches.map((c) => (
+                                    <button
+                                      type="button"
+                                      role="option"
+                                      aria-selected={c.id === clientId}
+                                      key={c.id}
+                                      onClick={() => chooseClient(c)}
+                                    >
+                                      <span>
+                                        {c.tradeName || c.businessName}
+                                      </span>
+                                      <small>
+                                        {
+                                          c.contacts.filter((x) => x.isActive)
+                                            .length
+                                        }{" "}
+                                        contacto
+                                        {c.contacts.filter((x) => x.isActive)
+                                          .length === 1
+                                          ? ""
+                                          : "s"}
+                                      </small>
+                                    </button>
+                                  ))
+                                ) : (
+                                  <p>
+                                    No encontramos clientes con ese nombre o
+                                    RUT.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </label>
+                        {warning("client")}
+                      </div>
+                      <div className="contact-field">
+                        <div>
+                          <label>
+                            Contacto (opcional)
+                            <select
+                              {...fieldProps("contact")}
+                              value={contactId}
+                              onChange={(e) =>
+                                setContactId(Number(e.target.value))
+                              }
+                              disabled={!selected}
+                            >
+                              <option value={0}>Continuar sin contacto</option>
+                              {selected?.contacts
+                                .filter((c) => c.isActive)
+                                .map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.fullName} — {c.position}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                          {warning("contact")}
+                        </div>
+                        {selected && (
+                          <button
+                            type="button"
+                            className="contact-add-trigger"
+                            onClick={() =>
+                              setShowContactForm((value) => !value)
+                            }
+                          >
+                            {showContactForm ? "Cancelar" : "+ Crear contacto"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {selected && showContactForm && (
+                      <section
+                        className="quick-contact"
+                        aria-label="Nuevo contacto"
+                      >
+                        <div>
+                          <strong>
+                            Nuevo contacto para{" "}
+                            {selected.tradeName || selected.businessName}
+                          </strong>
+                          <small>
+                            Se guardará también en el portal de cotizaciones.
+                          </small>
+                        </div>
+                        <div className="quick-contact-grid">
+                          <label>
+                            Nombre completo
+                            <input
+                              required
+                              value={contactDraft.fullName}
+                              onChange={(e) =>
+                                setContactDraft({
+                                  ...contactDraft,
+                                  fullName: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Cargo
+                            <input
+                              value={contactDraft.position}
+                              onChange={(e) =>
+                                setContactDraft({
+                                  ...contactDraft,
+                                  position: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Correo
+                            <input
+                              type="email"
+                              value={contactDraft.email}
+                              onChange={(e) =>
+                                setContactDraft({
+                                  ...contactDraft,
+                                  email: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Teléfono
+                            <input
+                              value={contactDraft.phone}
+                              onChange={(e) =>
+                                setContactDraft({
+                                  ...contactDraft,
+                                  phone: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                        <button
+                          type="button"
+                          className="primary quick-contact-save"
+                          disabled={
+                            contactBusy || !contactDraft.fullName.trim()
+                          }
+                          onClick={createContact}
+                        >
+                          {contactBusy ? "Guardando…" : "Guardar y seleccionar"}
+                        </button>
+                      </section>
+                    )}
+                  </>
+                )}
+                {step === 1 && (
+                  <>
+                    <p className="plan-context">
+                      {selected?.tradeName || selected?.businessName} · Hora de
+                      Santiago
+                    </p>
+                    <div className="form-grid">
+                      <div>
+                        <label>
+                          Fecha
+                          <input
+                            type="date"
+                            required
+                            {...fieldProps("date")}
+                            value={date}
+                            onChange={(e) => setDate(e.target.value)}
+                          />
+                        </label>
+                        {warning("date")}
+                      </div>
+                      <div className="time-pair">
+                        <div>
+                          <label>
+                            Desde
+                            <input
+                              type="time"
+                              required
+                              {...fieldProps("start")}
+                              value={start}
+                              onChange={(e) => setStart(e.target.value)}
+                            />
+                          </label>
+                          {warning("start")}
+                        </div>
+                        <div>
+                          <label>
+                            Hasta
+                            <input
+                              type="time"
+                              required
+                              {...fieldProps("end")}
+                              value={end}
+                              onChange={(e) => setEnd(e.target.value)}
+                            />
+                          </label>
+                          {warning("end")}
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label>
+                        Lugar o modalidad
+                        <input
+                          required
+                          {...fieldProps("location")}
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          placeholder="Dirección, oficina o videollamada"
+                        />
+                      </label>
+                      {warning("location")}
+                    </div>
+                  </>
+                )}
+                {step === 2 && (
+                  <>
+                    <div className="plan-summary">
+                      <div>
+                        <strong>
+                          {selected?.tradeName ||
+                            selected?.businessName ||
+                            clientQuery}
+                        </strong>
+                        {contact && <span>{contact.fullName}</span>}
+                        {delegated && (
+                          <span>
+                            Responsable:{" "}
+                            {
+                              sellers.find((s) => s.id === sellerId)
+                                ?.displayName
+                            }
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <strong>
+                          {date.split("-").reverse().join("/")} · {start} a{" "}
+                          {end}
+                        </strong>
+                        <span>{location}</span>
+                      </div>
+                    </div>
+                    <div>
+                      <label>
+                        Objetivo de la visita
+                        <textarea
+                          required
+                          {...fieldProps("objective")}
+                          value={objective}
+                          onChange={(e) => setObjective(e.target.value)}
+                          placeholder="¿Qué resultado esperas obtener?"
+                        />
+                      </label>
+                      {warning("objective")}
+                    </div>
+                    <details
+                      className="plan-extra"
+                      open={Boolean(
+                        activities ||
+                        tasks.length ||
+                        attendeeIds.length ||
+                        taskText ||
+                        attendeeChoice,
+                      )}
+                    >
+                      <summary>Agregar detalles opcionales</summary>
+                      <p>Actividades, asistentes y tareas de preparación</p>
+                      <label>
+                        Actividades planificadas
+                        <textarea
+                          value={activities}
+                          onChange={(e) => setActivities(e.target.value)}
+                          placeholder="Describe lo que realizarás con el cliente"
+                        />
+                      </label>
+                      <fieldset className="attendee-fieldset">
+                        <legend>
+                          Asistentes internos <small>Opcional</small>
+                        </legend>
+                        <p>
+                          Puedes definirlos ahora o incorporarlos posteriormente
+                          desde el detalle de la visita.
+                        </p>
+                        <div className="attendee-add">
+                          <select
+                            aria-label="Seleccionar asistente"
+                            value={attendeeChoice}
+                            onChange={(e) =>
+                              setAttendeeChoice(Number(e.target.value))
+                            }
+                          >
+                            <option value={0}>Selecciona una persona</option>
+                            {directory
+                              .filter((user) => !attendeeIds.includes(user.id))
+                              .map((user) => (
+                                <option key={user.id} value={user.id}>
+                                  {user.displayName} — {user.role || user.email}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={
+                              !attendeeChoice || attendeeIds.length >= 20
+                            }
+                            onClick={() => {
+                              setAttendeeIds((current) => [
+                                ...current,
+                                attendeeChoice,
+                              ]);
+                              setAttendeeChoice(0);
+                            }}
+                          >
+                            Agregar
+                          </button>
+                        </div>
+                        <div className="attendee-chips">
+                          {attendeeIds.map((id) => {
+                            const user = directory.find(
+                              (item) => item.id === id,
+                            );
+                            return (
+                              <span key={id}>
+                                <b>{user?.displayName || `Usuario #${id}`}</b>
+                                <small>{user?.role || user?.email}</small>
+                                <button
+                                  type="button"
+                                  aria-label={`Quitar ${user?.displayName || "asistente"}`}
+                                  onClick={() => {
+                                    setDirty(true);
+                                    setAttendeeIds((current) =>
+                                      current.filter((value) => value !== id),
+                                    );
+                                  }}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                      <fieldset>
+                        <legend>Mis tareas de preparación</legend>
+                        <div className="inline">
+                          <input
+                            value={taskText}
+                            onChange={(e) => setTaskText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addTask();
+                              }
+                            }}
+                            placeholder="Ej. Preparar muestras"
+                          />
+                          <button type="button" onClick={addTask}>
+                            Agregar
+                          </button>
+                        </div>
+                        <div className="task-chips">
+                          {tasks.map((t, i) => (
+                            <span key={`${t.title}-${i}`}>
+                              {t.title}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDirty(true);
+                                  setTasks((x) => x.filter((_, n) => n !== i));
+                                }}
+                                aria-label={`Quitar ${t.title}`}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </fieldset>
+                    </details>
+                  </>
+                )}
+              </fieldset>
+              <div className="plan-footer">
+                <small>
+                  {failedStorage
+                    ? "No se pudo guardar en esta pestaña. Mantén abierta la ventana."
+                    : dirty
+                      ? "Avance guardado en esta pestaña."
+                      : step === 2
+                        ? "Solo se enviará cuando elijas enviar para aprobación."
+                        : "El avance se guarda en esta pestaña."}
+                </small>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={busy || contactBusy}
+                    onClick={() => (step ? backTo(step - 1) : close())}
+                  >
+                    {step ? "Atrás" : dirty ? "Cerrar" : "Cancelar"}
+                  </button>
+                  {step < 2 ? (
+                    <button
+                      key="next"
+                      type="submit"
+                      className="primary"
+                      disabled={contactBusy}
+                    >
+                      Continuar
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => persist(false)}
+                      >
+                        Guardar borrador
+                      </button>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => persist(true)}
+                      >
+                        {busy ? "Guardando…" : "Enviar para aprobación"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </form>
+          </>
+        )}
       </section>
     </div>
   );

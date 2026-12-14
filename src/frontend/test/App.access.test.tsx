@@ -41,6 +41,7 @@ function stubLists(visits: Visit[] = []) {
 function detailFrom(item:Visit):VisitDetail{return {id:item.id,status:item.status,client:item.client!,contact:item.contact??null,seller:{id:item.sellerId,displayName:'Vendedor Prueba'},startsAt:item.startsAt,endsAt:item.endsAt,location:item.location,objective:item.objective,plannedActivities:item.plannedActivities,tasks:[],comments:[],history:[],capabilities:{canEditPlanning:item.status===0||item.status===2,canDecide:false,canUpdateTasks:false,canAddBoardTask:false,canComment:false,canClose:false}}}
 
 afterEach(() => {
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -279,9 +280,11 @@ test("retry after failed send uses the same new draft", async () => {
   const user = userEvent.setup();
   render(<VisitModal initialDate="2026-12-09" initialClient={client.businessName} onClose={vi.fn()} onSaved={vi.fn()} />);
   await screen.findByDisplayValue(client.businessName);
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
   fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "09:30" } });
   fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "10:30" } });
   await user.type(screen.getByLabelText("Lugar o modalidad"), "Santiago");
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
   await user.type(screen.getByLabelText("Objetivo de la visita"), "Revisar");
   const button = screen.getByRole("button", { name: "Enviar para aprobación" });
   await user.click(button);

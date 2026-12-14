@@ -1,4 +1,5 @@
-import { Fragment, createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
+import { AccountKey } from './accountKey'
 import { InteractionStatus } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
 import { apiScope, entraConfigured, msal } from './authConfig'
@@ -43,7 +44,7 @@ function LoginScreen() {
 }
 export function AuthenticationGate({children}:{children:React.ReactNode}){if(!entraConfigured)return children;return <Gate>{children}</Gate>}
 function Gate({children}:{children:React.ReactNode}){const {accounts}=useMsal(),{actor,loading}=useContext(SessionContext);if(loading)return null;return accounts[0]||actor?children:<LoginScreen/>}
-function EntraAccountBoundary({children}:{children:React.ReactNode}){const {accounts}=useMsal(),{actor}=useContext(SessionContext),account=accounts[0];const key=account?JSON.stringify([account.homeAccountId,account.tenantId,account.localAccountId]):actor?`manual-${actor.id}`:'signed-out';return <Fragment key={key}>{children}</Fragment>}
+function EntraAccountBoundary({children}:{children:React.ReactNode}){const {accounts}=useMsal(),{actor}=useContext(SessionContext),account=accounts[0];const key=account?JSON.stringify([account.homeAccountId,account.tenantId,account.localAccountId]):actor?`manual-${actor.id}`:'signed-out';return <AccountKey.Provider key={key} value={key}>{children}</AccountKey.Provider>}
 export function AccountBoundary({children}:{children:React.ReactNode}){return entraConfigured?<EntraAccountBoundary>{children}</EntraAccountBoundary>:children}
 
 function EntraStatus({onRole}:{onRole:(role:string)=>void}) {

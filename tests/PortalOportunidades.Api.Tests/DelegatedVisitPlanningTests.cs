@@ -9,6 +9,22 @@ namespace PortalOportunidades.Api.Tests;
 
 public sealed class DelegatedVisitPlanningTests
 {
+    [Fact]
+    public async Task Retrying_creation_after_a_lost_response_returns_the_same_draft()
+    {
+        await using var factory = new ApiFactory();
+        var client = As(factory, "CommercialManager");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", "planning-retry");
+        var request = Request(1);
+        var first = await client.PostAsJsonAsync("/api/visitas", request);
+        var retry = await client.PostAsJsonAsync("/api/visitas", request);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal((await first.Content.ReadFromJsonAsync<Visit>())!.Id,
+            (await retry.Content.ReadFromJsonAsync<Visit>())!.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/visitas", Request(2))).StatusCode);
+    }
+
     [Theory]
     [InlineData("CommercialManager", 2)]
     [InlineData("Administrator", 99)]

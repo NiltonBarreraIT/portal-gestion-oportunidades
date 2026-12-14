@@ -1,0 +1,191 @@
+.planning .plan-warning {
+  display: block;
+  color: #9a3019;
+  font-size: 14px;
+  margin-top: 6px;
+}
+.planning [aria-invalid="true"] {
+  border-color: #9a3019;
+}
+.planning .plan-body div {
+  min-width: 0;
+}
+.planning {
+  border-radius: 16px;
+  width: min(680px, 100%);
+  overflow-wrap: anywhere;
+}
+.planning .modal-head {
+  align-items: flex-start;
+}
+.planning h2:focus {
+  outline: none;
+}
+.planning .modal-head button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.plan-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.plan-track li {
+  border-top: 4px solid var(--line);
+}
+.plan-track .reached {
+  border-color: var(--green);
+}
+.plan-track button {
+  min-height: 44px;
+  font-weight: 600;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: var(--green);
+  font-size: 14px;
+  text-align: left;
+  padding: 4px 0;
+}
+.plan-track button:enabled {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.plan-track button:disabled {
+  cursor: default;
+  color: #556a64;
+}
+.plan-track [aria-current] button {
+  color: var(--ink);
+  font-weight: 700;
+}
+.planning form {
+  margin-top: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.planning .plan-body {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.planning .form-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.planning .time-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.planning :is(label, select, input, textarea, fieldset) {
+  min-width: 0;
+}
+.planning label {
+  font-size: 15px;
+  display: block;
+}
+.planning :is(input, textarea, select) {
+  font-size: 16px;
+  min-height: 46px;
+}
+.planning .client-picker-results {
+  position: static;
+  max-height: 180px;
+  box-shadow: none;
+}
+.plan-summary,
+.plan-note,
+.plan-context {
+  display: grid;
+  gap: 8px;
+  background: #e7f2ec;
+  border-left: 4px solid var(--green);
+  padding: 14px 16px;
+  font-size: 15px;
+  margin: 0;
+}
+.plan-summary {
+  grid-template-columns: 1fr 1fr;
+}
+.plan-summary span {
+  display: block;
+  margin-top: 4px;
+}
+.plan-note {
+  background: #fff2d8;
+  border-color: #a9611a;
+  margin-top: 10px;
+}
+.plan-extra {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.plan-extra summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 12px 0;
+}
+.plan-extra p,
+.plan-footer small {
+  color: #455e58;
+  font-size: 14px;
+}
+.plan-extra fieldset {
+  margin-top: 16px;
+}
+.plan-footer {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.planning .actions button {
+  min-height: 46px;
+}
+.planning .actions button:first-child {
+  margin-right: auto;
+}
+.plan-resume {
+  margin-top: 20px;
+}
+@media (max-width: 660px) {
+  .planning {
+    padding: 18px;
+    max-height: 92dvh;
+  }
+  .planning .form-grid,
+  .plan-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planning .modal-head h2 {
+    font-size: 22px;
+  }
+  .plan-track button {
+    font-size: 13px;
+  }
+  .planning .actions {
+    display: flex;
+    flex-wrap: wrap;
+    flex-direction: row;
+  }
+  .planning .actions button {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 10px;
+  }
+  .planning .actions button.primary:last-child:nth-child(3) {
+    flex-basis: 100%;
+  }
+  .planning .inline,
+  .planning .attendee-add {
+    flex-wrap: wrap;
+  }
+  .planning .time-pair input {
+    max-width: 100%;
+  }
+}

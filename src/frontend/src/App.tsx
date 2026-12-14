@@ -42,6 +42,7 @@ const homeTitles = {
 };
 
 type VisitEditor = {
+  decisionNote?: string | null;
   initialDate?: string;
   initialClient?: string;
   visit?: Visit;
@@ -135,7 +136,7 @@ function Workspace() {
           current.role !== role || current.active !== active
             ? current
             : detail.capabilities.canEditPlanning
-              ? { ...current, editor: { visit }, detailId: undefined }
+              ? { ...current, editor: { visit, decisionNote:detail.decisionNote }, detailId: undefined }
               : { ...current, editor: null, detailId: visit.id },
         );
       } catch (error) {
@@ -369,6 +370,7 @@ function Workspace() {
                           ...current,
                           editor: {
                             visit,
+                            decisionNote: detail.decisionNote,
                             initialClient:
                               detail.client.tradeName ||
                               detail.client.businessName,
