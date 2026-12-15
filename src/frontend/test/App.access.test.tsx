@@ -157,6 +157,7 @@ test("a manager reviews linked plan actions and approves only the additional act
   stubLists([pending]);
   vi.mocked(visitApi.getDetail).mockResolvedValue({
     ...detailFrom(pending),
+    plannedActivities: "Actividad registrada antes del cambio de formulario",
     planActions: [{
       assignmentId: 13, planId: 3, planName: "Zona Sur", title: "Mapear base instalada",
       progress: 25, deliverable: "Registrar hallazgos",
@@ -176,7 +177,10 @@ test("a manager reviews linked plan actions and approves only the additional act
   expect(screen.getByText("Registrar hallazgos")).toBeVisible();
   expect(screen.getByText("Avance actual · 25 %")).toBeVisible();
   expect(screen.getByText("Preparar antecedentes")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Acciones propuestas por el vendedor" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Acciones adicionales del gerente" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Actividades planificadas" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Actividad registrada antes del cambio de formulario")).not.toBeInTheDocument();
 
   await user.type(screen.getByRole("textbox", { name: "Nueva acción para el vendedor" }), "Incluir comparativo");
   await user.click(screen.getByRole("button", { name: "Agregar", exact: true }));

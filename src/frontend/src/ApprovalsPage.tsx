@@ -252,12 +252,6 @@ export default function ApprovalsPage({
                       <h3>Objetivo</h3>
                       <p>{review.objective}</p>
                     </div>
-                    {review.plannedActivities.trim() && (
-                      <div className="review-block">
-                        <h3>Actividades planificadas</h3>
-                        <p>{review.plannedActivities}</p>
-                      </div>
-                    )}
                     <div className="review-block">
                       <h3>Acciones de la visita ({planActions.length + sellerActions.length + managerTasks.length})</h3>
                       {planActions.length ? (
