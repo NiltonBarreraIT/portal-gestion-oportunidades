@@ -42,7 +42,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [accounts,setAccounts]=useState<PortfolioClient[]>()
   const [loadFailed,setFailed]=useState(false)
   const [retry,retryLoad]=useState(0)
-  const editing=!!savedDraft&&(!savedDraft.published||!!expanding)
+  const editing=!!savedDraft&&(!savedDraft.published||!!expanding||editingInitiative)
   useEffect(()=>{
     if(!editing||personal)return
     let active=true
@@ -191,7 +191,21 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                 {['Alta','Media','Baja'].map(v=><option key={v}>{v}</option>)}
               </select></label>
             </div>
-            {!editingInitiative&&<>
+            {editingInitiative?<>
+              <h4>Responsable</h4>
+              <p className="plan-field-note">Puedes cambiar el vendedor si la acción está abierta y aún no tiene visitas vinculadas.</p>
+              <label>Vendedor responsable
+                <select value={owner||''} required disabled={!!(a.clientId||a.client)&&!accounts}
+                  onChange={e=>change(()=>a.sellerIds=[Number(e.target.value)])}>
+                  <option value="" disabled>Selecciona un vendedor</option>
+                  {!!owner&&!sellers.some(s=>s.id===owner)&&<option value={owner}>Vendedor actual (inactivo)</option>}
+                  {sellers.filter(s=>s.id===owner||!(a.clientId||a.client)||
+                    portfolios.get(s.id)?.some(c=>a.clientId?c.id===a.clientId:
+                      [c.name,c.tradeName].some(n=>n?.trim().toLowerCase()===a.client?.trim().toLowerCase())))
+                    .map(s=><option key={s.id} value={s.id}>{s.displayName}</option>)}
+                </select>
+              </label>
+            </>:<>
             <h4>Responsable y cliente</h4>
             <p className="plan-field-note">Puedes asignar al vendedor después de guardar el borrador. Si la acción requiere visita, elige un cliente de su cartera antes de publicar.</p>
             <div className="plan-editor-grid">

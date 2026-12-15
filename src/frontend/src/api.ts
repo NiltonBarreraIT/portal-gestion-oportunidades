@@ -88,7 +88,8 @@ export const planApi = {
   updateInitiative:(plan:CommercialPlan,initiative:PlanInitiative)=>request<{id:number}>(
     `/planes/${plan.id}/iniciativas/${initiative.id}`, {
       method:'PUT',body:JSON.stringify({version:plan.version,name:initiative.name,
-        actions:initiative.actions.map(({id,title,deliverable,priority,due,plant,brand})=>({id,title,deliverable,priority,due,plant,brand}))})
+        actions:initiative.actions.map(({id,title,deliverable,priority,due,plant,brand,sellerIds})=>
+          ({id,title,deliverable,priority,due,plant,brand,sellerId:sellerIds.length===1?sellerIds[0]:undefined}))})
     }),
   expand:(p:CommercialPlan,publish:boolean)=>request<{id:number}>(`/planes/${p.id}/ampliacion${publish?'/publicar':''}`,
     {method:publish?'POST':'PUT',body:JSON.stringify({version:p.version,initiatives:p.initiatives})}),

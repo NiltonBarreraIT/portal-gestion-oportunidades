@@ -147,5 +147,20 @@ public class ActionPlanTests
         var linked = updatedVisit.GetProperty("planActions")[0];
         Assert.Equal(originalAssignment, linked.GetProperty("assignmentId").GetInt64());
         Assert.Equal("Inventario de equipos", linked.GetProperty("title").GetString());
+        var initiativeActions = initiativeEdit.actions.ToArray();
+        object Reassign(long actionId) => new {
+            version = initiativeEdit.version + 1, initiativeEdit.name,
+            actions = initiativeActions.Select(action => new {
+                action.id, action.title, action.deliverable, action.priority, action.due,
+                sellerId = action.id == actionId ? (long?)15 : null
+            })
+        };
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await manager.PutAsJsonAsync(initiativePath, Reassign(initiativeActions[0].id))).StatusCode);
+        (await manager.PutAsJsonAsync(initiativePath, Reassign(initiativeActions[1].id))).EnsureSuccessStatusCode();
+        var remaining = (await seller.GetFromJsonAsync<JsonElement>(url))[0]
+            .GetProperty("initiatives")[0].GetProperty("actions");
+        Assert.Single(remaining.EnumerateArray());
+        Assert.Equal(originalAssignment, remaining[0].GetProperty("assignments")[0].GetProperty("id").GetInt64());
     }
 }

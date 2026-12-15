@@ -14,7 +14,7 @@ public static class ActionPlanEndpoints
     public record Expansion(int Version, Initiative[] Initiatives);
     public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End);
     public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
-    public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand);
+    public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand, long? SellerId = null);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
         string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
 
@@ -79,7 +79,7 @@ public static class ActionPlanEndpoints
 
     static async Task<IResult> UpdateInitiative(long id, long initiativeId, InitiativeEdit input, AppDbContext db, HttpContext ctx)
     {
-        var plan = await db.Plans.Include(p => p.Initiatives).ThenInclude(i => i.Actions)
+        var plan = await Plans(db)
             .SingleOrDefaultAsync(p => p.Id == id, ctx.RequestAborted);
         var initiative = plan?.Initiatives.SingleOrDefault(i => i.Id == initiativeId);
         if (plan is null || initiative is null) return Results.NotFound();
@@ -94,6 +94,8 @@ public static class ActionPlanEndpoints
                 ["actions"] = ["Revisa el nombre, la descripción, el resultado esperado y los vencimientos de las acciones."]
             });
 
+        var reassigned = new List<PlanAction>();
+        var actor = ctx.Actor();
         initiative.Name = input.Name.Trim();
         foreach (var edit in input.Actions)
         {
@@ -104,15 +106,30 @@ public static class ActionPlanEndpoints
             action.Due = edit.Due;
             action.Plant = edit.Plant?.Trim();
             action.Brand = edit.Brand?.Trim();
+            if (edit.SellerId is not long sellerId || action.Assignments.Any(a => a.SellerId == sellerId))
+                continue;
+            var assignment = action.Assignments.Count == 1 ? action.Assignments[0] : null;
+            if (assignment is null || assignment.State is not ("open" or "returned") ||
+                await db.Set<VisitActionLink>().AnyAsync(link => link.AssignmentId == assignment.Id, ctx.RequestAborted))
+                return Results.ValidationProblem(new Dictionary<string, string[]> {
+                    ["sellerId"] = [$"Solo puedes reasignar acciones abiertas sin visitas vinculadas. Revisa «{action.Title}»."]
+                });
+            assignment.Entries.Add(new AssignmentEntry {
+                ActorId = actor.Id, Progress = assignment.Progress, State = assignment.State,
+                PreviousState = assignment.State,
+                Comment = $"Vendedor reasignado de #{assignment.SellerId} a #{sellerId}."
+            });
+            assignment.SellerId = sellerId;
+            assignment.Revision++;
+            reassigned.Add(action);
         }
         plan.Version++;
-        var actor = ctx.Actor();
         db.AuditLogs.Add(new AuditLog {
             ActorId = actor.Id.ToString(), ActorName = actor.DisplayName, Action = "plan.initiative_updated",
             EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
             Details = $"Se actualizó la iniciativa «{initiative.Name}»."
         });
-        return await Persist(plan, db, []);
+        return await Persist(plan, db, reassigned.ToArray());
     }
 
     static async Task<IResult> UpdateDetails(long id, PlanDetails input, AppDbContext db, HttpContext ctx)
