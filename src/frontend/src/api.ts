@@ -72,6 +72,7 @@ export type UserPlanObjectives = {
   id:number; appUserId?:number|null; displayName:string; role?:string|null; strategies:string; metrics:string; version:number
 }
 export const planApi = {
+  myObjectives:(year:number)=>request<Pick<UserPlanObjectives,'strategies'|'metrics'>>(`/planes/mis-objetivos/${year}`),
   objectives:(year:number)=>request<UserPlanObjectives[]>(`/planes/objetivos/${year}`),
   saveObjectives:(year:number,{id,strategies,metrics,version}:UserPlanObjectives)=>
     request<{version:number}>(`/planes/objetivos/${year}/${id}`,{method:'PUT',body:JSON.stringify({strategies,metrics,version})}),

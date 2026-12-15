@@ -36,6 +36,14 @@ public static class ActionPlanEndpoints
         var group = secured.MapGroup("/planes");
         var objectives = group.MapGroup("/objetivos/{year:int}").AllowRoles(Board, Administrator, CommercialManager);
         objectives.MapGet("", ListObjectives);
+        group.MapGet("/mis-objetivos/{year:int}", async (int year, HttpContext ctx, AppDbContext db, CancellationToken ct) => {
+            var sellerId = ctx.Actor().Id;
+            var personal = await (from entry in db.Set<UserPlanObjectives>()
+                                  join user in db.DirectoryUsers on entry.DirectoryUserId equals user.Id
+                                  where user.IsActive && user.AppUserId == sellerId && entry.Year == year
+                                  select new { entry.Strategies, entry.Metrics }).FirstOrDefaultAsync(ct);
+            return Results.Ok(personal ?? new { Strategies = "", Metrics = "" });
+        }).AllowRoles(Seller);
         objectives.MapPut("/{userId:long}", SaveObjectives);
         group.MapGet("/carteras",async (AppDbContext db,CancellationToken ct)=>
             await Portfolios(db).OrderBy(p=>p.Client!.BusinessName)

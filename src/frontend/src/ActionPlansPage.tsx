@@ -5,7 +5,7 @@ import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
 import ActionPlanDashboard from './ActionPlanDashboard'
 import ActionImportPage from './ActionImportPage'
-import PlanObjectives from './PlanObjectives'
+import PlanObjectives, {PersonalObjectives} from './PlanObjectives'
 import BusinessReferences from './BusinessReferences'
 import {reviewLabels} from './api'
 import type {PortfolioClient} from './api'
@@ -120,6 +120,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     reload(n=>n+1)
   }}/>
   return <section className="commercial-plans">
+    {personal&&<PersonalObjectives/>}
     {selected&&<PlanTask id={selected} personal={personal} close={saved=>{
       select(undefined)
       if(saved)reload(n=>n+1)
