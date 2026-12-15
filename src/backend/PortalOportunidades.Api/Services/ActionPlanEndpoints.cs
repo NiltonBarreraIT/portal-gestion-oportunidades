@@ -25,6 +25,7 @@ public static class ActionPlanEndpoints
 
     static IQueryable<CommercialPlan> Plans(AppDbContext db) =>
         db.Plans.Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Assignments)
+            .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Assignments).ThenInclude(s=>s.Entries)
             .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Account);
 
     static IQueryable<ClientPortfolio> Portfolios(AppDbContext db) =>
@@ -128,7 +129,9 @@ public static class ActionPlanEndpoints
                     a.Id,a.Title,a.Priority,a.Due,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
-                        .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State})
+                        .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State,
+                            lastComment=s.Entries.OrderByDescending(entry=>entry.RecordedAt).Select(entry=>entry.Comment).FirstOrDefault(),
+                            lastUpdated=s.Entries.OrderByDescending(entry=>entry.RecordedAt).Select(entry=>(DateTimeOffset?)entry.RecordedAt).FirstOrDefault()})
                 })
             })
         }));
@@ -206,7 +209,8 @@ public static class ActionPlanEndpoints
         if (plan is null) return Results.NotFound();
         if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
         if (new[] { input.Name, input.Zone, input.Objective, input.Indicator }.Any(string.IsNullOrWhiteSpace)
-            || input.Start == default || input.End < input.Start || !ValidDeliverables(input.Deliverables,input.Start,input.End))
+            || input.Start == default || input.End < input.Start || !ValidDeliverables(input.Deliverables,input.Start,input.End)
+            || !DeliverableActionsBelongToPlan(input.Deliverables,plan))
             return Results.BadRequest();
 
         var publishedActions = plan.Initiatives.SelectMany(i => i.Actions).Select(a => a.Due);
@@ -265,6 +269,14 @@ public static class ActionPlanEndpoints
             !string.IsNullOrWhiteSpace(item.Name) && item.Name.Length <= 300 &&
             item.Due >= start && item.Due <= end && (item.Days is null or > 0) &&
             (item.Comment?.Length ?? 0) <= 3000);
+
+    static bool DeliverableActionsBelongToPlan(PlanDeliverable[]? items, CommercialPlan plan)
+    {
+        if(items is null)return true;
+        var actionIds=plan.Initiatives.SelectMany(initiative=>initiative.Actions).Select(action=>action.Id).ToHashSet();
+        return items.All(item=>(item.ActionIds??[]).Distinct().Count()==(item.ActionIds??[]).Length
+            && (item.ActionIds??[]).All(actionIds.Contains));
+    }
 
     static List<PlanInitiative>? BuildInitiatives(CommercialPlan p, Initiative[] input)
     {

@@ -50,12 +50,13 @@ export type PlanActivity = {
   updateClient?:boolean
   id?:number
   clientId?:number|null
-  assignments?:{id:number;sellerId:number;progress:number;state:ReviewState}[]
+  assignments?:PlanAssignmentSummary[]
   title:string; deliverable:string; priority:string; due:string; requiresVisit:boolean
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
 }
 export type PlanInitiative = {id?:number; name:string; actions:PlanActivity[]}
-export type PlanDeliverable = {name:string; days:number|null; due:string; comment:string}
+export type PlanDeliverable = {name:string; days:number|null; due:string; comment:string; actionIds?:number[]}
+export type PlanAssignmentSummary = {id:number;sellerId:number;progress:number;state:ReviewState;lastComment:string|null;lastUpdated:string|null}
 export type CommercialPlan = {
   deliverables?:PlanDeliverable[]
   hasReferences?:boolean

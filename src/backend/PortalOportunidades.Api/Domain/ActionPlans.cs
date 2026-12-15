@@ -1,6 +1,6 @@
 namespace PortalOportunidades.Api.Domain;
 
-public record PlanDeliverable(string Name, int? Days, DateOnly Due, string? Comment);
+public record PlanDeliverable(string Name, int? Days, DateOnly Due, string? Comment, long[]? ActionIds = null);
 
 public sealed class UserPlanObjectives
 {

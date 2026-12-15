@@ -193,6 +193,19 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               </select></label>
               <label>Fecha objetivo<input type="date" required min={draft.start} max={draft.end} value={item.due}
                 onChange={e=>change(()=>{item.due=e.target.value;item.days=null})}/></label>
+              <fieldset className="deliverable-action-links">
+                <legend>Acciones asociadas</legend>
+                {draft.initiatives.flatMap((initiative,initiativeIndex)=>initiative.actions.map((action,actionIndex)=>({
+                  action, initiative, initiativeIndex, actionIndex
+                }))).filter(({action})=>action.id).map(({action,initiative,initiativeIndex,actionIndex})=>{
+                  const actionId=action.id!
+                  const selected=(item.actionIds??[]).includes(actionId)
+                  return <label key={actionId}><input type="checkbox" checked={selected} onChange={()=>change(()=>{
+                    const ids=item.actionIds??=[]
+                    item.actionIds=selected?ids.filter(id=>id!==actionId):[...ids,actionId]
+                  })}/>{initiative.name||'Iniciativa '+(initiativeIndex+1)} · {action.title||'Acción '+(actionIndex+1)}</label>
+                })}
+              </fieldset>
               <label>Comentarios<textarea maxLength={3000} value={item.comment??''} placeholder="Criterios de entrega"
                 onChange={e=>change(()=>{item.comment=e.target.value})}/></label>
             </div>
@@ -326,11 +339,26 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
           {!!p.deliverables?.length&&<details>
             <summary>Entregables e hitos</summary>
-            {p.deliverables.map((item,index)=><div className="plan-action" key={index}>
-              <strong>{item.name}</strong>
-              <small>{[item.days?item.days+' días':'Plazo personalizado','Fecha objetivo '+date(item.due)].join(' · ')}</small>
-              {item.comment&&<p>{item.comment}</p>}
-            </div>)}
+            {p.deliverables.map((item,index)=>{
+              const actions=p.initiatives.flatMap(initiative=>initiative.actions)
+                .filter(action=>action.id&&item.actionIds?.includes(action.id))
+              const assignments=actions.flatMap(action=>action.assignments??[]).filter(assignment=>assignment.state!=='cancelled')
+              const progress=assignments.length?Math.round(assignments.reduce((total,assignment)=>total+assignment.progress,0)/assignments.length):null
+              const complete=assignments.length>0&&assignments.every(assignment=>assignment.state==='approved')
+              const overdue=item.due<businessDate.format(new Date())&&!complete
+              const latest=assignments.flatMap(assignment=>assignment.lastComment&&assignment.lastUpdated?
+                [{comment:assignment.lastComment,updated:assignment.lastUpdated}]:[]).sort((a,b)=>b.updated.localeCompare(a.updated))[0]
+              return <div className="plan-action" key={index}>
+                <strong>{item.name}</strong>
+                <small>{[item.days?item.days+' días':'Plazo personalizado','Fecha objetivo '+date(item.due),
+                  assignments.length?(overdue?'Atrasado':complete?'Terminado':assignments.some(a=>a.state==='review')?'En revisión':progress?'En curso':'Sin iniciar'):'Sin acciones vinculadas',
+                  progress===null?null:'Avance '+progress+'%'].filter(Boolean).join(' · ')}</small>
+                {progress!==null&&<progress max={100} value={progress} aria-label={'Avance de '+item.name}/>}
+                {item.comment&&<p>{item.comment}</p>}
+                {!!actions.length&&<ul>{actions.map(action=><li key={action.id}>{action.title}</li>)}</ul>}
+                {latest&&<p><small>Último comentario · {latest.comment}</small></p>}
+              </div>
+            })}
           </details>}
           {p.initiatives.map((i,k)=>{
             const today=businessDate.format(new Date())
