@@ -145,6 +145,8 @@ public static class ActionPlanEndpoints
             else plan.Initiatives.Add(additions[index]);
         }
         plan.ExpansionDraft = null;
+        var publishedAt = DateTimeOffset.UtcNow;
+        foreach (var action in actions) action.PublishedAt = publishedAt;
         db.AuditLogs.Add(new AuditLog {
             ActorId = actor.Id.ToString(), ActorName = actor.DisplayName, Action = "plan.expansion_published",
             EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
@@ -160,6 +162,8 @@ public static class ActionPlanEndpoints
         if(p.Published) return Results.Ok(new {p.Id});
         if(p.Initiatives.SelectMany(i=>i.Actions).Any(a=>a.Assignments.Count!=1)) return Results.BadRequest();
         p.Published=true;
+        var publishedAt = DateTimeOffset.UtcNow;
+        foreach (var action in p.Initiatives.SelectMany(i => i.Actions)) action.PublishedAt = publishedAt;
         p.Version++;
         return await Persist(p,db);
     }

@@ -839,6 +839,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("RequiresVisit")
                         .HasColumnType("boolean");
 

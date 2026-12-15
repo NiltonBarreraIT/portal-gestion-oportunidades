@@ -339,6 +339,7 @@ function Workspace() {
           />
         ) : active === "Planes de acción" ? (
           <ActionPlansPage key={role} personal={role === "Seller"} opportunityVersion={opportunityVersion}
+            openVisit={id=>setNavigation(current=>({...current,detailId:id}))}
             openOpportunity={id=>setNavigation(current=>({...current,opportunityId:id}))}/>
         ) : active === "Tareas" ? (
           <TasksPage

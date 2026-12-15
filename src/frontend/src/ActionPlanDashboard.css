@@ -1,4 +1,11 @@
 .plan-switch,.plan-metrics{display:flex;flex-wrap:wrap;gap:8px}
+.initiative-summary{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:.35rem 1rem;font-size:.85rem;color:var(--muted)}
+.initiative-summary strong{font-size:1rem;color:var(--ink)}
+.initiative-review{color:#885507;font-weight:700}
+.initiative-overdue{color:#a12d20;font-weight:700}
+.plan-record-links{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+.commercial-plans .plan-record-links button{padding:.3rem .5rem;font-size:.8rem}
+@media(max-width:580px){.initiative-summary strong{flex-basis:100%}}
 .commercial-plans .plan-switch [aria-pressed=true]{color:var(--green);background:var(--mint);border-color:var(--green)}
 .plan-metrics>div{flex:1 1 130px;padding:16px;background:white;border:1px solid #d9e2ed;border-radius:12px}
 .plan-metrics>div:first-child{background:var(--green);color:white;flex-grow:1.4}

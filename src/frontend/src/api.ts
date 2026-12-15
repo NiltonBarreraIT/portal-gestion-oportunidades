@@ -7,6 +7,7 @@ export type PlanOpportunity={
   id:number;title:string;estimatedAmount:number|null;quoteRequestId:number|null;quoteStatus:string|null;quoteNumber?:string|null
 }
 export type DashboardRow={
+  client?:string|null; clientId?:number|null; publishedAt?:string|null; relatedVisits?:number[]
   opportunities?:PlanOpportunity[]
   id:number;planId:number;plan:string;zone:string;initiativeId:number;initiative:string
   sellerId:number;seller:string;title:string;due:string;progress:number;state:ReviewState;overdue:boolean;visits:number[]

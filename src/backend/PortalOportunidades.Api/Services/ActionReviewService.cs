@@ -56,10 +56,14 @@ public static class ActionReviewService
         var rows=await AssignmentTasks.Visible(db,http.Actor()).AsNoTracking().OrderBy(s=>s.Action.Due).ThenBy(s=>s.Id)
             .Select(s=>new {
                 s.Id,s.SellerId,s.State,s.Progress,s.Action.Title,s.Action.Due,
+                client=s.Action.Account != null ? s.Action.Account.BusinessName : s.Action.Client,
+                s.Action.ClientId,s.Action.PublishedAt,
                 planId=s.Action.Initiative.Plan.Id,plan=s.Action.Initiative.Plan.Name,s.Action.Initiative.Plan.Zone,
                 initiativeId=s.Action.Initiative.Id,initiative=s.Action.Initiative.Name,
                 seller=db.Users.Where(u=>u.Id==s.SellerId).Select(u=>u.DisplayName).FirstOrDefault(),
                 overdue=s.Action.Due<today && (s.State=="open" || s.State=="returned"),
+                relatedVisits=db.Set<VisitActionLink>().Where(link=>link.AssignmentId==s.Id)
+                    .Select(link=>link.VisitId).ToList(),
                 opportunities=db.Set<OpportunityActionLink>().Where(l=>l.AssignmentId==s.Id)
                     .Select(l=>new {l.Opportunity.Id,l.Opportunity.Title,l.Opportunity.EstimatedAmount,
                         l.Opportunity.QuoteRequestId,l.Opportunity.QuoteNumber,l.Opportunity.QuoteStatus}).ToList(),

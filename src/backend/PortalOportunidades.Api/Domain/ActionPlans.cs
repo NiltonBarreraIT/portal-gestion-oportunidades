@@ -37,6 +37,7 @@ public sealed class PlanAction
     public string Deliverable { get; set; } = "";
     public string Priority { get; set; } = "";
     public DateOnly Due { get; set; }
+    public DateTimeOffset? PublishedAt { get; set; }
     public bool RequiresVisit { get; set; }
     public string? Brand { get; set; }
     public string? Client { get; set; }

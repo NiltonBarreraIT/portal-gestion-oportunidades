@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useId,useState} from 'react'
 import {apiErrorMessage,planApi,type CommercialPlan,type EligibleSeller,type PlanActivity} from './api'
 import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
@@ -12,13 +12,27 @@ const activity=():PlanActivity=>({title:'',deliverable:'',priority:'Media',due:'
 const initiative=()=>({name:'',actions:[activity()]})
 const blank=():CommercialPlan=>({version:0,name:'',zone:'',objective:'',indicator:'',start:'',end:'',published:false,initiatives:[initiative()]})
 const date=(value:string)=>value.split('-').reverse().join('/')
+const businessDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'})
 
-export default function ActionPlansPage({personal,opportunityVersion=0,openOpportunity}:{
-  personal:boolean;opportunityVersion?:number;openOpportunity?:(id:number)=>void
+function PlanField({label,value,update,example,hint,required}:{
+  label:string;value:string;update:(value:string)=>void;example:string;hint?:string;required:boolean
+}){
+  const id=useId()
+  return <div className="plan-form-field">
+    <label htmlFor={id}>{label}</label>
+    {hint&&<small id={id+'-hint'}>{hint}</small>}
+    <input id={id} aria-describedby={hint?id+'-hint':undefined} placeholder={example}
+      required={required} value={value} onChange={e=>update(e.target.value)}/>
+  </div>
+}
+
+export default function ActionPlansPage({personal,opportunityVersion=0,openOpportunity,openVisit}:{
+  personal:boolean;opportunityVersion?:number;openOpportunity?:(id:number)=>void;openVisit?:(id:number)=>void
 }){
   const [plans,setPlans]=useState<CommercialPlan[]>([])
   const [selected,select]=useState<number>()
   const [dashboard,setDashboard]=useState(false)
+  const [monitoredPlan,setMonitoredPlan]=useState<number>()
   const [importing,setImporting]=useState(false)
   const [notice,setNotice]=useState('')
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
@@ -70,8 +84,9 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     update()
     edit(draft)
   }
-  const field=(label:string,value:string|null,onChange:(v:string)=>void,required=true)=>
-    <label>{label}<input required={required} value={value??''} onChange={e=>change(()=>onChange(e.target.value))}/></label>
+  const field=(label:string,value:string|null,onChange:(v:string)=>void,example:string,hint?:string,required=true)=>
+    <PlanField label={label} value={value??''} update={value=>change(()=>onChange(value))}
+      example={example} hint={hint} required={required}/>
   if(importing&&!personal)return <ActionImportPage cancel={()=>setImporting(false)} done={result=>{
     setImporting(false)
     setDashboard(false)
@@ -88,7 +103,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     <header><h2>{draft?(expanding?'Ampliar '+draft.name:draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
       {!personal&&!draft&&<div className="plan-switch">
         <button aria-pressed={!dashboard} onClick={()=>setDashboard(false)}>Planes</button>
-        <button aria-pressed={dashboard} onClick={()=>setDashboard(true)}>Seguimiento</button>
+        <button aria-pressed={dashboard} onClick={()=>{setMonitoredPlan(undefined);setDashboard(true)}}>Seguimiento</button>
         <button disabled={busy} onClick={()=>{setNotice('');setImporting(true)}}>Importar Excel</button>
         <button disabled={busy} onClick={()=>{setDashboard(false);edit(blank())}}>Nuevo plan</button>
       </div>}
@@ -96,21 +111,27 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     {busy&&<p role="status">Procesando…</p>}
     {notice&&!busy&&!draft&&!dashboard&&<p role="status">{notice} <button onClick={()=>setNotice('')}>Cerrar</button></p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
-    {dashboard&&!personal?<ActionPlanDashboard refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity}/>:draft?<form onSubmit={e=>{
+    {dashboard&&!personal?<ActionPlanDashboard key={monitoredPlan??'all'} initialPlanId={monitoredPlan} refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity} openVisit={openVisit}/>:draft?<form className="plan-editor" onSubmit={e=>{
       e.preventDefault()
       const submitter=(e.nativeEvent as SubmitEvent).submitter
       void submit(draft,submitter?.getAttribute('value')==='publish')
     }}>
       <fieldset disabled={busy}>
         {loadFailed&&<p role="alert">No se pudieron consultar las carteras. <button type="button" onClick={()=>{setFailed(false);retryLoad(n=>n+1)}}>Reintentar</button></p>}
-        {!expanding&&<div className="plan-grid">
-          {field('Nombre del plan',draft.name,v=>draft.name=v)}
-          {field('Zona comercial',draft.zone,v=>draft.zone=v)}
-          {field('Objetivo',draft.objective,v=>draft.objective=v)}
-          {field('Indicador de cumplimiento',draft.indicator,v=>draft.indicator=v)}
+        <p className="plan-editor-intro">{expanding
+          ?'Agrega acciones a una iniciativa existente o crea una nueva dentro de este plan.'
+          :'Define qué quieres lograr y cómo medirlo. Después agrupa el trabajo en iniciativas y asigna sus acciones.'}</p>
+        {!expanding&&<article>
+          <h3>Datos del plan</h3>
+          <div className="plan-editor-grid">
+          {field('Nombre del plan',draft.name,v=>draft.name=v,'Ej. Plan de Negocios Zona Sur 2027')}
+          {field('Zona comercial',draft.zone,v=>draft.zone=v,'Ej. Zona Sur')}
+          {field('Objetivo',draft.objective,v=>draft.objective=v,'Ej. Identificar la base instalada ABB','Describe el resultado comercial que quieres lograr.')}
+          {field('Indicador de cumplimiento',draft.indicator,v=>draft.indicator=v,'Ej. 10 plantas con inventario validado','Elige una medida que te permita comprobar el objetivo.')}
           <label>Inicio<input type="date" required value={draft.start} onChange={e=>edit({...draft,start:e.target.value})}/></label>
           <label>Término<input type="date" required min={draft.start} value={draft.end} onChange={e=>edit({...draft,end:e.target.value})}/></label>
-        </div>}
+          </div>
+        </article>}
         {!expanding&&draft.hasReferences&&draft.id&&<>
           <BusinessReferences id={draft.id}/>
           <label>Asignar acciones sin responsable a
@@ -139,7 +160,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               {expanding.initiatives.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>}
-          {!i.id||!expanding?field('Nombre de la iniciativa',i.name,v=>i.name=v):null}
+          {!i.id||!expanding?field('Nombre de la iniciativa',i.name,v=>i.name=v,'Ej. Levantamiento de base instalada','Agrupa acciones que persiguen un mismo resultado.'):null}
           {i.actions.map((a,j)=>{
             const owner=a.sellerIds.length===1?a.sellerIds[0]:0
             const clients=portfolios.get(owner)??[]
@@ -150,13 +171,17 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             <header><strong>Acción {j+1}</strong>
               {i.actions.length>1&&<button type="button" onClick={()=>change(()=>i.actions.splice(j,1))}>Quitar acción</button>}
             </header>
-            <div className="plan-grid">
-              {field('Descripción',a.title,v=>a.title=v)}
-              {field('Resultado esperado',a.deliverable,v=>a.deliverable=v)}
+            <div className="plan-editor-grid">
+              {field('Descripción',a.title,v=>a.title=v,'Ej. Identificar equipos ABB en El Abra','Empieza con un verbo y especifica el trabajo.')}
+              {field('Resultado esperado',a.deliverable,v=>a.deliverable=v,'Ej. Listado de equipos, modelos y estado','Indica qué entregará el vendedor para demostrar el avance.')}
               <label>Fecha límite<input required type="date" min={draft.start} max={draft.end} value={a.due} onChange={e=>change(()=>a.due=e.target.value)}/></label>
               <label>Prioridad<select value={a.priority} onChange={e=>change(()=>a.priority=e.target.value)}>
                 {['Alta','Media','Baja'].map(v=><option key={v}>{v}</option>)}
               </select></label>
+            </div>
+            <h4>Responsable y cliente</h4>
+            <p className="plan-field-note">Puedes asignar al vendedor después de guardar el borrador. Si la acción requiere visita, elige un cliente de su cartera antes de publicar.</p>
+            <div className="plan-editor-grid">
               <label>Vendedor responsable
                 <select value={owner||''} required={a.sellerIds.length>1} onChange={e=>change(()=>{
                   const id=Number(e.target.value)
@@ -179,8 +204,8 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                   {clients.map(c=><option key={c.id} value={c.id}>{c.name} · {c.taxId}</option>)}
                 </select>
               </label>
-              {field('Planta (opcional)',a.plant,v=>a.plant=v,false)}
-              {field('Marca (opcional)',a.brand,v=>a.brand=v,false)}
+              {field('Planta (opcional)',a.plant,v=>a.plant=v,'Ej. Planta concentradora',undefined,false)}
+              {field('Marca (opcional)',a.brand,v=>a.brand=v,'Ej. ABB',undefined,false)}
               <label><input type="checkbox" checked={a.requiresVisit} onChange={e=>change(()=>a.requiresVisit=e.target.checked)}/> Requiere visita</label>
             </div>
             {a.sellerIds.length>1&&<p role="alert">Este borrador tiene varios responsables. Elige uno para esta acción.</p>}
@@ -193,6 +218,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           </div>})}
           <button type="button" onClick={()=>change(()=>i.actions.push(activity()))}>Añadir acción</button>
         </article>)}
+        <p className="plan-field-note">Guardar borrador te permite seguir editando antes de publicar.</p>
         <header><button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>
           <button type="button" onClick={()=>{edit(null);setExpanding(null);setError('')}}>Cancelar</button>
           <button type="submit">Guardar borrador</button>
@@ -206,9 +232,21 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <header><h3>{p.name}</h3><strong>{p.published?'Publicado':'Borrador'}</strong></header>
           <small>{p.zone} · {date(p.start)} – {date(p.end)}</small>
           <p>{p.objective}</p><p>Indicador · {p.indicator}</p>
+          {!personal&&p.published&&<button type="button" onClick={()=>{setMonitoredPlan(p.id);setDashboard(true)}}>Seguimiento del plan</button>}
           {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
-          {p.initiatives.map((i,k)=><details key={k} open={!p.published}>
-            <summary>{i.name} ({i.actions.length})</summary>
+          {p.initiatives.map((i,k)=>{
+            const today=businessDate.format(new Date())
+            const pending=i.actions.filter(a=>a.assignments?.some(s=>s.state==='open'||s.state==='returned'))
+            const overdue=pending.filter(a=>a.due<today).length
+            const nextDue=pending.filter(a=>a.due>=today).map(a=>a.due).sort()[0]
+            const inReview=i.actions.filter(a=>a.assignments?.some(s=>s.state==='review')).length
+            return <details key={i.id??k} open={!p.published}>
+            <summary><span className="initiative-summary">
+              <strong>{i.name}</strong><span>{i.actions.length} acciones</span>
+              {!!overdue&&<span className="initiative-overdue">{overdue} vencidas</span>}
+              {!!inReview&&<span className="initiative-review">{inReview} en revisión</span>}
+              {nextDue&&<span>Próximo vencimiento {date(nextDue)}</span>}
+            </span></summary>
             {i.actions.map((a,j)=><div className="plan-action" key={j}>
               <strong>{a.title}</strong><p>{a.deliverable}</p>
               <small>{[date(a.due),'Prioridad '+a.priority,a.client,a.plant,a.brand,a.requiresVisit?'Requiere visita':null].filter(Boolean).join(' · ')}</small>
@@ -220,7 +258,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                 </button>
               </p>)}
             </div>)}
-          </details>)}
+          </details>})}
           {!personal&&p.published&&<button disabled={busy} onClick={()=>{
             setNotice('')
             setExpanding(p)

@@ -10,18 +10,21 @@ const quoteStates:Record<string,string>={
   issued:'Emitida',rejected:'Rechazada',cancelled:'Anulada',temporary_error:'Reintento pendiente'
 }
 
-const initial={zone:'',planId:'',initiativeId:'',sellerId:'',from:'',until:''}
+const initial={zone:'',planId:'',initiativeId:'',sellerId:'',client:'',from:'',until:''}
+const chileDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'})
+const clientKey=(row:DashboardRow)=>row.clientId!=null?String(row.clientId):row.client?.trim().toLowerCase() || 'unassigned'
 const percentage=(n:number|null)=>n===null?'Sin acciones':n.toLocaleString('es-CL')+' %'
 const status=(r:DashboardRow)=>r.overdue?'overdue':r.state
 const statusLabels={...reviewLabels,overdue:'Vencida'}
 
-export default function ActionPlanDashboard({refresh,open,openOpportunity}:{
-  refresh:number;open:(id:number)=>void;openOpportunity?:(id:number)=>void
+export default function ActionPlanDashboard({refresh,open,openOpportunity,openVisit,initialPlanId}:{
+  refresh:number;open:(id:number)=>void;openOpportunity?:(id:number)=>void;openVisit?:(id:number)=>void;initialPlanId?:number
 }){
   const [retry,reload]=useState(0)
   const key=refresh+':'+retry
   const [result,setResult]=useState<{key:string;rows?:DashboardRow[]}>()
-  const [filters,set]=useState(initial)
+  const [filters,set]=useState({...initial,planId:initialPlanId?.toString()??''})
+  const [publication,setPublication]=useState({from:'',until:''})
   const [state,filter]=useState('')
   const [group,by]=useState<'sellerId'|'initiativeId'|'planId'>('sellerId')
   useEffect(()=>{
@@ -40,7 +43,14 @@ export default function ActionPlanDashboard({refresh,open,openOpportunity}:{
     </select></label>
   const rows=all.filter(r=>(!filters.zone||r.zone===filters.zone)&&(!filters.planId||String(r.planId)===filters.planId)
     &&(!filters.sellerId||String(r.sellerId)===filters.sellerId)&&(!filters.initiativeId||String(r.initiativeId)===filters.initiativeId)
+    &&(!filters.client||clientKey(r)===filters.client)&&(!state||status(r)===state)
     &&(!filters.from||r.due>=filters.from)&&(!filters.until||r.due<=filters.until))
+  const published=rows.filter(row=>{
+    if (!row.publishedAt) return false
+    const date=chileDate.format(new Date(row.publishedAt))
+    return (!publication.from||date>=publication.from)&&(!publication.until||date<=publication.until)
+  }).length
+  const historical=rows.filter(row=>!row.publishedAt).length
   const summary=summarize(rows)
   const commercial=commercialSummary(rows)
   const groups=new Map<number,DashboardRow[]>()
@@ -49,16 +59,24 @@ export default function ActionPlanDashboard({refresh,open,openOpportunity}:{
     members.push(r)
     groups.set(r[group],members)
   }
-  const list=rows.filter(r=>!state||status(r)===state)
-    .sort((a,b)=>Number(b.state==='review')-Number(a.state==='review'))
+  const list=[...rows].sort((a,b)=>Number(b.overdue)-Number(a.overdue)||Number(b.state==='review')-Number(a.state==='review'))
   return <div className="plan-monitor">
     <article>
-      <header><h3>Seguimiento comercial</h3><button type="button" onClick={()=>{set(initial);filter('')}}>Limpiar filtros</button></header>
+      <header><h3>Seguimiento comercial</h3><button type="button" onClick={()=>{set(initial);filter('');setPublication({from:'',until:''})}}>Limpiar filtros</button></header>
       <div className="plan-grid">
         {options('zone','Zona',r=>r.zone)}
         {options('planId','Plan',r=>r.plan)}
         {options('initiativeId','Iniciativa',r=>r.plan+' · '+r.initiative)}
         {options('sellerId','Vendedor',r=>r.seller)}
+        <label>Cliente<select value={filters.client} onChange={e=>set({...filters,client:e.target.value})}>
+          <option value="">Todos</option>
+          {[...new Map(all.map(row=>[clientKey(row),row.client||'Sin cliente'] as const))].map(([id,name])=>
+            <option key={id} value={id}>{name}</option>)}
+        </select></label>
+        <label>Estado<select value={state} onChange={e=>filter(e.target.value)}>
+          <option value="">Todos</option>
+          {Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
         <label>Vencimiento desde<input type="date" value={filters.from} onChange={e=>set({...filters,from:e.target.value})}/></label>
         <label>Vencimiento hasta<input type="date" value={filters.until} onChange={e=>set({...filters,until:e.target.value})}/></label>
       </div>
@@ -71,6 +89,16 @@ export default function ActionPlanDashboard({refresh,open,openOpportunity}:{
       <div><span>Vencidas</span><strong>{summary.overdue}</strong></div>
       <div><span>Visitas realizadas</span><strong>{summary.visits}</strong></div>
     </div>
+    <article>
+      <h3>Acciones publicadas</h3>
+      <div className="plan-grid">
+        <label>Publicadas desde<input type="date" value={publication.from} onChange={e=>setPublication({...publication,from:e.target.value})}/></label>
+        <label>Publicadas hasta<input type="date" min={publication.from||undefined} value={publication.until} onChange={e=>setPublication({...publication,until:e.target.value})}/></label>
+        <div>Con fecha de publicación<strong>{published}</strong></div>
+      </div>
+      {publication.from&&publication.until&&publication.from>publication.until&&<p role="alert">Revisa el período de publicación.</p>}
+      {!!historical&&<small>{historical} acciones históricas sin fecha de publicación registrada.</small>}
+    </article>
     <p>El cumplimiento incluye las asignaciones aprobadas y los cierres históricos. Se excluyen las anuladas. Cada visita realizada se cuenta una vez.</p>
     <article>
       <header><h3>Resultados comerciales</h3></header>
@@ -108,16 +136,18 @@ export default function ActionPlanDashboard({refresh,open,openOpportunity}:{
       })}
     </article>
     <article>
-      <header><h3>Asignaciones ({list.length})</h3>
-        <label>Estado del listado<select value={state} onChange={e=>filter(e.target.value)}>
-          <option value="">Todos</option>
-          {Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-        </select></label>
-      </header>
+      <header><h3>Asignaciones ({list.length})</h3></header>
       {!list.length&&<p>Sin asignaciones para este estado.</p>}
       {list.map(r=><div className="plan-review-row" key={r.id}>
         <div><small>{r.plan} · {r.initiative}</small><strong>{r.title}</strong>
-          <small>{r.seller} · Vencimiento {r.due.split('-').reverse().join('/')}</small></div>
+          <small>{[r.client,r.seller,'Vencimiento '+r.due.split('-').reverse().join('/')].filter(Boolean).join(' · ')}</small>
+          <div className="plan-record-links">
+            {openVisit&&[...new Set(r.relatedVisits??r.visits)].map(id=><button key={id} onClick={()=>openVisit(id)}>Visita #{id}</button>)}
+            {openOpportunity&&r.opportunities?.map(item=><button key={item.id} onClick={()=>openOpportunity(item.id)}>
+              {item.quoteNumber?'Cotización '+item.quoteNumber:'Oportunidad #'+item.id}
+            </button>)}
+          </div>
+        </div>
         <span data-state={status(r)}>{reviewLabels[r.state]}{r.overdue?' · Vencida':''}</span>
         <button onClick={()=>open(r.id)}>{r.state==='review'?'Ver resultado':'Ver detalle'}</button>
       </div>)}
