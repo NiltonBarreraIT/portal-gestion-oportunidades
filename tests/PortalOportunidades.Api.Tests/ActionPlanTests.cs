@@ -148,16 +148,25 @@ public class ActionPlanTests
         Assert.Equal(originalAssignment, linked.GetProperty("assignmentId").GetInt64());
         Assert.Equal("Inventario de equipos", linked.GetProperty("title").GetString());
         var initiativeActions = initiativeEdit.actions.ToArray();
-        object Reassign(long actionId) => new {
+        object Reassign(long actionId, long? clientId = null) => new {
             version = initiativeEdit.version + 1, initiativeEdit.name,
             actions = initiativeActions.Select(action => new {
                 action.id, action.title, action.deliverable, action.priority, action.due,
-                sellerId = action.id == actionId ? (long?)15 : null
+                sellerId = action.id == actionId ? (long?)15 : null,
+                updateClient = action.id == actionId && clientId.HasValue,
+                clientId = action.id == actionId ? clientId : null
             })
         };
         Assert.Equal(HttpStatusCode.BadRequest,
             (await manager.PutAsJsonAsync(initiativePath, Reassign(initiativeActions[0].id))).StatusCode);
-        (await manager.PutAsJsonAsync(initiativePath, Reassign(initiativeActions[1].id))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await manager.PutAsJsonAsync(initiativePath, Reassign(initiativeActions[1].id, 1))).StatusCode);
+        db.ClientPortfolios.Add(new ClientPortfolio { ClientId = 1, SellerId = 15 });
+        await db.SaveChangesAsync();
+        (await manager.PutAsJsonAsync(initiativePath, Reassign(initiativeActions[1].id, 1))).EnsureSuccessStatusCode();
+        var managed = (await manager.GetFromJsonAsync<JsonElement>(url)).EnumerateArray()
+            .Single(p => p.GetProperty("id").GetInt64() == originalPlan.GetProperty("id").GetInt64());
+        Assert.Equal(1, managed.GetProperty("initiatives")[0].GetProperty("actions")[1].GetProperty("clientId").GetInt64());
         var remaining = (await seller.GetFromJsonAsync<JsonElement>(url))[0]
             .GetProperty("initiatives")[0].GetProperty("actions");
         Assert.Single(remaining.EnumerateArray());

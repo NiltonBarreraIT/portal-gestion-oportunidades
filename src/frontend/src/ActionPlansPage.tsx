@@ -191,47 +191,44 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                 {['Alta','Media','Baja'].map(v=><option key={v}>{v}</option>)}
               </select></label>
             </div>
-            {editingInitiative?<>
-              <h4>Responsable</h4>
-              <p className="plan-field-note">Puedes cambiar el vendedor si la acción está abierta y aún no tiene visitas vinculadas.</p>
-              <label>Vendedor responsable
-                <select value={owner||''} required disabled={!!(a.clientId||a.client)&&!accounts}
-                  onChange={e=>change(()=>a.sellerIds=[Number(e.target.value)])}>
-                  <option value="" disabled>Selecciona un vendedor</option>
-                  {!!owner&&!sellers.some(s=>s.id===owner)&&<option value={owner}>Vendedor actual (inactivo)</option>}
-                  {sellers.filter(s=>s.id===owner||!(a.clientId||a.client)||
-                    portfolios.get(s.id)?.some(c=>a.clientId?c.id===a.clientId:
-                      [c.name,c.tradeName].some(n=>n?.trim().toLowerCase()===a.client?.trim().toLowerCase())))
-                    .map(s=><option key={s.id} value={s.id}>{s.displayName}</option>)}
-                </select>
-              </label>
-            </>:<>
             <h4>Responsable y cliente</h4>
-            <p className="plan-field-note">Puedes asignar al vendedor después de guardar el borrador. Si la acción requiere visita, elige un cliente de su cartera antes de publicar.</p>
+            <p className="plan-field-note">{editingInitiative
+              ?'En acciones abiertas sin visitas vinculadas, elige el vendedor y un cliente de su cartera si la acción requiere visita.'
+              :'Puedes asignar al vendedor después de guardar el borrador. Si la acción requiere visita, elige un cliente de su cartera antes de publicar.'}</p>
             <div className="plan-editor-grid">
               <label>Vendedor responsable
-                <select value={owner||''} required={a.sellerIds.length>1} onChange={e=>change(()=>{
+                <select value={owner||''} required={editingInitiative||a.sellerIds.length>1}
+                  disabled={editingInitiative&&!!(a.clientId||a.client)&&!accounts} onChange={e=>change(()=>{
                   const id=Number(e.target.value)
-                  if(a.sellerIds.length){a.clientId=null;a.client=''}
+                  const compatible=editingInitiative&&portfolios.get(id)?.some(c=>a.clientId?c.id===a.clientId:
+                    [c.name,c.tradeName].some(n=>!!a.client&&n?.trim().toLowerCase()===a.client.trim().toLowerCase()))
+                  if(a.sellerIds.length&&!compatible){
+                    if(editingInitiative&&(a.clientId||a.client))a.updateClient=true
+                    a.clientId=null
+                    a.client=''
+                  }
                   a.sellerIds=id?[id]:[]
                 })}>
-                  <option value="">Selecciona un vendedor</option>
+                  <option value="" disabled={editingInitiative}>Selecciona un vendedor</option>
+                  {!!owner&&!sellers.some(s=>s.id===owner)&&<option value={owner}>Vendedor actual (inactivo)</option>}
                   {sellers.map(s=><option key={s.id} value={s.id}>{s.displayName}</option>)}
                 </select>
               </label>
               <label>Cliente
                 <select aria-label="Cliente" disabled={!owner||!accounts||loadFailed} value={chosen?.id??(a.client?'legacy':'')}
+                  required={editingInitiative&&a.requiresVisit&&a.updateClient}
                   onChange={e=>change(()=>{
                     const client=clients.find(c=>c.id===Number(e.target.value))
                     a.clientId=client?.id??null
                     a.client=client?.name??''
+                    if(editingInitiative)a.updateClient=true
                   })}>
                   <option value="">{!owner?'Elige primero un vendedor':!accounts?'Cargando cartera…':!clients.length?'Sin clientes en cartera':'Sin cliente'}</option>
                   {a.client&&!chosen&&<option disabled value="legacy">{a.client} · Por verificar</option>}
                   {clients.map(c=><option key={c.id} value={c.id}>{c.name} · {c.taxId}</option>)}
                 </select>
               </label>
-            </div></>}
+            </div>
             <div className="plan-editor-grid">
               {field('Planta (opcional)',a.plant,v=>a.plant=v,'Ej. Planta concentradora',undefined,false)}
               {field('Marca (opcional)',a.brand,v=>a.brand=v,'Ej. ABB',undefined,false)}
@@ -239,7 +236,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             </div>
             {a.sellerIds.length>1&&<p role="alert">Este borrador tiene varios responsables. Elige uno para esta acción.</p>}
             {!editingInitiative&&a.requiresVisit&&!chosen&&<p>Selecciona un cliente de la cartera antes de publicar esta visita.</p>}
-            {a.sellerIds.some(id=>!sellers.some(s=>s.id===id))&&
+            {!editingInitiative&&a.sellerIds.some(id=>!sellers.some(s=>s.id===id))&&
               <button type="button" onClick={()=>change(()=>{
                 a.sellerIds=a.sellerIds.filter(id=>sellers.some(s=>s.id===id))
               })}>Quitar vendedores inactivos</button>}

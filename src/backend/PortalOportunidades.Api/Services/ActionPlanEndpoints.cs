@@ -14,7 +14,8 @@ public static class ActionPlanEndpoints
     public record Expansion(int Version, Initiative[] Initiatives);
     public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End);
     public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
-    public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand, long? SellerId = null);
+    public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand,
+        long? SellerId = null, bool UpdateClient = false, long? ClientId = null);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
         string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
 
@@ -106,20 +107,30 @@ public static class ActionPlanEndpoints
             action.Due = edit.Due;
             action.Plant = edit.Plant?.Trim();
             action.Brand = edit.Brand?.Trim();
-            if (edit.SellerId is not long sellerId || action.Assignments.Any(a => a.SellerId == sellerId))
+            var changeSeller = edit.SellerId.HasValue && action.Assignments.All(a => a.SellerId != edit.SellerId);
+            var changeClient = edit.UpdateClient && (action.ClientId != edit.ClientId ||
+                (edit.ClientId == null && !string.IsNullOrWhiteSpace(action.Client)));
+            if (!changeSeller && !changeClient)
                 continue;
             var assignment = action.Assignments.Count == 1 ? action.Assignments[0] : null;
             if (assignment is null || assignment.State is not ("open" or "returned") ||
                 await db.Set<VisitActionLink>().AnyAsync(link => link.AssignmentId == assignment.Id, ctx.RequestAborted))
                 return Results.ValidationProblem(new Dictionary<string, string[]> {
-                    ["sellerId"] = [$"Solo puedes reasignar acciones abiertas sin visitas vinculadas. Revisa «{action.Title}»."]
+                    ["sellerId"] = [$"Solo puedes cambiar el vendedor o cliente de acciones abiertas sin visitas vinculadas. Revisa «{action.Title}»."]
                 });
             assignment.Entries.Add(new AssignmentEntry {
                 ActorId = actor.Id, Progress = assignment.Progress, State = assignment.State,
                 PreviousState = assignment.State,
-                Comment = $"Vendedor reasignado de #{assignment.SellerId} a #{sellerId}."
+                Comment = $"Vendedor: #{assignment.SellerId} → #{edit.SellerId ?? assignment.SellerId}. " +
+                    $"Cliente: {action.ClientId?.ToString() ?? action.Client ?? "Sin cliente"} → " +
+                    (changeClient ? edit.ClientId?.ToString() ?? "Sin cliente" : action.ClientId?.ToString() ?? action.Client ?? "Sin cliente") + "."
             });
-            assignment.SellerId = sellerId;
+            if (edit.SellerId is long sellerId) assignment.SellerId = sellerId;
+            if (changeClient)
+            {
+                action.ClientId = edit.ClientId;
+                action.Client = null;
+            }
             assignment.Revision++;
             reassigned.Add(action);
         }

@@ -47,6 +47,7 @@ export type VisitInput = { assignmentIds?:number[]; sellerId?:number; clientId:n
 export type Visit = Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
 export type PortfolioClient={sellerId:number;id:number;name:string;tradeName?:string|null;taxId:string}
 export type PlanActivity = {
+  updateClient?:boolean
   id?:number
   clientId?:number|null
   assignments?:{id:number;sellerId:number;progress:number;state:ReviewState}[]
@@ -88,8 +89,8 @@ export const planApi = {
   updateInitiative:(plan:CommercialPlan,initiative:PlanInitiative)=>request<{id:number}>(
     `/planes/${plan.id}/iniciativas/${initiative.id}`, {
       method:'PUT',body:JSON.stringify({version:plan.version,name:initiative.name,
-        actions:initiative.actions.map(({id,title,deliverable,priority,due,plant,brand,sellerIds})=>
-          ({id,title,deliverable,priority,due,plant,brand,sellerId:sellerIds.length===1?sellerIds[0]:undefined}))})
+        actions:initiative.actions.map(({id,title,deliverable,priority,due,plant,brand,sellerIds,updateClient,clientId})=>
+          ({id,title,deliverable,priority,due,plant,brand,sellerId:sellerIds.length===1?sellerIds[0]:undefined,updateClient,clientId}))})
     }),
   expand:(p:CommercialPlan,publish:boolean)=>request<{id:number}>(`/planes/${p.id}/ampliacion${publish?'/publicar':''}`,
     {method:publish?'POST':'PUT',body:JSON.stringify({version:p.version,initiatives:p.initiatives})}),
