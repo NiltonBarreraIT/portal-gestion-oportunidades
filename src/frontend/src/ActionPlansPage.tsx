@@ -247,7 +247,15 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <header><h3>{p.name}</h3><strong>{p.published?'Publicado':'Borrador'}</strong></header>
           <small>{p.zone} · {date(p.start)} – {date(p.end)}</small>
           <p>{p.objective}</p><p>Indicador · {p.indicator}</p>
-          {!personal&&p.published&&<button type="button" onClick={()=>{setMonitoredPlan(p.id);setDashboard(true)}}>Seguimiento del plan</button>}
+          {!personal&&p.published&&<div className="plan-switch">
+            <button type="button" onClick={()=>{setMonitoredPlan(p.id);setDashboard(true)}}>Seguimiento del plan</button>
+            <button type="button" disabled={busy} onClick={()=>{setNotice('');setError('');edit(p)}}>Editar plan</button>
+            <button type="button" disabled={busy} onClick={()=>{
+              setNotice('')
+              setExpanding(p)
+              edit({...p,initiatives:p.expansion??[initiative()]})
+            }}>{p.expansion?'Continuar ampliación':'Ampliar plan'}</button>
+          </div>}
           {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
           {p.initiatives.map((i,k)=>{
             const today=businessDate.format(new Date())
@@ -280,13 +288,6 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               </p>)}
             </div>)}
           </details>})}
-          {!personal&&p.published&&<div className="plan-switch">
-          <button type="button" disabled={busy} onClick={()=>{setNotice('');setError('');edit(p)}}>Editar plan</button>
-          <button disabled={busy} onClick={()=>{
-            setNotice('')
-            setExpanding(p)
-            edit({...p,initiatives:p.expansion??[initiative()]})
-          }}>{p.expansion?'Continuar ampliación':'Ampliar plan'}</button></div>}
           {!personal&&!p.published&&<>
             <p>{ready?'Al publicar, los vendedores verán sus acciones. Podrás editar los datos generales y ampliar el plan.':'Elige un vendedor por acción y un cliente de su cartera para cada visita.'}</p>
             <header><button disabled={busy} onClick={()=>edit(structuredClone(p))}>Editar borrador</button>
