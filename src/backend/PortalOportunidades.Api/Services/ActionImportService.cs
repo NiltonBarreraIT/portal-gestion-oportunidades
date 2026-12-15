@@ -17,7 +17,7 @@ public static class ActionImportService
     const string Mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     public static void MapActionImports(this RouteGroupBuilder secured)
     {
-        var group=secured.MapGroup("/planes/importar").AllowRoles(Board,CommercialManager);
+        var group=secured.MapGroup("/planes/importar").AllowRoles(Board,CommercialManager,Administrator);
         group.MapGet("/plantilla",()=>Results.File(ActionImportWorkbook.Generate(false),Mime,"Plantilla-plan.xlsx"));
         group.MapGet("/piloto",()=>Results.File(ActionImportWorkbook.Generate(true),Mime,"Zona-Sur-2027.xlsx"));
         group.MapPost("",Import);

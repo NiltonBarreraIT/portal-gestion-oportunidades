@@ -15,7 +15,7 @@ const menus: Record<AppRole, readonly AppPage[]> = {
   Seller: ["Inicio", "Calendario", "Tareas", "Planes de acción", "Clientes", "Oportunidades"],
   CommercialManager: ["Inicio", "Aprobaciones", "Tareas", "Planes de acción", "Calendario", "Oportunidades", "Clientes"],
   Board: ["Inicio", "Oportunidades", "Clientes", "Calendario", "Tareas", "Planes de acción", "Aprobaciones"],
-  Administrator: ["Inicio", "Clientes", "Aprobaciones", "Oportunidades", "Calendario", "Tareas"],
+  Administrator: ["Inicio", "Clientes", "Aprobaciones", "Oportunidades", "Calendario", "Tareas", "Planes de acción"],
 };
 const landingPages: readonly AppPage[] = ["Inicio"];
 

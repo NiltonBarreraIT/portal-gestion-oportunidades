@@ -22,15 +22,15 @@ public static class ActionPlanEndpoints
     public static void MapActionPlans(this RouteGroupBuilder secured)
     {
         var group = secured.MapGroup("/planes");
-        group.MapGet("", List).AllowRoles(Board, CommercialManager, Seller);
+        group.MapGet("", List).AllowRoles(Board, Administrator, CommercialManager, Seller);
         group.MapGet("/vendedores", async (AppDbContext db) =>
             await Sellers(db).OrderBy(u=>u.DisplayName).Select(u=>new {u.Id,u.DisplayName}).ToListAsync())
-            .AllowRoles(Board, CommercialManager);
+            .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPost("", (Draft input,AppDbContext db,HttpContext ctx)=>Save(input,db,ctx,null))
-            .AllowRoles(Board, CommercialManager);
+            .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}", (long id,Draft input,AppDbContext db,HttpContext ctx)=>Save(input,db,ctx,id))
-            .AllowRoles(Board, CommercialManager);
-        group.MapPost("/{id:long}/publicar", Publish).AllowRoles(Board, CommercialManager);
+            .AllowRoles(Board, Administrator, CommercialManager);
+        group.MapPost("/{id:long}/publicar", Publish).AllowRoles(Board, Administrator, CommercialManager);
     }
 
     static async Task<IResult> List(AppDbContext db,HttpContext ctx)

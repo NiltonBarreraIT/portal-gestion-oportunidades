@@ -52,11 +52,16 @@ public class ActionImportTests
         Assert.Equal(HttpStatusCode.Conflict,(await Upload(board,book,token)).StatusCode);
     }
 
-    [Fact]
-    public async Task Pilot_two_sellers_office_and_two_field_visits_produce_two_approvals()
+    [Theory]
+    [InlineData("CommercialManager")]
+    [InlineData("Administrator")]
+    public async Task Pilot_two_sellers_office_and_two_field_visits_produce_two_approvals(string role)
     {
         await using var f=new ApiFactory();
-        var board=As(f,"Board");var manager=As(f,"CommercialManager");
+        var board=As(f,role=="Administrator"?role:"Board");var manager=As(f,role);
+        (await manager.GetAsync("/api/planes/vendedores")).EnsureSuccessStatusCode();
+        (await manager.GetAsync("/api/planes")).EnsureSuccessStatusCode();
+        (await manager.GetAsync("/api/visitas/acciones?clientId=1&sellerId=1")).EnsureSuccessStatusCode();
         var office=As(f,"Seller");var field=As(f,"Seller");
         using var scope=f.Services.CreateScope();
         var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -101,6 +106,7 @@ public class ActionImportTests
             var path="/api/tareas/planes/"+id;
             var row=await manager.GetFromJsonAsync<JsonElement>(path);
             Assert.Equal("review",row.GetProperty("state").GetString());
+            Assert.True(row.GetProperty("canReview").GetBoolean());
             (await manager.PostAsJsonAsync(path+"/revision",new{decision="approve",revision=row.GetProperty("revision").GetInt32()})).EnsureSuccessStatusCode();
         }
         var summary=await board.GetFromJsonAsync<JsonElement>("/api/planes/seguimiento");

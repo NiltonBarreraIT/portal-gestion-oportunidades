@@ -14,6 +14,7 @@ describe("frontend permissions", () => {
     "applies review and planning permissions for %s",
     (role) => {
       expect(pagesForRole(role)).toContain("Aprobaciones");
+      expect(canAccessPage(role, "Planes de acción")).toBe(true);
       expect(canAccessPage(role, "Aprobaciones")).toBe(true);
       expect(canCreateVisit(role)).toBe(true);
     },

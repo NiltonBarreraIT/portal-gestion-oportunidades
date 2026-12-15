@@ -14,16 +14,18 @@ public static class AssignmentTasks
         var published=db.Set<PlanAssignment>().Where(s=>s.Action.Initiative.Plan.Published);
         return actor.Role switch {
             UserRole.Seller => published.Where(s=>s.SellerId==actor.Id),
-            UserRole.CommercialManager or UserRole.Board => published,
+            UserRole.CommercialManager or UserRole.Administrator or UserRole.Board => published,
             _ => published.Where(s=>false)
         };
     }
 
     public static async Task<IResult> Detail(long id,HttpContext http,AppDbContext db,CancellationToken ct)
     {
-        var row=await Visible(db,http.Actor()).Where(s=>s.Id==id).Select(s=>new {
+        var actor=http.Actor();
+        var canReview=actor.Role is UserRole.CommercialManager or UserRole.Administrator;
+        var row=await Visible(db,actor).Where(s=>s.Id==id).Select(s=>new {
             s.Action.Title, s.Action.Deliverable, s.Action.RequiresVisit, s.Progress,s.State,s.Revision,
-            canReview=http.Actor().Role==UserRole.CommercialManager,
+            canReview,
             planName=s.Action.Initiative.Plan.Name, initiative=s.Action.Initiative.Name,
             s.Action.Plant,s.Action.Client,s.Action.Brand,s.Action.Due,s.Action.Priority,
             assignee=db.Users.Where(u=>u.Id==s.SellerId).Select(u=>u.DisplayName).FirstOrDefault(),

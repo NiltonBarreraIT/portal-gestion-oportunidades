@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using PortalOportunidades.Api.Contracts;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
-using PortalOportunidades.Api.Security;
 
 namespace PortalOportunidades.Api.Services;
 
@@ -25,11 +24,10 @@ public static class VisitActions
                 ClientMatch:!string.IsNullOrWhiteSpace(s.Client))).ToList();
     }
 
-    public static async Task<bool> SetLinks(AppDbContext db,Visit visit,long sellerId,long clientId,long[]? ids,CurrentActor actor)
+    public static async Task<bool> SetLinks(AppDbContext db,Visit visit,long sellerId,long clientId,long[]? ids)
     {
         var current=visit.PlanLinks.Select(l=>l.AssignmentId).ToArray();
         ids??=current;
-        if(actor.Role==UserRole.Administrator && !ids.Order().SequenceEqual(current.Order())) return false;
         if(ids.Length>0)
         {
             var selected=(await Options(db,sellerId,clientId)).Where(o=>ids.Contains(o.AssignmentId)).ToList();

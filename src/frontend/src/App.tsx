@@ -434,7 +434,6 @@ function Workspace() {
       )}
       {detailId !== undefined && (
         <VisitDetailModal
-          allowPlanLinks={role!=="Administrator"}
           readOnlyCommercial={role === "Board"}
           onCommercialChange={() => setOpportunityVersion(version=>version+1)}
           visitId={detailId}

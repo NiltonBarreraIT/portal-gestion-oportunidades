@@ -103,7 +103,6 @@ export default function VisitDetailModal({
   taskId,
   startClosure=false,
   readOnlyCommercial=false,
-  allowPlanLinks=true,
   onCommercialChange,
   onClose,
 }: {
@@ -111,7 +110,6 @@ export default function VisitDetailModal({
   taskId?: number;
   startClosure?:boolean;
   readOnlyCommercial?:boolean;
-  allowPlanLinks?:boolean;
   onCommercialChange?:()=>void;
   onClose: () => void;
 }) {
@@ -960,7 +958,7 @@ export default function VisitDetailModal({
                               placeholder="Describe la necesidad y el alcance comercial detectado"
                             />
                           </label>
-                          {allowPlanLinks&&detail.planActions?.some(a=>a.state!=="cancelled")&&
+                          {detail.planActions?.some(a=>a.state!=="cancelled")&&
                             <fieldset className="opportunity-links">
                               <legend>Acciones de origen (opcional)</legend>
                               <p>Marca las acciones de esta visita que generaron la oportunidad.</p>

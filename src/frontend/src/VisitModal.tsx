@@ -342,7 +342,7 @@ export default function VisitModal({
     setTaskText("");
   };
   const payload = (): VisitInput => ({
-    ...(role!=="Administrator" && (assignmentIds.length || visit || savedDraft!==undefined) ? {assignmentIds} : {}),
+    ...(assignmentIds.length || visit || savedDraft!==undefined ? {assignmentIds} : {}),
     ...(delegated ? { sellerId } : {}),
     clientId,
     contactId: contactId || null,
@@ -944,7 +944,7 @@ export default function VisitModal({
                       </label>
                       {warning("objective")}
                     </div>
-                    {role!=="Administrator"&&clientId>0&&<VisitActionPicker
+                    {clientId>0&&<VisitActionPicker
                       selected={planId} choose={choosePlan}
                       key={sellerId+"-"+clientId} clientId={clientId}
                       sellerId={delegated?sellerId:undefined} ids={assignmentIds} change={setAssignments}/>}

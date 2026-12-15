@@ -14,11 +14,11 @@ En paralelo, «Revisar contratos marco de repuestos ABB» se puede resolver desd
 
 | Tema | Regla inicial |
 |---|---|
-| Acceso | Directorio y gerente comercial administran planes. Cada vendedor consulta solo sus asignaciones publicadas. El rol administrador conserva sus permisos previos. |
+| Acceso | Directorio, gerente comercial y administrador pueden crear, importar y publicar planes. El portal agrupa Administrador y Superadministrador en el mismo rol. Cada vendedor consulta solo sus asignaciones publicadas. |
 | Responsabilidad | Una acción puede distribuirse a varios vendedores. Cada uno recibe una asignación con plazo, resultado y avance propios. |
 | Visitas | El vínculo es opcional. Se elige un plan por visita y varias asignaciones compatibles del mismo vendedor. Una asignación admite varias visitas. |
 | Cierre | Si la acción exige visita, necesita un resultado de visita realizada. Agendar, cancelar o cerrar sin cumplir el objetivo nunca completa la acción. |
-| Revisión | Hasta la fase 3 el vendedor registra el cumplimiento. Desde la fase 4, los nuevos envíos requieren validación del gerente. Se conserva el historial anterior. |
+| Revisión | El gerente comercial y el administrador pueden aprobar, devolver o anular asignaciones. Se conserva el historial anterior. |
 | Avance | Asignaciones cumplidas sobre asignaciones publicadas vigentes. Se excluyen las anuladas. Sin asignaciones se muestra «Sin acciones». El atraso se calcula por fecha local de Chile y se distingue de la espera de revisión. |
 
 ## Material de referencia

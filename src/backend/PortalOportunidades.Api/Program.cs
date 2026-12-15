@@ -226,11 +226,11 @@ app.MapPost("/api/auth/logout",async(HttpContext http)=>{await http.SignOutAsync
 var secured = app.MapGroup("/api").RequireActiveActor();
 secured.MapActionPlans();
 secured.MapActionImports();
-secured.MapGet("/planes/seguimiento",ActionReviewService.Dashboard).AllowRoles(CommercialManager,Board);
-secured.MapPost("/tareas/planes/{id:long}/revision",ActionReviewService.Decide).AllowRoles(CommercialManager);
+secured.MapGet("/planes/seguimiento",ActionReviewService.Dashboard).AllowRoles(CommercialManager,Board,Administrator);
+secured.MapPost("/tareas/planes/{id:long}/revision",ActionReviewService.Decide).AllowRoles(CommercialManager,Administrator);
 secured.MapGet("/inicio", HomeQuery.Get);
 secured.MapGet("/tareas", TaskListQuery.Get);
-secured.MapGet("/tareas/planes/{id:long}", AssignmentTasks.Detail).AllowRoles(Seller,CommercialManager,Board);
+secured.MapGet("/tareas/planes/{id:long}", AssignmentTasks.Detail).AllowRoles(Seller,CommercialManager,Board,Administrator);
 secured.MapPost("/tareas/planes/{id:long}", AssignmentTasks.Save).AllowRoles(Seller);
 secured.MapGet("/me", IResult (HttpContext http) => {
     var actor = http.Actor();
@@ -331,7 +331,7 @@ visits.MapGet("/acciones",async(long clientId,long? sellerId,HttpContext http,Ap
     var owner=actor.Role==Seller?actor.Id:sellerId.GetValueOrDefault();
     if(owner<=0 || !await CanSellerUseClientAsync(clientId,owner,db))return Results.NotFound();
     return Results.Ok(await VisitActions.Options(db,owner,clientId));
-}).AllowRoles(Seller,Board,CommercialManager);
+}).AllowRoles(Seller,Board,CommercialManager,Administrator);
 visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery query) => {
     var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
@@ -486,7 +486,7 @@ planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDb
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
     errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = sellerId, CreatedById = actor.Id, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location.Trim(), Objective = request.Objective.Trim(), PlannedActivities = request.PlannedActivities.Trim() };
-    if(!await VisitActions.SetLinks(db,visit,sellerId,request.ClientId,request.AssignmentIds,actor))
+    if(!await VisitActions.SetLinks(db,visit,sellerId,request.ClientId,request.AssignmentIds))
         return Results.ValidationProblem(new Dictionary<string,string[]> { ["assignmentIds"]=["Selecciona acciones pendientes de un mismo plan para este vendedor y cliente."] });
     foreach(var attendeeId in request.AttendeeIds?.Distinct()??[])visit.Attendees.Add(new VisitAttendee { DirectoryUserId=attendeeId,AddedById=actor.Id });
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title.Trim(), AssigneeId = sellerId, CreatedById = actor.Id, DueAt = item.DueAt?.ToUniversalTime() });
@@ -525,7 +525,7 @@ planning.MapPut("/{id:long}", async (long id, CreateVisitRequest request, HttpCo
     var errors = new Dictionary<string,string[]>();
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
     errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
-    if(!await VisitActions.SetLinks(db,visit,sellerId,request.ClientId,request.AssignmentIds,actor))
+    if(!await VisitActions.SetLinks(db,visit,sellerId,request.ClientId,request.AssignmentIds))
         return Results.ValidationProblem(new Dictionary<string,string[]> { ["assignmentIds"]=["Selecciona acciones pendientes de un mismo plan para este vendedor y cliente."] });
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.SellerId=sellerId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     // A tasks-only edit must also check the visit state during SaveChanges.
@@ -586,11 +586,10 @@ opportunities.MapGet("/{id:long}",async(long id,HttpContext http,AppDbContext db
     var item=await db.Opportunities.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).Include(x=>x.QuoteStatusHistory).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
     if(item is null)return Results.NotFound();
     var dto=ToOpportunityDto(item);
-    if(actor.Role!=Administrator)
-        dto=dto with {PlanActions=await OpportunityActions.Detail(db,item,http.RequestAborted)};
+    dto=dto with {PlanActions=await OpportunityActions.Detail(db,item,http.RequestAborted)};
     return Results.Ok(dto);
 });
-opportunities.MapPut("/{id:long}/acciones",OpportunityActions.Update).AllowRoles(Seller,CommercialManager);
+opportunities.MapPut("/{id:long}/acciones",OpportunityActions.Update).AllowRoles(Seller,CommercialManager,Administrator);
 opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOpportunityRequest request,HttpContext http,AppDbContext db,IdempotencyService idempotency,EventRecorder events)=>{
     var actor=http.Actor();
     var key=http.Request.Headers["Idempotency-Key"].FirstOrDefault();
@@ -601,7 +600,6 @@ opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOp
     var errors=ValidateOpportunity(request,visit);
     if(errors.Count>0)return Results.ValidationProblem(errors);
     var assignmentIds=request.AssignmentIds??[];
-    if(assignmentIds.Length>0 && actor.Role==Administrator)return Results.Forbid();
     if(!await OpportunityActions.Valid(db,visit.Id,visit.SellerId,assignmentIds,http.RequestAborted))
         return OpportunityActions.Invalid();
     try
