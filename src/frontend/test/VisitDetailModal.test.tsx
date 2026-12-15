@@ -109,6 +109,8 @@ test("loads and renders the complete visit detail with capability hints", async 
     screen.getByRole("button", { name: /Información de la visita/ }),
   ).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByText("Levantar requerimientos")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Actividades planificadas" })).not.toBeInTheDocument();
+  expect(screen.queryByText(detail.plannedActivities)).not.toBeInTheDocument();
   expect(visitApi.getDetail).toHaveBeenCalledWith(4, expect.any(AbortSignal));
 });
 

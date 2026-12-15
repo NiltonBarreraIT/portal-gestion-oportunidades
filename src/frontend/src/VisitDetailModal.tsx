@@ -1127,11 +1127,6 @@ export default function VisitDetailModal({
                 <div className="visit-copy">
                   <h4>Objetivo</h4>
                   <p>{detail.objective}</p>
-                  <h4>Actividades planificadas</h4>
-                  <p>
-                    {detail.plannedActivities || "Sin actividades adicionales."}
-                  </p>
-
                 </div>
               </Accordion>
               <Accordion
