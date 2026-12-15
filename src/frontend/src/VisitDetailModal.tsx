@@ -2,7 +2,7 @@ import { DateTime24 } from "./Time24";
 import {useDialogFocus} from "./useDialogFocus";
 import {suggestedFields,quoteState,quoteLabel,followUpUtc,chileInput} from "./commercialFlow";
 import "./CommercialFlow.css";
-import { guide } from "./visitGuide";
+import { guide, visitState } from "./visitGuide";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
@@ -280,6 +280,16 @@ export default function VisitDetailModal({
   const attachments = detail?.attachments ?? [];
   const photos=attachments.filter((item)=>item.contentType.startsWith("image/"));
   const guidance = detail ? guide(detail.status,detail.capabilities) : null;
+  const state = detail ? visitState(detail.status)[0] : null;
+  const showStartVisit = detail && (state === "Approved" || state === "InPreparation") &&
+    (detail.capabilities.canStartVisit || detail.capabilities.canCancelVisit);
+  const startHint = showStartVisit && !detail.capabilities.canStartVisit
+    ? Date.now() >= new Date(detail.endsAt).getTime()
+      ? "El horario programado terminó. La visita pasará a Informe pendiente."
+      : `Podrás iniciar la visita desde el ${dateTime.format(new Date(detail.startsAt))}.`
+    : null;
+  const reachedDeadline = state === "ReportPending" &&
+    detail?.history.some((entry) => entry.action === "visit.report_pending");
   const openOpportunityForm = () => {
     setError("");
     setNotice("");
@@ -801,7 +811,9 @@ export default function VisitDetailModal({
               className={`visit-detail-content${closureOpen ? " is-closing" : ""}${opportunityOpen ? " is-opportunity" : ""}${opportunityDetailId ? " is-opportunity-detail" : ""}${detail.capabilities.canClose ? " can-close" : ""}`}
             >
               {!closureOpen && <section className="visit-guidance" aria-label="Siguiente paso">
-                <strong>{guidance?.info}</strong>
+                <strong id="visit-next-step">{startHint || (reachedDeadline
+                  ? "El horario programado terminó y la visita pasó a Informe pendiente. Completa el informe para cerrarla."
+                  : guidance?.info)}</strong>
                 {detail.decisionNote && <p>{detail.decisionNote}</p>}
               </section>}
               {detail.tasks.length>0 && <div className="visit-progress-card">
@@ -1701,9 +1713,15 @@ export default function VisitDetailModal({
                       : "Descargar informe PDF"}
                   </button>
                 )}
-                {detail?.capabilities.canStartVisit && (
-                  <button type="button" className="close-visit-action" disabled={Boolean(busy)||cancelOpen} onClick={()=>void moveVisit("start")}>
-                    {busy==="start"?"Iniciando…":guidance?.action}
+                {showStartVisit && (
+                  <button
+                    type="button"
+                    className="close-visit-action"
+                    aria-describedby={startHint ? "visit-next-step" : undefined}
+                    disabled={!detail.capabilities.canStartVisit || Boolean(busy) || cancelOpen}
+                    onClick={() => void moveVisit("start")}
+                  >
+                    {busy === "start" ? "Iniciando…" : "Iniciar visita"}
                   </button>
                 )}
                 {detail?.capabilities.canFinishVisit && (

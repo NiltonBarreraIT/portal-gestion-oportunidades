@@ -103,10 +103,29 @@ test("loads and renders the complete visit detail with capability hints", async 
   expect(visitApi.getDetail).toHaveBeenCalledWith(4, expect.any(AbortSignal));
 });
 
-test("shows the guided closure only when the assigned seller can close", async () => {
+test("an approved visit shows its start time and can be cancelled before the start", async () => {
+  const startsAt = new Date(Date.now() + 3_600_000).toISOString();
+  const endsAt = new Date(Date.now() + 7_200_000).toISOString();
+  vi.spyOn(visitApi, "getDetail").mockResolvedValue({
+    ...detail,
+    status: "Approved",
+    startsAt,
+    endsAt,
+    capabilities: { ...detail.capabilities, canStartVisit: false, canCancelVisit: true },
+  });
+  render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
+  const start = await screen.findByRole("button", { name: "Iniciar visita" });
+  expect(start).toBeDisabled();
+  expect(start).toHaveAccessibleDescription(/Podrás iniciar la visita desde/);
+  expect(screen.getByRole("button", { name: "Anular visita" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Finalizar visita" })).not.toBeInTheDocument();
+});
+
+test("shows the guided closure when the scheduled time passed and the seller can close", async () => {
   vi.spyOn(visitApi, "getDetail").mockResolvedValue({
     ...detail,
     status: "ReportPending",
+    history: [{ ...detail.history[0], actorName: "Sistema", action: "visit.report_pending" }],
     capabilities: {
       ...detail.capabilities,
       canClose: true,
@@ -116,6 +135,9 @@ test("shows the guided closure only when the assigned seller can close", async (
   const user = userEvent.setup();
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });
+  expect(screen.getByText(/El horario programado terminó y la visita pasó a Informe pendiente/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Iniciar visita" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Anular visita" })).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Cerrar visita" }),
   ).not.toBeInTheDocument();

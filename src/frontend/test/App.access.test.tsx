@@ -107,7 +107,7 @@ test.each([[1, "/visitas/15"], [4, "/visitas/15"], [4, "/calendario?visita=15"]]
 
   if (status === 1) {
     expect(await screen.findByText("Solicitud de visita #15")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Aprobar visita" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Aprobar visita" })).toBeVisible();
   } else {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Detalle de visita");
     expect(screen.getByRole("dialog")).toHaveTextContent("Cliente de prueba");
