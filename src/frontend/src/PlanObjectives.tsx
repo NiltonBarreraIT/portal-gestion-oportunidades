@@ -3,6 +3,12 @@ import { apiErrorMessage, planApi, type UserPlanObjectives } from "./api";
 
 const year = 2027;
 
+function AnnualList({text, ordered, empty}: {text:string; ordered?:boolean; empty:string}) {
+  const items = text.split(/\r?\n/).map(line => line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "")).filter(Boolean);
+  const List = ordered ? "ol" : "ul";
+  return items.length ? <List>{items.map((item,index)=><li key={index}>{item}</li>)}</List> : <p>{empty}</p>;
+}
+
 export function PersonalObjectives() {
   const [data,setData] = useState<Pick<UserPlanObjectives,"strategies"|"metrics">>();
   const [error,setError] = useState("");
@@ -13,12 +19,12 @@ export function PersonalObjectives() {
       .catch(failure=>{if(active)setError(apiErrorMessage(failure))});
     return ()=>{active=false};
   },[retry]);
-  return <article aria-label="Mis objetivos 2027">
+  return <article className="annual-objectives" aria-label="Mis objetivos 2027">
     <h2>Mis objetivos 2027</h2>
     {error ? <p role="alert">{error} <button onClick={()=>{setError("");setRetry(n=>n+1)}}>Reintentar</button></p>
       : data ? <div className="personal-objectives-grid">
-        <section><h3>Estrategias clave y objetivos</h3><p>{data.strategies || "Aún no tienes estrategias u objetivos registrados."}</p></section>
-        <section><h3>Métricas 2027</h3><p>{data.metrics || "Aún no tienes métricas registradas."}</p></section>
+        <section><h3>Estrategias clave y objetivos</h3><AnnualList ordered text={data.strategies} empty="Aún no tienes estrategias u objetivos registrados."/></section>
+        <section><h3>Cómo se medirá mi desempeño</h3><AnnualList text={data.metrics} empty="Aún no tienes métricas registradas."/></section>
       </div> : <p role="status">Cargando objetivos…</p>}
   </article>;
 }
