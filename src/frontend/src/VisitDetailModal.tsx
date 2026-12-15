@@ -1767,9 +1767,6 @@ export default function VisitDetailModal({
                     setError("");setNotice("");setReschedule({start:"",end:""})
                   }}>Reagendar visita</button>
                 )}
-                <button type="button" className="secondary" onClick={onClose}>
-                  {detail?.capabilities.canCreateOpportunity && links==="ready" && !opportunities.length ? "Finalizar sin oportunidad" : "Salir"}
-                </button>
                 {detail?.capabilities.canEditPlanning && onEditPlanning && (
                   <button
                     type="button"
@@ -1794,6 +1791,9 @@ export default function VisitDetailModal({
                     {guidance?.action}
                   </button>
                 )}
+                <button type="button" className="secondary" onClick={onClose}>
+                  {detail?.capabilities.canCreateOpportunity && links==="ready" && !opportunities.length ? "Finalizar sin oportunidad" : "Salir"}
+                </button>
               </>
             )}
           </div>
