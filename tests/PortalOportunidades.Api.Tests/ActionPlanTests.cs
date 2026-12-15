@@ -88,5 +88,38 @@ public class ActionPlanTests
         Assert.Equal(2,(await manager.GetFromJsonAsync<JsonElement>(url)).GetArrayLength());
         Assert.Equal(1,rows[0].GetProperty("initiatives")[0].GetProperty("actions")[0].GetProperty("sellerIds").GetArrayLength());
         Assert.Equal(HttpStatusCode.Conflict,(await board.PutAsJsonAsync(path,Plan())).StatusCode);
+
+        var originalPlan = rows[0];
+        var originalInitiative = originalPlan.GetProperty("initiatives")[0];
+        var originalAssignment = originalInitiative.GetProperty("actions")[0].GetProperty("assignments")[0].GetProperty("id").GetInt64();
+        var originalVisit = new Visit {
+            ClientId = 1, SellerId = 1, StartsAt = DateTimeOffset.UtcNow.AddDays(1),
+            EndsAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), Location = "Remoto",
+            Objective = "Revisar equipos", PlannedActivities = "",
+            PlanLinks = [new VisitActionLink { AssignmentId = originalAssignment }]
+        };
+        db.Visits.Add(originalVisit);
+        await db.SaveChangesAsync();
+        object Expansion(int version) => new {
+            version, initiatives = new[] { new {
+                id = originalInitiative.GetProperty("id").GetInt64(), name = "Base",
+                actions = new[] { new { title = "Verificar equipos", deliverable = "Registro", due = "2027-02-01", priority = "Media", sellerIds = new[] { 1 } } }
+            }}
+        };
+        var version = originalPlan.GetProperty("version").GetInt32();
+        (await manager.PutAsJsonAsync(path + "/ampliacion", Expansion(version))).EnsureSuccessStatusCode();
+        var sellerBefore = (await seller.GetFromJsonAsync<JsonElement>(url))[0];
+        Assert.Equal(JsonValueKind.Null, sellerBefore.GetProperty("expansion").ValueKind);
+        Assert.Single(sellerBefore.GetProperty("initiatives")[0].GetProperty("actions").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync(path + "/ampliacion/publicar", Expansion(version))).StatusCode);
+        (await manager.PostAsJsonAsync(path + "/ampliacion/publicar", Expansion(version + 1))).EnsureSuccessStatusCode();
+        var actions = (await seller.GetFromJsonAsync<JsonElement>(url))[0].GetProperty("initiatives")[0].GetProperty("actions");
+        Assert.Equal(2, actions.GetArrayLength());
+        Assert.Equal(originalAssignment, actions[0].GetProperty("assignments")[0].GetProperty("id").GetInt64());
+        var visitDetail = await seller.GetFromJsonAsync<JsonElement>($"/api/visitas/{originalVisit.Id}");
+        Assert.Equal(originalAssignment, visitDetail.GetProperty("planActions")[0].GetProperty("assignmentId").GetInt64());
+        var options = await seller.GetFromJsonAsync<JsonElement>("/api/visitas/acciones?clientId=1");
+        Assert.Contains(options.EnumerateArray(), action => action.GetProperty("title").GetString() == "Verificar equipos");
+        Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync(path + "/ampliacion/publicar", Expansion(version + 1))).StatusCode);
     }
 }

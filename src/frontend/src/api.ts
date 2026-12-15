@@ -51,10 +51,11 @@ export type PlanActivity = {
   title:string; deliverable:string; priority:string; due:string; requiresVisit:boolean
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
 }
+export type PlanInitiative = {id?:number; name:string; actions:PlanActivity[]}
 export type CommercialPlan = {
   hasReferences?:boolean
   id?:number; version:number; name:string; zone:string; objective:string; indicator:string
-  start:string; end:string; published:boolean; initiatives:{name:string;actions:PlanActivity[]}[]
+  start:string; end:string; published:boolean; initiatives:PlanInitiative[]; expansion?:PlanInitiative[] | null
 }
 export type ImportPreview={
   references?:{name:string;count:number}[]|null
@@ -80,6 +81,8 @@ export const planApi = {
   sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),
   save:(p:CommercialPlan)=>request<{id:number}>(p.id ? '/planes/'+p.id : '/planes',
     {method:p.id?'PUT':'POST',body:JSON.stringify(p)}),
+  expand:(p:CommercialPlan,publish:boolean)=>request<{id:number}>(`/planes/${p.id}/ampliacion${publish?'/publicar':''}`,
+    {method:publish?'POST':'PUT',body:JSON.stringify({version:p.version,initiatives:p.initiatives})}),
   publish:(id:number)=>request<{id:number}>('/planes/'+id+'/publicar',{method:'POST'})
 }
 export type EligibleSeller = { id:number; displayName:string }

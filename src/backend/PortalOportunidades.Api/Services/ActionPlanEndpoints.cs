@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
 using PortalOportunidades.Api.Security;
@@ -9,7 +10,8 @@ namespace PortalOportunidades.Api.Services;
 public static class ActionPlanEndpoints
 {
     public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0);
-    public record Initiative(string Name, Activity[] Actions);
+    public record Initiative(string Name, Activity[] Actions, long? Id = null);
+    public record Expansion(int Version, Initiative[] Initiatives);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
         string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
 
@@ -40,6 +42,10 @@ public static class ActionPlanEndpoints
         group.MapPut("/{id:long}", (long id,Draft input,AppDbContext db,HttpContext ctx)=>Save(input,db,ctx,id))
             .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPost("/{id:long}/publicar", Publish).AllowRoles(Board, Administrator, CommercialManager);
+        group.MapPut("/{id:long}/ampliacion", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), false))
+            .AllowRoles(Board, Administrator, CommercialManager);
+        group.MapPost("/{id:long}/ampliacion/publicar", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), true))
+            .AllowRoles(Board, Administrator, CommercialManager);
     }
 
     static async Task<IResult> List(AppDbContext db,HttpContext ctx)
@@ -54,8 +60,9 @@ public static class ActionPlanEndpoints
         return Results.Ok(plans.Select(p=>new {
             p.Id,p.Version,p.Name,p.Zone,p.Objective,p.Indicator,p.Start,p.End,p.Published,
             hasReferences=!personal && p.BusinessReferences!=null,
+            expansion = !personal && p.ExpansionDraft != null ? JsonSerializer.Deserialize<Initiative[]>(p.ExpansionDraft) : null,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
-                i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
+                i.Id,i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
                     a.Title,a.Priority,a.Due,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
@@ -80,17 +87,28 @@ public static class ActionPlanEndpoints
         p.Indicator=input.Indicator.Trim();
         p.Start=input.Start;
         p.End=input.End;
+        var initiatives = BuildInitiatives(p, input.Initiatives);
+        if (initiatives is null) return Results.BadRequest();
         p.Initiatives.Clear();
-        foreach(var item in input.Initiatives)
+        p.Initiatives.AddRange(initiatives);
+        if(id==null) db.Plans.Add(p);
+        else p.Version++;
+        return await Persist(p,db);
+    }
+
+    static List<PlanInitiative>? BuildInitiatives(CommercialPlan p, Initiative[] input)
+    {
+        var initiatives = new List<PlanInitiative>();
+        foreach(var item in input)
         {
-            if(string.IsNullOrWhiteSpace(item?.Name) || item.Actions is not {Length:>0}) return Results.BadRequest();
+            if(string.IsNullOrWhiteSpace(item?.Name) || item.Actions is not {Length:>0}) return null;
             var initiative=new PlanInitiative {Name=item.Name.Trim()};
-            p.Initiatives.Add(initiative);
+            initiatives.Add(initiative);
             foreach(var a in item.Actions)
             {
                 if(string.IsNullOrWhiteSpace(a?.Title) || string.IsNullOrWhiteSpace(a.Deliverable)
                     || a.Priority is not ("Alta" or "Media" or "Baja") || a.Due<p.Start || a.Due>p.End
-                    || a.SellerIds==null || a.SellerIds.Length>1) return Results.BadRequest();
+                    || a.SellerIds==null || a.SellerIds.Length>1) return null;
                 initiative.Actions.Add(new PlanAction {
                     Title=a.Title.Trim(),Deliverable=a.Deliverable.Trim(),Priority=a.Priority,Due=a.Due,
                     Client=a.Client,ClientId=a.ClientId,Plant=a.Plant,Brand=a.Brand,RequiresVisit=a.RequiresVisit,SourceKey=a.SourceKey,
@@ -98,9 +116,41 @@ public static class ActionPlanEndpoints
                 });
             }
         }
-        if(id==null) db.Plans.Add(p);
-        else p.Version++;
-        return await Persist(p,db);
+        return initiatives;
+    }
+
+    static async Task<IResult> Expand(long id, Expansion input, AppDbContext db, CurrentActor actor, bool publish)
+    {
+        var plan = await Plans(db).SingleOrDefaultAsync(p => p.Id == id);
+        if (plan is null) return Results.NotFound();
+        if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
+        if (input.Initiatives is not { Length: > 0 }) return Results.BadRequest();
+        var additions = BuildInitiatives(plan, input.Initiatives);
+        if (additions is null) return Results.BadRequest();
+        var targets = plan.Initiatives.ToDictionary(item => item.Id);
+        if (input.Initiatives.Any(item => item.Id.HasValue && !targets.ContainsKey(item.Id.Value)))
+            return Results.BadRequest();
+        plan.Version++;
+        if (!publish)
+        {
+            plan.ExpansionDraft = JsonSerializer.Serialize(input.Initiatives);
+            return await Persist(plan, db, [], false);
+        }
+        var actions = additions.SelectMany(item => item.Actions).ToArray();
+        if (actions.Any(action => action.Assignments.Count != 1)) return Results.BadRequest();
+        for (var index = 0; index < additions.Count; index++)
+        {
+            if (input.Initiatives[index].Id is long target)
+                targets[target].Actions.AddRange(additions[index].Actions);
+            else plan.Initiatives.Add(additions[index]);
+        }
+        plan.ExpansionDraft = null;
+        db.AuditLogs.Add(new AuditLog {
+            ActorId = actor.Id.ToString(), ActorName = actor.DisplayName, Action = "plan.expansion_published",
+            EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
+            Details = string.Join(", ", actions.Select(action => action.Title))
+        });
+        return await Persist(plan, db, actions);
     }
 
     static async Task<IResult> Publish(long id,AppDbContext db)
@@ -114,9 +164,9 @@ public static class ActionPlanEndpoints
         return await Persist(p,db);
     }
 
-    static async Task<IResult> Persist(CommercialPlan p,AppDbContext db)
+    static async Task<IResult> Persist(CommercialPlan p,AppDbContext db, PlanAction[]? additions = null, bool? publishing = null)
     {
-        var actions=p.Initiatives.SelectMany(i=>i.Actions).ToArray();
+        var actions=additions ?? p.Initiatives.SelectMany(i=>i.Actions).ToArray();
         var linked=actions.Where(a=>a.ClientId!=null || (a.Assignments.Count>0&&!string.IsNullOrWhiteSpace(a.Client))).ToArray();
         if(linked.Length>0){
             var sellers=linked.SelectMany(a=>a.Assignments).Select(s=>s.SellerId).Distinct().ToArray();
@@ -135,7 +185,7 @@ public static class ActionPlanEndpoints
                 action.Client=matches[0].BusinessName;
             }
         }
-        if(p.Published && actions.Any(a=>a.RequiresVisit && a.ClientId==null))
+        if((publishing ?? p.Published) && actions.Any(a=>a.RequiresVisit && a.ClientId==null))
             return Results.ValidationProblem(new Dictionary<string,string[]>{
                 ["clientId"]=["Cada acción que requiere visita debe tener un cliente de la cartera del vendedor."]});
         var ids=p.Initiatives.SelectMany(i=>i.Actions).SelectMany(a=>a.Assignments)

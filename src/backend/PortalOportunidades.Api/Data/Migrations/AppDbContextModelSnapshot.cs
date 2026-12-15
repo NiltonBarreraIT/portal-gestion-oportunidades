@@ -236,6 +236,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateOnly>("End")
                         .HasColumnType("date");
 
+                    b.Property<string>("ExpansionDraft")
+                        .HasColumnType("text");
+
                     b.Property<string>("ImportCode")
                         .HasColumnType("text");
 

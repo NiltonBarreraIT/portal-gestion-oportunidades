@@ -44,3 +44,26 @@ test("el vendedor solo consulta sus acciones", async()=>{
   expect(await screen.findByText("Aún no tienes planes asignados.")).toBeTruthy()
   expect(screen.queryByText("Nuevo plan")).toBeNull()
 })
+
+test("el gerente publica una acción nueva dentro de una iniciativa vigente", async () => {
+  vi.spyOn(planApi, "list").mockResolvedValue([{
+    id: 3, version: 2, name: "Zona Sur", zone: "Sur", objective: "Mapear",
+    indicator: "Plantas", start: "2027-01-01", end: "2027-03-31",
+    published: true, initiatives: [{ id: 9, name: "Base instalada", actions: [] }],
+  }])
+  vi.spyOn(planApi, "portfolios").mockResolvedValue([])
+  vi.spyOn(planApi, "sellers").mockResolvedValue([{ id: 1, displayName: "Ana" }])
+  const expand = vi.spyOn(planApi, "expand").mockResolvedValue({ id: 3 })
+  render(<ActionPlansPage personal={false}/>)
+  fireEvent.click(await screen.findByRole("button", { name: "Ampliar plan" }))
+  for (const [label, value] of Object.entries({
+    "Destino de las acciones": "9", "Descripción": "Validar equipos",
+    "Resultado esperado": "Informe", "Fecha límite": "2027-02-01", "Vendedor responsable": "1",
+  })) fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  fireEvent.click(screen.getByRole("button", { name: "Publicar acciones nuevas" }))
+  await waitFor(() => expect(expand).toHaveBeenCalledWith(expect.objectContaining({
+    id: 3, version: 2, initiatives: [expect.objectContaining({
+      id: 9, actions: [expect.objectContaining({ title: "Validar equipos", sellerIds: [1] })],
+    })],
+  }), true))
+})

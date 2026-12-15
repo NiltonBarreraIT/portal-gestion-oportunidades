@@ -17,6 +17,8 @@ public sealed class CommercialPlan
     [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
     public int Version { get; set; }
     public bool Published { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExpansionDraft { get; set; }
     public List<PlanInitiative> Initiatives { get; set; } = [];
 }
 public sealed class PlanInitiative
