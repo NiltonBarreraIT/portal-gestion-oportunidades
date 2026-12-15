@@ -11,6 +11,53 @@ namespace PortalOportunidades.Api.Tests;
 public class ActionImportTests
 {
     const string Root="/api/planes/importar";
+    [Fact]
+    public async Task Business_workbook_preserves_ideas_and_reference_sheets_without_creating_clients()
+    {
+        await using var f=new ApiFactory();
+        var admin=As(f,"Administrator");
+        var source=Environment.GetEnvironmentVariable("PORTAL_BUSINESS_TEST_FILE");
+        var bytes=source==null?await admin.GetByteArrayAsync(Root+"/negocios"):await File.ReadAllBytesAsync(source);
+        if(source==null){
+            using var book=new XLWorkbook(new MemoryStream(bytes));
+            book.Worksheet("Ideas").Cell("A1").Value="Identificar equipos";
+            book.Worksheet("Ideas").Cell("A2").Value="Validar contactos";
+            book.Worksheet("Plantas").Cell("B2").Value="Planta A";
+            book.Worksheet("Contactos").Cell("C2").Value="Persona de prueba";
+            book.Worksheet("Aplicaciones por marca").Cell("B3").Value="Marca de prueba";
+            book.Worksheet("Aplicaciones por marca").Cell("D3").Value="Sensor";
+            using var output=new MemoryStream();
+            book.SaveAs(output);
+            bytes=output.ToArray();
+        }
+        async Task<JsonElement> Send(string? token=null){
+            using var form=new MultipartFormDataContent();
+            form.Add(new ByteArrayContent(bytes),"file","Plan de Negocios Zona Sur.xlsx");
+            if(token!=null)form.Add(new StringContent(token),"token");
+            var response=await admin.PostAsync(Root,form);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        var preview=await Send();
+        Assert.Equal(source==null?2:37,preview.GetProperty("rows").GetArrayLength());
+        Assert.Equal("Sur",preview.GetProperty("zone").GetString());
+        var token=preview.GetProperty("token").GetString();
+        Assert.NotNull(token);
+        Assert.Equal("[]",await admin.GetStringAsync("/api/planes"));
+        var saved=await Send(token);
+        var id=saved.GetProperty("id").GetInt64();
+        Assert.True((await Send(token)).GetProperty("repeated").GetBoolean());
+        var path=$"/api/planes/{id}/referencias";
+        var refs=await admin.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(source==null?1:31,refs[0].GetProperty("rows").GetArrayLength());
+        Assert.Equal(source==null?1:34,refs[1].GetProperty("rows").GetArrayLength());
+        Assert.Equal(source==null?1:174,refs[2].GetProperty("rows").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Forbidden,(await As(f,"Seller").GetAsync(path)).StatusCode);
+        using var scope=f.Services.CreateScope();
+        var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Single(db.Clients);
+        Assert.False(db.Plans.Single().Published);
+    }
     static HttpClient As(ApiFactory factory,string role){
         var c=factory.CreateClient();
         c.DefaultRequestHeaders.Add("X-Demo-Role",role);

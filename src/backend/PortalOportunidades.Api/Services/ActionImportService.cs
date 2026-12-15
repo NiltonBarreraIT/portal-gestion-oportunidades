@@ -18,6 +18,11 @@ public static class ActionImportService
     public static void MapActionImports(this RouteGroupBuilder secured)
     {
         var group=secured.MapGroup("/planes/importar").AllowRoles(Board,CommercialManager,Administrator);
+        group.MapGet("/negocios",()=>Results.File(BusinessWorkbook.Template(),Mime,"Plan de Negocios Zona Sur.xlsx"));
+        secured.MapGet("/planes/{id:long}/referencias",async(long id,AppDbContext db,CancellationToken ct)=>{
+            var json=await db.Plans.Where(p=>p.Id==id).Select(p=>p.BusinessReferences).SingleOrDefaultAsync(ct);
+            return json==null?Results.NotFound():Results.Text(json,"application/json");
+        }).AllowRoles(Board,CommercialManager,Administrator);
         group.MapGet("/plantilla",()=>Results.File(ActionImportWorkbook.Generate(false),Mime,"Plantilla-plan.xlsx"));
         group.MapGet("/piloto",()=>Results.File(ActionImportWorkbook.Generate(true),Mime,"Zona-Sur-2027.xlsx"));
         group.MapPost("",Import);
@@ -64,6 +69,11 @@ public static class ActionImportService
             return Invalid("No se pudo leer el Excel. Utiliza la plantilla sin macros ni contraseña.");
         }
         using var book=workbook;
+        BusinessWorkbook.Reference[]? references=null;
+        if(book.Worksheets.Contains("Ideas")){
+            try {references=BusinessWorkbook.ConvertSheets(book,file.FileName);}
+            catch(InvalidDataException ex){return Invalid(ex.Message);}
+        }
         if(!book.TryGetWorksheet("Plan",out var plan) || !book.TryGetWorksheet("Acciones",out var sheet)
             || !Headers(plan,ActionImportWorkbook.PlanHeaders) || !Headers(sheet,ActionImportWorkbook.Headers))
             return Invalid("Usa las hojas Plan y Acciones con los encabezados de la plantilla.");
@@ -82,6 +92,10 @@ public static class ActionImportService
         var end=Date(plan.Cell(2,7));
         var errors=new List<string>();
         var warnings=new List<string>();
+        if(references!=null){
+            warnings.Add("Cada idea se convierte en una acción. Se proponen 90 días, prioridad media y un resultado editable. Revisa las visitas y asigna vendedores antes de publicar.");
+            warnings.Add("Las otras hojas quedan como referencias para gestión. No se crean clientes ni contactos en el directorio.");
+        }
         if(new[]{code,name,zone,objective,indicator}.Any(string.IsNullOrWhiteSpace)||code.Length>80)
             errors.Add("Plan, fila 2 · Completa código (hasta 80 caracteres), nombre, zona, objetivo e indicador.");
         if(start==default||end<start)errors.Add("Plan, fila 2 · Revisa las fechas de inicio y término.");
@@ -133,17 +147,21 @@ public static class ActionImportService
         if(general>0)warnings.Add($"{general} acciones de visita sin cliente. Podrán asociarse a cualquier cliente del vendedor. Revisa la cuenta antes de publicar.");
         var signature=new {code,name,zone,objective,indicator,start,end,rows=rows.OrderBy(r=>r.Code,StringComparer.Ordinal)
             .Select(r=>new {r.Code,r.Initiative,r.Title,r.Deliverable,r.Due,r.Priority,r.Visit,r.Client,r.Plant,r.Brand,ids=r.SellerIds.Order()})};
-        var digest=Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(signature)));
+        var digest=Convert.ToHexString(SHA256.HashData(references==null
+            ?JsonSerializer.SerializeToUtf8Bytes(signature)
+            :JsonSerializer.SerializeToUtf8Bytes(new {code,references,ideas=rows.Select(r=>r.Title)})));
         var previous=await db.Plans.AsNoTracking().Where(p=>p.ImportCode==code).Select(p=>new{p.Id,p.ImportDigest}).SingleOrDefaultAsync(ct);
         var token=form["token"].ToString();
         IResult Conflict()=>ApiProblem.Create(409,"plan_changed","El archivo o el código del plan cambió. Valida el archivo nuevamente.");
         if(token!="" && (token!=digest||errors.Count>0))return Conflict();
         if(previous!=null && previous.ImportDigest!=digest)errors.Add("Código de plan ya utilizado. Edita el plan existente o utiliza un código nuevo.");
         if(token=="")return Results.Ok(new {code,name,zone,objective,indicator,start,end,rows,errors,warnings,
+            references=references?.Select(r=>new{r.Name,count=r.Rows.Count}),
             token=errors.Count==0?digest:null,existingId=previous?.Id});
         if(errors.Count>0)return Conflict();
         if(previous!=null)return Results.Ok(new {id=previous.Id,repeated=true});
         var draft=new CommercialPlan{ImportCode=code,ImportDigest=digest,Name=name,Zone=zone,Objective=objective,
+            BusinessReferences=references==null?null:JsonSerializer.Serialize(references,new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             Indicator=indicator,Start=start,End=end,CreatedById=http.Actor().Id};
         foreach(var group in rows.GroupBy(r=>r.Initiative,StringComparer.OrdinalIgnoreCase)){
             draft.Initiatives.Add(new PlanInitiative{Name=group.Key,Actions=group.Select(r=>new PlanAction{

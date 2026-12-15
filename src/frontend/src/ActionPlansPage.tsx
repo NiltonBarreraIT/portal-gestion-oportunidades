@@ -4,6 +4,7 @@ import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
 import ActionPlanDashboard from './ActionPlanDashboard'
 import ActionImportPage from './ActionImportPage'
+import BusinessReferences from './BusinessReferences'
 import {reviewLabels} from './api'
 
 const activity=():PlanActivity=>({title:'',deliverable:'',priority:'Media',due:'',brand:'',client:'',plant:'',requiresVisit:false,sellerIds:[]})
@@ -84,6 +85,20 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <label>Inicio<input type="date" required value={draft.start} onChange={e=>edit({...draft,start:e.target.value})}/></label>
           <label>Término<input type="date" required min={draft.start} value={draft.end} onChange={e=>edit({...draft,end:e.target.value})}/></label>
         </div>
+        {draft.hasReferences&&draft.id&&<>
+          <BusinessReferences id={draft.id}/>
+          <label>Asignar acciones sin responsable a
+            <select value="" onChange={e=>{
+              const id=Number(e.target.value)
+              if(id)change(()=>draft.initiatives.forEach(i=>i.actions.forEach(a=>{
+                if(!a.sellerIds.length)a.sellerIds=[id]
+              })))
+            }}>
+              <option value="">Selecciona un vendedor</option>
+              {sellers.map(s=><option key={s.id} value={s.id}>{s.displayName}</option>)}
+            </select>
+          </label>
+        </>}
         {draft.initiatives.map((i,index)=><article key={index}>
           <header><h3>Iniciativa {index+1}</h3>
             {draft.initiatives.length>1&&<button type="button" onClick={()=>change(()=>draft.initiatives.splice(index,1))}>Quitar iniciativa</button>}
@@ -130,6 +145,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <header><h3>{p.name}</h3><strong>{p.published?'Publicado':'Borrador'}</strong></header>
           <small>{p.zone} · {date(p.start)} – {date(p.end)}</small>
           <p>{p.objective}</p><p>Indicador · {p.indicator}</p>
+          {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
           {p.initiatives.map((i,k)=><details key={k} open={!p.published}>
             <summary>{i.name} ({i.actions.length})</summary>
             {i.actions.map((a,j)=><div className="plan-action" key={j}>

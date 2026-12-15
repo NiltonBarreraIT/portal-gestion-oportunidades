@@ -50,10 +50,12 @@ export type PlanActivity = {
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
 }
 export type CommercialPlan = {
+  hasReferences?:boolean
   id?:number; version:number; name:string; zone:string; objective:string; indicator:string
   start:string; end:string; published:boolean; initiatives:{name:string;actions:PlanActivity[]}[]
 }
 export type ImportPreview={
+  references?:{name:string;count:number}[]|null
   name:string;code:string;zone:string;objective:string;indicator:string;start:string;end:string
   errors:string[];warnings:string[];token:string|null;existingId?:number|null
   rows:{line:number;code:string;initiative:string;title:string;deliverable:string;due:string;priority:string;
@@ -61,6 +63,8 @@ export type ImportPreview={
 }
 export type ImportResult={id:number;repeated:boolean}
 export const planApi = {
+  businessTemplate:()=>requestBlob('/planes/importar/negocios'),
+  references:(id:number)=>request<{name:string;headers:string[];rows:string[][];notes:string[]}[]>('/planes/'+id+'/referencias'),
   workbook:(pilot:boolean)=>requestBlob('/planes/importar/'+(pilot?'piloto':'plantilla')),
   importFile:(file:File,token?:string)=>{
     const data=new FormData()

@@ -227,6 +227,9 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("BusinessReferences")
+                        .HasColumnType("text");
+
                     b.Property<long>("CreatedById")
                         .HasColumnType("bigint");
 

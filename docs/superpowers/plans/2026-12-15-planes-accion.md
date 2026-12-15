@@ -73,6 +73,14 @@ En Seguimiento, los filtros se aplican a las asignaciones vigentes según su ven
 
 ### Piloto Zona Sur
 
+#### Importación directa del plan de negocios
+
+En Importar Excel se puede seleccionar directamente `Plan de Negocios Zona Sur.xlsx`. La vista previa se abre al adjuntarlo. La columna A de Ideas empieza en la fila 1 y cada idea genera una acción. Las otras tres hojas se consultan desde el plan y solo están disponibles para administración, directorio y gerencia. Las notas finales se muestran separadas de las filas. No se modifica el directorio de clientes ni de contactos.
+
+La fecha de inicio propuesta es el día de carga en Santiago. Se proponen 90 días y prioridad media. Revisar las acciones que requieren visita, ajustar las fechas y asignar responsables en Editar borrador. El selector de asignación masiva respeta las filas ya asignadas. Un archivo idéntico de la misma zona no crea otro plan. Si se cambia el contenido, se propone un borrador nuevo.
+
+#### Plantilla estructurada y ejemplo SMART
+
 En Planes de acción → Importar Excel, descargar el piloto o la plantilla. Completar las hojas Plan y Acciones según la hoja Guía. La carga admite hasta 500 acciones y 2 MB. Una segunda confirmación del mismo plan conserva el borrador original. Para corregir un plan importado, editarlo en el portal.
 
 El piloto propone 28 acciones, 17 de oficina y 11 de visita. Desde el 4 de enero de 2027, los hitos se cumplen el 3 de febrero, el 5 de marzo y el 4 de abril. Para la iniciativa 3 se usa la lámina de 60 días y se prepara el calendario en los primeros 30. Las plantas son referencias de trabajo. Se omiten nombres personales y correos de los archivos fuente.

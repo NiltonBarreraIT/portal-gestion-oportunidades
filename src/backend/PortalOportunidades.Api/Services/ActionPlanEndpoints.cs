@@ -44,6 +44,7 @@ public static class ActionPlanEndpoints
         bool Visible(PlanAction a)=>!personal || a.Assignments.Any(s=>s.SellerId==actor.Id);
         return Results.Ok(plans.Select(p=>new {
             p.Id,p.Version,p.Name,p.Zone,p.Objective,p.Indicator,p.Start,p.End,p.Published,
+            hasReferences=!personal && p.BusinessReferences!=null,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
                 i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
                     a.Title,a.Priority,a.Due,a.Brand,a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,

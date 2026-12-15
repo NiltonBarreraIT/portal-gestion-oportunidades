@@ -4,6 +4,8 @@ public sealed class CommercialPlan
 {
     public string? ImportCode { get; set; }
     public string? ImportDigest { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? BusinessReferences { get; set; }
     public long Id { get; set; }
     public string Name { get; set; } = "";
     public string Zone { get; set; } = "";
