@@ -702,6 +702,32 @@ namespace PortalOportunidades.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityActionLink", b =>
+                {
+                    b.Property<long>("OpportunityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("AssignmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("LinkedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VisitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OpportunityId", "AssignmentId");
+
+                    b.HasIndex("AssignmentId");
+
+                    b.HasIndex("VisitId", "AssignmentId");
+
+                    b.ToTable("OpportunityActionLink", "commercial");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityAttachment", b =>
                 {
                     b.Property<long>("OpportunityId")
@@ -1436,6 +1462,23 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Navigation("Seller");
 
                     b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityActionLink", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.Opportunity", "Opportunity")
+                        .WithMany()
+                        .HasForeignKey("OpportunityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PortalOportunidades.Api.Domain.VisitActionLink", null)
+                        .WithMany()
+                        .HasForeignKey("VisitId", "AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Opportunity");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.OpportunityAttachment", b =>

@@ -11,3 +11,4 @@
 .plan-review-row [data-state=review]{color:#885507;font-weight:600}
 .plan-review-row [data-state=approved]{color:var(--green)}
 @media(max-width:680px){.plan-breakdown,.plan-review-row{grid-template-columns:1fr;gap:8px}.plan-switch button{flex:auto}}
+.plan-monitor .plan-grid>div strong{display:block;color:var(--green);font-size:1.2rem;margin-top:6px}

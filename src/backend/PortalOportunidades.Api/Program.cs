@@ -583,8 +583,13 @@ opportunities.MapGet("/",async(HttpContext http,AppDbContext db,long? visitId,lo
 opportunities.MapGet("/{id:long}",async(long id,HttpContext http,AppDbContext db)=>{
     var actor=http.Actor();
     var item=await db.Opportunities.AsNoTracking().Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).Include(x=>x.QuoteStatusHistory).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
-    return item is null?Results.NotFound():Results.Ok(ToOpportunityDto(item));
+    if(item is null)return Results.NotFound();
+    var dto=ToOpportunityDto(item);
+    if(actor.Role!=Administrator)
+        dto=dto with {PlanActions=await OpportunityActions.Detail(db,item,http.RequestAborted)};
+    return Results.Ok(dto);
 });
+opportunities.MapPut("/{id:long}/acciones",OpportunityActions.Update).AllowRoles(Seller,CommercialManager);
 opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOpportunityRequest request,HttpContext http,AppDbContext db,IdempotencyService idempotency,EventRecorder events)=>{
     var actor=http.Actor();
     var key=http.Request.Headers["Idempotency-Key"].FirstOrDefault();
@@ -594,16 +599,24 @@ opportunities.MapPost("/desde-visita/{visitId:long}",async(long visitId,CreateOp
     if(visit.Status!=VisitStatus.Closed)return ApiProblem.Create(409,"visit_not_closed","La oportunidad solo puede crearse desde una visita cerrada.");
     var errors=ValidateOpportunity(request,visit);
     if(errors.Count>0)return Results.ValidationProblem(errors);
+    var assignmentIds=request.AssignmentIds??[];
+    if(assignmentIds.Length>0 && actor.Role==Administrator)return Results.Forbid();
+    if(!await OpportunityActions.Valid(db,visit.Id,visit.SellerId,assignmentIds,http.RequestAborted))
+        return OpportunityActions.Invalid();
     try
     {
         var result=await idempotency.ExecutePersistedAsync(actor.Id,$"opportunity.create.visit.{visitId}",key,request,async token=>{
             var selected=(request.AttachmentIds??[]).Distinct().ToHashSet();
             var opportunity=new Opportunity { VisitId=visit.Id,ClientId=visit.ClientId,ContactId=visit.ContactId,SellerId=visit.SellerId,CreatedById=actor.Id,Title=request.Title.Trim(),Description=request.Description.Trim(),Needs=visit.Report?.Needs?.Trim()??"",EstimatedAmount=request.EstimatedAmount,Priority=request.Priority,EstimatedCloseDate=request.EstimatedCloseDate,NextAction=request.NextAction.Trim(),FollowUpAt=request.FollowUpAt };
             foreach(var attachment in visit.Attachments.Where(x=>selected.Contains(x.Id)))opportunity.Attachments.Add(new OpportunityAttachment { VisitAttachmentId=attachment.Id,VisitAttachment=attachment });
-            db.Opportunities.Add(opportunity); await db.SaveChangesAsync(token);
+            db.Opportunities.Add(opportunity);
+            OpportunityActions.Add(db,opportunity,assignmentIds,actor.Id);
+            await db.SaveChangesAsync(token);
             events.Record(actor,"opportunity.created","Opportunity",opportunity.Id,"Nueva oportunidad",$"Se creó la oportunidad “{opportunity.Title}” desde la visita #{visit.Id}.","CommercialManager",null,false);
             var seller=await db.Users.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==visit.SellerId,token);
             var dto=BuildOpportunityDto(opportunity,visit.Client!,visit.Contact,seller);
+            if(assignmentIds.Length>0)
+                dto=dto with {PlanActions=await OpportunityActions.Detail(db,opportunity,token)};
             return new IdempotentResource<OpportunityDto>(dto,opportunity.Id,JsonSerializer.Serialize(dto));
         },record=>JsonSerializer.Deserialize<OpportunityDto>(record.ResponseJson!)!,http.RequestAborted);
         return result.Replayed?Results.Ok(result.Value):Results.Created($"/api/oportunidades/{result.Value.Id}",result.Value);

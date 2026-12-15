@@ -103,6 +103,7 @@ export default function VisitDetailModal({
   taskId,
   startClosure=false,
   readOnlyCommercial=false,
+  allowPlanLinks=true,
   onCommercialChange,
   onClose,
 }: {
@@ -110,6 +111,7 @@ export default function VisitDetailModal({
   taskId?: number;
   startClosure?:boolean;
   readOnlyCommercial?:boolean;
+  allowPlanLinks?:boolean;
   onCommercialChange?:()=>void;
   onClose: () => void;
 }) {
@@ -171,6 +173,7 @@ export default function VisitDetailModal({
       nextAction: "Contactar al cliente para acordar el próximo paso",
       followUpAt: defaultFollowUp(),
       attachmentIds: [] as number[],
+      assignmentIds: [] as number[],
     });
   const [sections, setSections] = useState({
     info: true,
@@ -702,6 +705,7 @@ export default function VisitDetailModal({
           nextAction: opportunity.nextAction.trim(),
           followUpAt,
           attachmentIds: opportunity.attachmentIds,
+          ...(opportunity.assignmentIds.length?{assignmentIds:opportunity.assignmentIds}:{}),
         },
         creationKey.current,
       );
@@ -717,6 +721,7 @@ export default function VisitDetailModal({
         nextAction: "Contactar al cliente para acordar el próximo paso",
         followUpAt: defaultFollowUp(),
         attachmentIds: [],
+        assignmentIds: [],
       });
       setOpportunityOpen(false);
       setNotice(`Se creó la oportunidad “${saved.title}”. Ábrela para continuar el seguimiento.`);
@@ -955,6 +960,19 @@ export default function VisitDetailModal({
                               placeholder="Describe la necesidad y el alcance comercial detectado"
                             />
                           </label>
+                          {allowPlanLinks&&detail.planActions?.some(a=>a.state!=="cancelled")&&
+                            <fieldset className="opportunity-links">
+                              <legend>Acciones de origen (opcional)</legend>
+                              <p>Marca las acciones de esta visita que generaron la oportunidad.</p>
+                              {detail.planActions.filter(a=>a.state!=="cancelled").map(a=>
+                                <label key={a.assignmentId}>
+                                  <input type="checkbox" checked={opportunity.assignmentIds.includes(a.assignmentId)}
+                                    onChange={e=>setOpportunity({...opportunity,assignmentIds:e.target.checked
+                                      ?[...opportunity.assignmentIds,a.assignmentId]
+                                      :opportunity.assignmentIds.filter(id=>id!==a.assignmentId)})}/>
+                                  <span>{a.planName} · {a.title}</span>
+                                </label>)}
+                            </fieldset>}
                           <details className="commercial-extras"><summary>Monto, fecha estimada y documentos (opcional)</summary><div>
                             <label>
                               Monto estimado (opcional)

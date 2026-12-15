@@ -6,6 +6,27 @@ import { opportunityApi } from "../src/api";
 
 afterEach(() => vi.restoreAllMocks());
 
+test("confirma las acciones de origen desde la ficha sin modificar la etapa",async()=>{
+  const action={assignmentId:14,title:"Instrumentación",planName:"Sur",initiative:"Mapeo",linked:false};
+  vi.spyOn(opportunityApi,"get").mockResolvedValue({
+    id:7,visitId:4,clientId:1,clientName:"Empresa",sellerId:1,sellerName:"Ana",title:"Bombeo",
+    description:"Revisión",needs:"",priority:1,stage:0,version:3,attachments:[],stageHistory:[],
+    createdAt:"2026-12-12T12:00:00Z",updatedAt:"2026-12-12T12:00:00Z",nextAction:"Visitar",
+    followUpAt:"2027-01-03T15:00:00Z",planActions:[action]
+  });
+  const save=vi.spyOn(opportunityApi,"linkActions").mockResolvedValue({
+    version:4,updatedAt:"2026-12-15T12:00:00Z",planActions:[{...action,linked:true}]
+  });
+  const user=userEvent.setup();
+  const updated=vi.fn();
+  render(<OpportunityDetail opportunityId={7} onBack={vi.fn()} onUpdated={updated}/>);
+  await user.click(await screen.findByText("Editar vínculos"));
+  await user.click(screen.getByRole("checkbox",{name:/Instrumentación/}));
+  await user.click(screen.getByText("Guardar vínculos"));
+  expect(save).toHaveBeenCalledWith(7,3,[14]);
+  expect(updated).toHaveBeenCalledWith(expect.objectContaining({stage:0,version:4}));
+})
+
 test("shows the commercial record, source visit and only its linked evidence", async () => {
   vi.spyOn(opportunityApi, "get").mockResolvedValue({
     id: 7,

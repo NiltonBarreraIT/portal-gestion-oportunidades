@@ -111,3 +111,7 @@
     flex-wrap: wrap;
   }
 }
+.opportunity-links{min-width:0;padding:14px;margin:12px 0;border:1px solid #bed8ce;border-radius:10px;background:#f4faf7}
+.opportunity-links legend{font-weight:600}
+.opportunity-links label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;gap:10px;padding:8px 0}
+.opportunity-links label input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none}

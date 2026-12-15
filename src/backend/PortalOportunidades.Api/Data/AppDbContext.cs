@@ -5,6 +5,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AppUser> Users => Set<AppUser>(); public DbSet<DirectoryUser> DirectoryUsers => Set<DirectoryUser>(); public DbSet<Client> Clients => Set<Client>(); public DbSet<Contact> Contacts => Set<Contact>(); public DbSet<ClientPortfolio> ClientPortfolios => Set<ClientPortfolio>(); public DbSet<Visit> Visits => Set<Visit>(); public DbSet<VisitAttendee> VisitAttendees => Set<VisitAttendee>(); public DbSet<VisitReport> VisitReports => Set<VisitReport>(); public DbSet<VisitAttachment> VisitAttachments => Set<VisitAttachment>(); public DbSet<VisitTask> VisitTasks => Set<VisitTask>(); public DbSet<VisitTaskComment> VisitTaskComments => Set<VisitTaskComment>(); public DbSet<VisitComment> VisitComments => Set<VisitComment>(); public DbSet<Opportunity> Opportunities => Set<Opportunity>(); public DbSet<OpportunityAttachment> OpportunityAttachments => Set<OpportunityAttachment>(); public DbSet<OpportunityStageChange> OpportunityStageHistory => Set<OpportunityStageChange>(); public DbSet<QuoteStatusSyncEvent> QuoteStatusSyncEvents => Set<QuoteStatusSyncEvent>(); public DbSet<IntegrationOutbox> IntegrationOutbox => Set<IntegrationOutbox>(); public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>(); public DbSet<Notification> Notifications => Set<Notification>(); public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>(); public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<CommercialPlan> Plans => Set<CommercialPlan>();
     protected override void OnModelCreating(ModelBuilder m) {
+        m.Entity<OpportunityActionLink>(link=>{
+            link.HasKey(l=>new {l.OpportunityId,l.AssignmentId});
+            link.HasOne(l=>l.Opportunity).WithMany().HasForeignKey(l=>l.OpportunityId);
+            link.HasOne<VisitActionLink>().WithMany().HasForeignKey(l=>new {l.VisitId,l.AssignmentId}).OnDelete(DeleteBehavior.Restrict);
+            link.HasIndex(l=>l.AssignmentId);
+        });
         m.Entity<PlanAssignment>().Property(s=>s.State).HasDefaultValue("open");
         m.Entity<VisitActionLink>().HasKey(l=>new {l.VisitId,l.AssignmentId});
         m.Entity<VisitActionLink>().HasOne(l=>l.Assignment).WithMany().HasForeignKey(l=>l.AssignmentId).OnDelete(DeleteBehavior.Restrict);

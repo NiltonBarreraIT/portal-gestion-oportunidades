@@ -62,6 +62,16 @@ public sealed class AssignmentEntry
     public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+public sealed class OpportunityActionLink
+{
+    public long OpportunityId { get; set; }
+    public Opportunity Opportunity { get; set; } = null!;
+    public long VisitId { get; set; }
+    public long AssignmentId { get; set; }
+    public long LinkedById { get; set; }
+    public DateTimeOffset LinkedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class VisitActionLink
 {
     public long VisitId { get; set; }

@@ -316,7 +316,8 @@ function Workspace() {
             }
           />
         ) : active === "Planes de acción" ? (
-          <ActionPlansPage key={role} personal={role === "Seller"} />
+          <ActionPlansPage key={role} personal={role === "Seller"} opportunityVersion={opportunityVersion}
+            openOpportunity={id=>setNavigation(current=>({...current,opportunityId:id}))}/>
         ) : active === "Tareas" ? (
           <TasksPage
             key={role}
@@ -433,6 +434,7 @@ function Workspace() {
       )}
       {detailId !== undefined && (
         <VisitDetailModal
+          allowPlanLinks={role!=="Administrator"}
           readOnlyCommercial={role === "Board"}
           onCommercialChange={() => setOpportunityVersion(version=>version+1)}
           visitId={detailId}

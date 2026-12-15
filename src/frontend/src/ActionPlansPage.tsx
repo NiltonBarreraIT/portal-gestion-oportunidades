@@ -10,7 +10,9 @@ const initiative=()=>({name:'',actions:[activity()]})
 const blank=():CommercialPlan=>({version:0,name:'',zone:'',objective:'',indicator:'',start:'',end:'',published:false,initiatives:[initiative()]})
 const date=(value:string)=>value.split('-').reverse().join('/')
 
-export default function ActionPlansPage({personal}:{personal:boolean}){
+export default function ActionPlansPage({personal,opportunityVersion=0,openOpportunity}:{
+  personal:boolean;opportunityVersion?:number;openOpportunity?:(id:number)=>void
+}){
   const [plans,setPlans]=useState<CommercialPlan[]>([])
   const [selected,select]=useState<number>()
   const [dashboard,setDashboard]=useState(false)
@@ -59,7 +61,7 @@ export default function ActionPlansPage({personal}:{personal:boolean}){
     </header>
     {busy&&<p role="status">Procesando…</p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
-    {dashboard&&!personal?<ActionPlanDashboard refresh={refresh} open={select}/>:draft?<form onSubmit={e=>{e.preventDefault();void submit(draft)}}>
+    {dashboard&&!personal?<ActionPlanDashboard refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity}/>:draft?<form onSubmit={e=>{e.preventDefault();void submit(draft)}}>
       <fieldset disabled={busy}>
         <div className="plan-grid">
           {field('Nombre del plan',draft.name,v=>draft.name=v)}

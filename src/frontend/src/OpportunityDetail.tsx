@@ -89,6 +89,7 @@ export default function OpportunityDetail({
   onUpdated?: (opportunity: Opportunity) => void;
 }) {
   const [retry,setRetry]=useState(0);
+  const [selection,selectActions]=useState<{version:number;ids:number[]}|null>(null);
   const formTitle = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const [item, setItem] = useState<Opportunity | null>(null),
@@ -245,7 +246,7 @@ export default function OpportunityDetail({
         reason: requiresReason ? tracking.reason.trim() || null : null,
         version: item.version,
       });
-      setItem(saved);
+      setItem({...saved,planActions:item.planActions});
       setTracking({
         stage: stageNumber(saved.stage),
         nextAction: saved.nextAction,
@@ -260,6 +261,19 @@ export default function OpportunityDetail({
       setBusy("");
     }
   };
+  async function saveLinks(){
+    if(!item||!selection||busy||readOnly)return;
+    setBusy("links");
+    setError("");
+    try{
+      const changes=await opportunityApi.linkActions(item.id,selection.version,selection.ids);
+      const updated={...item,...changes};
+      setItem(updated);
+      selectActions(null);
+      onUpdated?.(updated);
+    }catch(e){setError(apiErrorMessage(e))}
+    finally{setBusy("")}
+  }
   const requestQuote = async () => {
     if (
       !item ||
@@ -837,6 +851,26 @@ export default function OpportunityDetail({
             <aside>
               <h3>Origen</h3>
               <p>Visita #{item.visitId}</p>
+              {!!item.planActions?.length&&<div className="opportunity-links">
+                <strong>Acciones de origen</strong>
+                {selection&&!readOnly?<>
+                  {item.planActions.map(a=><label key={a.assignmentId}>
+                    <input type="checkbox" checked={selection.ids.includes(a.assignmentId)} disabled={!!busy}
+                      onChange={e=>selectActions({...selection,ids:e.target.checked
+                        ?[...selection.ids,a.assignmentId]:selection.ids.filter(id=>id!==a.assignmentId)})}/>
+                    <span>{a.planName} · {a.initiative} · {a.title}</span>
+                  </label>)}
+                  {!selection.ids.length&&<p>Al guardar, la oportunidad quedará sin acciones vinculadas.</p>}
+                  <button type="button" disabled={!!busy} onClick={saveLinks}>Guardar vínculos</button>
+                  <button type="button" disabled={!!busy} onClick={()=>selectActions(null)}>Cancelar edición</button>
+                </>:<>
+                  {item.planActions.filter(a=>a.linked).map(a=><p key={a.assignmentId}>{a.planName} · {a.initiative} · {a.title}</p>)}
+                  {!item.planActions.some(a=>a.linked)&&<p>Sin acciones vinculadas</p>}
+                  {!readOnly&&<button type="button" disabled={!!busy}
+                    onClick={()=>selectActions({version:item.version,ids:item.planActions!.filter(a=>a.linked).map(a=>a.assignmentId)})}>
+                    Editar vínculos</button>}
+                </>}
+              </div>}
               <span>Vendedor: {item.sellerName}</span>
               <span>Registrada el {date.format(new Date(item.createdAt))}</span>
               <button

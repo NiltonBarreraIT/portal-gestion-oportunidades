@@ -56,9 +56,13 @@ En Planes de acción → Seguimiento, el gerente puede aprobar, devolver con mot
 
 ## 5 · Relacionar oportunidades
 
-- [ ] En `ActionOpportunityTests.cs` comprobar permisos y que una oportunidad vinculada a varias acciones se contabiliza una vez por plan.
-- [ ] Incorporar vínculos en el modelo, migración, API y `OpportunityDetail.tsx`. Sugerir las acciones de la visita de origen y confirmar la asociación.
-- [ ] Conciliar oportunidades y cotizaciones con el detalle del portal. Mostrar ventas y margen solo si existen fuentes verificables de órdenes y costos. Señalar datos ausentes como «Sin datos».
+- [x] En `ActionOpportunityTests.cs` y `planOpportunities.test.ts` comprobar permisos y que una oportunidad vinculada a varias acciones se contabiliza una vez por plan.
+- [x] Incorporar vínculos en el modelo, migración, API y `OpportunityDetail.tsx`. Sugerir las acciones de la visita de origen y confirmar la asociación.
+- [x] Conciliar oportunidades y cotizaciones con el detalle del portal. Mostrar ventas y margen solo si existen fuentes verificables de órdenes y costos. Señalar datos ausentes como «Sin datos».
+
+En una visita cerrada, el vendedor responsable o el gerente selecciona las acciones al crear la oportunidad. Para oportunidades previas, puede usar Origen → Editar vínculos. La migración `OpportunityActions` deja sin vincular los registros existentes hasta su confirmación. El directorio consulta los vínculos.
+
+En Seguimiento, los filtros se aplican a las asignaciones vigentes según su vencimiento. El monto estimado suma los importes en CLP disponibles una vez por oportunidad. Las solicitudes recibidas se cuentan por identificador externo y las cotizaciones emitidas requieren además el estado `issued`. La etapa ganada y el monto estimado no acreditan ventas ni costos.
 
 ## 6 · Importar y ejecutar el piloto Zona Sur
 

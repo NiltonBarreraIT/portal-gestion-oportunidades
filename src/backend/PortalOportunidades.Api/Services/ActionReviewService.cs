@@ -60,6 +60,9 @@ public static class ActionReviewService
                 initiativeId=s.Action.Initiative.Id,initiative=s.Action.Initiative.Name,
                 seller=db.Users.Where(u=>u.Id==s.SellerId).Select(u=>u.DisplayName).FirstOrDefault(),
                 overdue=s.Action.Due<today && (s.State=="open" || s.State=="returned"),
+                opportunities=db.Set<OpportunityActionLink>().Where(l=>l.AssignmentId==s.Id)
+                    .Select(l=>new {l.Opportunity.Id,l.Opportunity.Title,l.Opportunity.EstimatedAmount,
+                        l.Opportunity.QuoteRequestId,l.Opportunity.QuoteNumber,l.Opportunity.QuoteStatus}).ToList(),
                 visits=(from l in db.Set<VisitActionLink>()
                         join v in db.Visits on l.VisitId equals v.Id
                         where l.AssignmentId==s.Id && (v.Status==VisitStatus.Closed || v.Status==VisitStatus.ReportPending)

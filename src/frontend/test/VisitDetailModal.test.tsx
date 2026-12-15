@@ -173,6 +173,7 @@ test("assigned seller manages attendees from the visit detail", async () => {
 test("creates another opportunity from a closed visit and inherits selected evidence", async () => {
   vi.spyOn(visitApi, "getDetail").mockResolvedValue({
     ...detail,
+    planActions:[{assignmentId:13,planId:3,planName:"Sur",title:"Revisar planta",progress:70,deliverable:"Informe"}],
     status: "Closed",
     attachments: [
       {
@@ -217,6 +218,9 @@ test("creates another opportunity from a closed visit and inherits selected evid
       .closest(".visit-detail-content"),
   ).toHaveClass("is-opportunity");
   expect(screen.getByLabelText("levantamiento.pdf")).not.toBeChecked();
+  const link=screen.getByRole("checkbox",{name:/Sur · Revisar planta/});
+  expect(link).not.toBeChecked();
+  await user.click(link);
   await user.click(screen.getByLabelText("levantamiento.pdf"));
   await user.type(screen.getByLabelText("Título"), "Nueva línea");
   await user.type(screen.getByLabelText("Descripción"), "Preparar propuesta");
@@ -228,6 +232,7 @@ test("creates another opportunity from a closed visit and inherits selected evid
       title: "Nueva línea",
       priority: 2,
       attachmentIds: [21],
+      assignmentIds: [13],
     }),
     expect.any(String),
   );

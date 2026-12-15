@@ -3,7 +3,11 @@ export type PendingTask = { id:number; visitId:number|null; title:string; origin
 export const reviewLabels={open:'Pendiente',review:'En revisión',returned:'Devuelta',approved:'Cumplida',cancelled:'Anulada'}
 export type ReviewState=keyof typeof reviewLabels
 export type Decision='approve'|'return'|'cancel'
+export type PlanOpportunity={
+  id:number;title:string;estimatedAmount:number|null;quoteRequestId:number|null;quoteStatus:string|null;quoteNumber?:string|null
+}
 export type DashboardRow={
+  opportunities?:PlanOpportunity[]
   id:number;planId:number;plan:string;zone:string;initiativeId:number;initiative:string
   sellerId:number;seller:string;title:string;due:string;progress:number;state:ReviewState;overdue:boolean;visits:number[]
 }
@@ -78,8 +82,9 @@ export type Notification = { id:number; type:string; title:string; message:strin
 export type OpportunityAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null }
 export type OpportunityStageChange = { id:number; fromStage:number|string; toStage:number|string; nextAction:string; followUpAt:string; reason?:string|null; changedByName:string; createdAt:string }
 export type QuoteStatusHistory = { id:number; previousStatus?:string|null; newStatus:string; sourceStatus:string; reason?:string|null; remoteChangedAt:string; source:string; result:string; receivedAt:string }
-export type Opportunity = { id:number; visitId:number; clientId:number; clientName:string; contactId?:number|null; contactName?:string|null; contactPosition?:string|null; contactEmail?:string|null; contactPhone?:string|null; sellerId:number; sellerName:string; title:string; description:string; needs:string; estimatedAmount?:number|null; priority:number|string; estimatedCloseDate?:string|null; stage:number|string; nextAction:string; followUpAt:string; outcomeReason?:string|null; quoteRequestId?:number|null; quoteNumber?:string|null; quoteStatus?:string|null; quoteRequestedAt?:string|null; quoteLastError?:string|null; quoteRemoteVersion?:number|null; quoteRemoteChangedAt?:string|null; quoteStatusReason?:string|null; quoteUrl?:string|null; version:number; createdAt:string; updatedAt:string; attachments:OpportunityAttachment[]; stageHistory:OpportunityStageChange[]; quoteStatusHistory?:QuoteStatusHistory[] }
-export type OpportunityInput = { title:string; description:string; estimatedAmount?:number|null; priority:number; estimatedCloseDate?:string|null; nextAction:string; followUpAt:string; attachmentIds:number[] }
+export type OpportunityAction={assignmentId:number;title:string;initiative:string;planName:string;linked:boolean}
+export type Opportunity = { planActions?:OpportunityAction[]|null; id:number; visitId:number; clientId:number; clientName:string; contactId?:number|null; contactName?:string|null; contactPosition?:string|null; contactEmail?:string|null; contactPhone?:string|null; sellerId:number; sellerName:string; title:string; description:string; needs:string; estimatedAmount?:number|null; priority:number|string; estimatedCloseDate?:string|null; stage:number|string; nextAction:string; followUpAt:string; outcomeReason?:string|null; quoteRequestId?:number|null; quoteNumber?:string|null; quoteStatus?:string|null; quoteRequestedAt?:string|null; quoteLastError?:string|null; quoteRemoteVersion?:number|null; quoteRemoteChangedAt?:string|null; quoteStatusReason?:string|null; quoteUrl?:string|null; version:number; createdAt:string; updatedAt:string; attachments:OpportunityAttachment[]; stageHistory:OpportunityStageChange[]; quoteStatusHistory?:QuoteStatusHistory[] }
+export type OpportunityInput = { assignmentIds?:number[]; title:string; description:string; estimatedAmount?:number|null; priority:number; estimatedCloseDate?:string|null; nextAction:string; followUpAt:string; attachmentIds:number[] }
 export type OpportunityTrackingInput = { stage:number; nextAction:string; followUpAt?:string|null; reason?:string|null; version:number }
 export type QuoteRequestInput = { quoteType:string; dueDate?:string|null; description:string; contactName:string; contactPosition:string; contactEmail:string; contactPhone?:string|null; version:number }
 export type QuoteRequestResult = { internalId:number|null; number:string|null; status:string; receivedAt:string|null; correlationId:string; replayed:boolean; lastError?:string|null }
@@ -250,6 +255,8 @@ export const visitApi = {
 }
 export const notificationApi = { list:()=>request<Notification[]>('/notificaciones'), markRead:(id:number)=>request<void>(`/notificaciones/${id}/leer`,{method:'POST'}) }
 export const opportunityApi = {
+  linkActions:(id:number,version:number,assignmentIds:number[])=>request<Pick<Opportunity,'version'|'updatedAt'|'planActions'>>(
+    '/oportunidades/'+id+'/acciones',{method:'PUT',body:JSON.stringify({version,assignmentIds})}),
   list:(filters:{visitId?:number;clientId?:number}={})=>{const query=new URLSearchParams();if(filters.visitId)query.set('visitId',String(filters.visitId));if(filters.clientId)query.set('clientId',String(filters.clientId));return request<Opportunity[]>(`/oportunidades${query.size?`?${query}`:''}`)},
   get:(id:number)=>request<Opportunity>(`/oportunidades/${id}`),
   createFromVisit:(visitId:number,data:OpportunityInput,key:string)=>request<Opportunity>(`/oportunidades/desde-visita/${visitId}`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(data)}),
