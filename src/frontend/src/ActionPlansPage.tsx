@@ -38,6 +38,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
   const [expanding,setExpanding]=useState<CommercialPlan|null>(null)
+  const [editingInitiative,setEditingInitiative]=useState(false)
   const [accounts,setAccounts]=useState<PortfolioClient[]>()
   const [loadFailed,setFailed]=useState(false)
   const [retry,retryLoad]=useState(0)
@@ -54,7 +55,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     portfolios.get(client.sellerId)!.push(client)
   }
   const draft=savedDraft && structuredClone(savedDraft)
-  const editingDetails=!!draft?.published&&!expanding
+  const editingDetails=!!draft?.published&&!expanding&&!editingInitiative
   const [busy,setBusy]=useState(true)
   const [error,setError]=useState('')
   const [refresh,reload]=useState(0)
@@ -75,7 +76,11 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
         setNotice(publish?'Acciones nuevas publicadas.':'Borrador de ampliación guardado.')
         setExpanding(null)
       } else if(publish && p.id) await planApi.publish(p.id)
-      else if(p.published) {
+      else if(editingInitiative) {
+        await planApi.updateInitiative(p,p.initiatives[0])
+        setNotice('Iniciativa actualizada.')
+        setEditingInitiative(false)
+      } else if(p.published) {
         await planApi.updateDetails(p)
         setNotice('Datos del plan actualizados.')
       }
@@ -105,7 +110,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
       select(undefined)
       if(saved)reload(n=>n+1)
     }}/>}
-    <header><h2>{draft?(expanding?'Ampliar '+draft.name:editingDetails?'Editar plan':draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
+    <header><h2>{draft?(expanding?'Ampliar '+draft.name:editingInitiative?'Editar iniciativa':editingDetails?'Editar plan':draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
       {!personal&&!draft&&<div className="plan-switch">
         <button aria-pressed={!dashboard} onClick={()=>setDashboard(false)}>Planes</button>
         <button aria-pressed={dashboard} onClick={()=>{setMonitoredPlan(undefined);setDashboard(true)}}>Seguimiento</button>
@@ -125,9 +130,10 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
         {editing&&loadFailed&&<p role="alert">No se pudieron consultar las carteras. <button type="button" onClick={()=>{setFailed(false);retryLoad(n=>n+1)}}>Reintentar</button></p>}
         <p className="plan-editor-intro">{expanding
           ?'Agrega acciones a una iniciativa existente o crea una nueva dentro de este plan.'
+          :editingInitiative?'Actualiza el nombre de la iniciativa y los datos de sus acciones publicadas.'
           :editingDetails?'Actualiza los datos generales. La vigencia debe cubrir los vencimientos de todas las acciones.'
           :'Define qué quieres lograr y cómo medirlo. Después agrupa el trabajo en iniciativas y asigna sus acciones.'}</p>
-        {!expanding&&<article>
+        {!expanding&&!editingInitiative&&<article>
           <h3>Datos del plan</h3>
           <div className="plan-editor-grid">
           {field('Nombre del plan',draft.name,v=>draft.name=v,'Ej. Plan de Negocios Zona Sur 2027')}
@@ -138,7 +144,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <label>Término<input type="date" required min={draft.start} value={draft.end} onChange={e=>edit({...draft,end:e.target.value})}/></label>
           </div>
         </article>}
-        {!editingDetails&&!expanding&&draft.hasReferences&&draft.id&&<>
+        {!editingDetails&&!editingInitiative&&!expanding&&draft.hasReferences&&draft.id&&<>
           <BusinessReferences id={draft.id}/>
           <label>Asignar acciones sin responsable a
             <select value="" onChange={e=>{
@@ -175,7 +181,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             const chosen=matches.length===1?matches[0]:undefined
             return <div className="plan-action" key={j}>
             <header><strong>Acción {j+1}</strong>
-              {i.actions.length>1&&<button type="button" onClick={()=>change(()=>i.actions.splice(j,1))}>Quitar acción</button>}
+              {!editingInitiative&&i.actions.length>1&&<button type="button" onClick={()=>change(()=>i.actions.splice(j,1))}>Quitar acción</button>}
             </header>
             <div className="plan-editor-grid">
               {field('Descripción',a.title,v=>a.title=v,'Ej. Identificar equipos ABB en El Abra','Empieza con un verbo y especifica el trabajo.')}
@@ -185,6 +191,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                 {['Alta','Media','Baja'].map(v=><option key={v}>{v}</option>)}
               </select></label>
             </div>
+            {!editingInitiative&&<>
             <h4>Responsable y cliente</h4>
             <p className="plan-field-note">Puedes asignar al vendedor después de guardar el borrador. Si la acción requiere visita, elige un cliente de su cartera antes de publicar.</p>
             <div className="plan-editor-grid">
@@ -210,24 +217,26 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                   {clients.map(c=><option key={c.id} value={c.id}>{c.name} · {c.taxId}</option>)}
                 </select>
               </label>
+            </div></>}
+            <div className="plan-editor-grid">
               {field('Planta (opcional)',a.plant,v=>a.plant=v,'Ej. Planta concentradora',undefined,false)}
               {field('Marca (opcional)',a.brand,v=>a.brand=v,'Ej. ABB',undefined,false)}
-              <label><input type="checkbox" checked={a.requiresVisit} onChange={e=>change(()=>a.requiresVisit=e.target.checked)}/> Requiere visita</label>
+              {!editingInitiative&&<label><input type="checkbox" checked={a.requiresVisit} onChange={e=>change(()=>a.requiresVisit=e.target.checked)}/> Requiere visita</label>}
             </div>
             {a.sellerIds.length>1&&<p role="alert">Este borrador tiene varios responsables. Elige uno para esta acción.</p>}
-            {a.requiresVisit&&!chosen&&<p>Selecciona un cliente de la cartera antes de publicar esta visita.</p>}
+            {!editingInitiative&&a.requiresVisit&&!chosen&&<p>Selecciona un cliente de la cartera antes de publicar esta visita.</p>}
             {a.sellerIds.some(id=>!sellers.some(s=>s.id===id))&&
               <button type="button" onClick={()=>change(()=>{
                 a.sellerIds=a.sellerIds.filter(id=>sellers.some(s=>s.id===id))
               })}>Quitar vendedores inactivos</button>}
             {!sellers.length&&<p>No hay vendedores activos disponibles.</p>}
           </div>})}
-          <button type="button" onClick={()=>change(()=>i.actions.push(activity()))}>Añadir acción</button>
+          {!editingInitiative&&<button type="button" onClick={()=>change(()=>i.actions.push(activity()))}>Añadir acción</button>}
         </article>)}
-        {!editingDetails&&<p className="plan-field-note">Guardar borrador te permite seguir editando antes de publicar.</p>}
-        <header>{!editingDetails&&<button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>}
-          <button type="button" onClick={()=>{edit(null);setExpanding(null);setError('')}}>Cancelar</button>
-          <button type="submit">{editingDetails?'Guardar cambios':'Guardar borrador'}</button>
+        {!editingDetails&&!editingInitiative&&<p className="plan-field-note">Guardar borrador te permite seguir editando antes de publicar.</p>}
+        <header>{!editingDetails&&!editingInitiative&&<button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>}
+          <button type="button" onClick={()=>{edit(null);setExpanding(null);setEditingInitiative(false);setError('')}}>Cancelar</button>
+          <button type="submit">{editingDetails||editingInitiative?'Guardar cambios':'Guardar borrador'}</button>
           {expanding&&<button type="submit" value="publish">Publicar acciones nuevas</button>}</header>
       </fieldset>
     </form>:<>
@@ -253,6 +262,12 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               {!!inReview&&<span className="initiative-review">{inReview} en revisión</span>}
               {nextDue&&<span>Próximo vencimiento {date(nextDue)}</span>}
             </span></summary>
+            {!personal&&p.published&&i.id&&<button type="button" disabled={busy} onClick={()=>{
+              setNotice('')
+              setError('')
+              setEditingInitiative(true)
+              edit({...p,initiatives:[i]})
+            }}>Editar iniciativa</button>}
             {i.actions.map((a,j)=><div className="plan-action" key={j}>
               <strong>{a.title}</strong><p>{a.deliverable}</p>
               <small>{[date(a.due),'Prioridad '+a.priority,a.client,a.plant,a.brand,a.requiresVisit?'Requiere visita':null].filter(Boolean).join(' · ')}</small>

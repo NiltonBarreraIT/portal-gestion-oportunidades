@@ -13,6 +13,8 @@ public static class ActionPlanEndpoints
     public record Initiative(string Name, Activity[] Actions, long? Id = null);
     public record Expansion(int Version, Initiative[] Initiatives);
     public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End);
+    public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
+    public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
         string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
 
@@ -43,6 +45,7 @@ public static class ActionPlanEndpoints
         group.MapPut("/{id:long}", (long id,Draft input,AppDbContext db,HttpContext ctx)=>Save(input,db,ctx,id))
             .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}/datos", UpdateDetails).AllowRoles(Board, Administrator, CommercialManager);
+        group.MapPut("/{id:long}/iniciativas/{initiativeId:long}", UpdateInitiative).AllowRoles(Board, Administrator, CommercialManager);
         group.MapPost("/{id:long}/publicar", Publish).AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}/ampliacion", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), false))
             .AllowRoles(Board, Administrator, CommercialManager);
@@ -65,13 +68,51 @@ public static class ActionPlanEndpoints
             expansion = !personal && p.ExpansionDraft != null ? JsonSerializer.Deserialize<Initiative[]>(p.ExpansionDraft) : null,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
                 i.Id,i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
-                    a.Title,a.Priority,a.Due,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
+                    a.Id,a.Title,a.Priority,a.Due,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
                         .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State})
                 })
             })
         }));
+    }
+
+    static async Task<IResult> UpdateInitiative(long id, long initiativeId, InitiativeEdit input, AppDbContext db, HttpContext ctx)
+    {
+        var plan = await db.Plans.Include(p => p.Initiatives).ThenInclude(i => i.Actions)
+            .SingleOrDefaultAsync(p => p.Id == id, ctx.RequestAborted);
+        var initiative = plan?.Initiatives.SingleOrDefault(i => i.Id == initiativeId);
+        if (plan is null || initiative is null) return Results.NotFound();
+        if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
+        var actions = initiative.Actions.ToDictionary(a => a.Id);
+        if (string.IsNullOrWhiteSpace(input.Name) || input.Actions is null ||
+            input.Actions.Any(a => a is null || string.IsNullOrWhiteSpace(a.Title) ||
+                string.IsNullOrWhiteSpace(a.Deliverable) || a.Priority is not ("Alta" or "Media" or "Baja") ||
+                a.Due < plan.Start || a.Due > plan.End) ||
+            !input.Actions.Select(a => a.Id).Order().SequenceEqual(actions.Keys.Order()))
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["actions"] = ["Revisa el nombre, la descripción, el resultado esperado y los vencimientos de las acciones."]
+            });
+
+        initiative.Name = input.Name.Trim();
+        foreach (var edit in input.Actions)
+        {
+            var action = actions[edit.Id];
+            action.Title = edit.Title.Trim();
+            action.Deliverable = edit.Deliverable.Trim();
+            action.Priority = edit.Priority;
+            action.Due = edit.Due;
+            action.Plant = edit.Plant?.Trim();
+            action.Brand = edit.Brand?.Trim();
+        }
+        plan.Version++;
+        var actor = ctx.Actor();
+        db.AuditLogs.Add(new AuditLog {
+            ActorId = actor.Id.ToString(), ActorName = actor.DisplayName, Action = "plan.initiative_updated",
+            EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
+            Details = $"Se actualizó la iniciativa «{initiative.Name}»."
+        });
+        return await Persist(plan, db, []);
     }
 
     static async Task<IResult> UpdateDetails(long id, PlanDetails input, AppDbContext db, HttpContext ctx)

@@ -132,5 +132,20 @@ public class ActionPlanTests
         Assert.Equal("Plan de Negocios Zona Sur", edited.GetProperty("name").GetString());
         Assert.Equal(originalAssignment, edited.GetProperty("initiatives")[0].GetProperty("actions")[0]
             .GetProperty("assignments")[0].GetProperty("id").GetInt64());
+        var editedInitiative = edited.GetProperty("initiatives")[0];
+        var initiativePath = path + "/iniciativas/" + editedInitiative.GetProperty("id").GetInt64();
+        var initiativeEdit = new {
+            version = edited.GetProperty("version").GetInt32(), name = "Ideas comerciales 2027",
+            actions = editedInitiative.GetProperty("actions").EnumerateArray().Select(action => new {
+                id = action.GetProperty("id").GetInt64(), title = "Inventario de equipos",
+                deliverable = "Informe actualizado", priority = "Alta", due = "2027-02-15"
+            })
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await seller.PutAsJsonAsync(initiativePath, initiativeEdit)).StatusCode);
+        (await manager.PutAsJsonAsync(initiativePath, initiativeEdit)).EnsureSuccessStatusCode();
+        var updatedVisit = await seller.GetFromJsonAsync<JsonElement>($"/api/visitas/{originalVisit.Id}");
+        var linked = updatedVisit.GetProperty("planActions")[0];
+        Assert.Equal(originalAssignment, linked.GetProperty("assignmentId").GetInt64());
+        Assert.Equal("Inventario de equipos", linked.GetProperty("title").GetString());
     }
 }
