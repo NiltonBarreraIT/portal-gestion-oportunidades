@@ -369,14 +369,45 @@ visits.MapPost("/{id:long}/anular",async(long id,DecisionRequest request,HttpCon
     if(string.IsNullOrWhiteSpace(reason)||reason.Length>2000)
         return Results.ValidationProblem(new Dictionary<string,string[]> { ["reason"]=["Explica por qué se suspendió la visita (máximo 2000 caracteres)."] });
     if(visit.Status==VisitStatus.Cancelled)return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
-    if(visit.Status is not (VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution))
+    if(visit.Status is not (VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution) &&
+        !await IsMissedVisit(db,visit,http.RequestAborted))
         return ApiProblem.Create(409,"visit_not_cancellable","La visita no se puede anular en su estado actual.");
     var now=DateTimeOffset.UtcNow;
     visit.Status=VisitStatus.Cancelled;
     visit.DecisionNote=reason;
     visit.DecidedAt=now;
+    db.VisitComments.Add(new VisitComment { VisitId=id, AuthorUserId=actor.Id, Text=reason, CreatedAt=now });
     db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="Visita anulada",EntityType="Visit",EntityId=visit.Id.ToString(),VisitId=visit.Id,Details=$"Motivo: {reason}",CreatedAt=now });
-    await db.SaveChangesAsync(http.RequestAborted);
+    try { await db.SaveChangesAsync(http.RequestAborted); }
+    catch (DbUpdateConcurrencyException) { return ApiProblem.Create(409,"visit_changed","La visita cambió. Actualiza el detalle."); }
+    return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
+});
+visits.MapPost("/{id:long}/reagendar",async(long id, RescheduleVisitRequest request,HttpContext http,AppDbContext db,VisitDetailQuery query,EventRecorder events)=>{
+    var actor = http.Actor();
+    var visit = await db.Visits.SingleOrDefaultAsync(x=>x.Id==id,http.RequestAborted);
+    if (visit is null || actor.Role != Seller || visit.SellerId != actor.Id) return Results.NotFound();
+    if (!await IsMissedVisit(db,visit,http.RequestAborted))
+        return ApiProblem.Create(409,"visit_not_reschedulable","Solo puedes reagendar una visita vencida sin inicio ni informe registrados.");
+    var now = DateTimeOffset.UtcNow;
+    if (request.StartsAt <= now || request.EndsAt <= request.StartsAt)
+        return Results.ValidationProblem(new Dictionary<string,string[]> {
+            ["startsAt"] = ["Selecciona un horario futuro y un término posterior al inicio."]
+        });
+    var previousStart = visit.StartsAt;
+    var previousEnd = visit.EndsAt;
+    visit.StartsAt = request.StartsAt.ToUniversalTime();
+    visit.EndsAt = request.EndsAt.ToUniversalTime();
+    visit.Status = VisitStatus.PendingApproval;
+    visit.SubmittedAt = now;
+    visit.ApprovedAt = null;
+    visit.ApprovedById = null;
+    visit.DecidedAt = null;
+    visit.DecisionNote = null;
+    events.Record(actor,"visit.rescheduled","Visit",id,"Visita reagendada",
+        $"El vendedor cambió el horario de {previousStart:dd/MM/yyyy HH:mm zzz}–{previousEnd:HH:mm zzz} " +
+        $"a {request.StartsAt:dd/MM/yyyy HH:mm zzz}–{request.EndsAt:HH:mm zzz} y lo envió para aprobación.","CommercialManager");
+    try { await db.SaveChangesAsync(http.RequestAborted); }
+    catch (DbUpdateConcurrencyException) { return ApiProblem.Create(409,"visit_changed","La visita cambió. Actualiza el detalle."); }
     return Results.Ok(await query.GetAsync(id,actor,http.RequestAborted));
 });
 visits.MapPost("/{visitId:long}/asistentes",async(long visitId,DirectoryAttendeeRequest request,HttpContext http,AppDbContext db,EventRecorder events)=>{
@@ -741,6 +772,15 @@ static bool CanTransition(OpportunityStage from,OpportunityStage to)
 static OpportunityDto ToOpportunityDto(Opportunity item)=>BuildOpportunityDto(item,item.Client!,item.Contact,item.Seller);
 static OpportunityDto BuildOpportunityDto(Opportunity item,Client client,Contact? contact,AppUser? seller)=>new(item.Id,item.VisitId,item.ClientId,client.TradeName??client.BusinessName,item.ContactId,contact?.FullName,contact?.Position,contact?.Email,contact?.Phone,item.SellerId,seller?.DisplayName??"Vendedor",item.Title,item.Description,item.Needs,item.EstimatedAmount,item.Priority,item.EstimatedCloseDate,item.Stage,item.NextAction,item.FollowUpAt,item.OutcomeReason,item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus,item.QuoteRequestedAt,item.QuoteLastError,item.QuoteRemoteVersion,item.QuoteRemoteChangedAt,item.QuoteStatusReason,item.QuoteUrl,item.Version,item.CreatedAt,item.UpdatedAt,item.Attachments.Select(x=>x.VisitAttachment).Where(x=>x is not null).Select(x=>new OpportunityAttachmentDto(x!.Id,x.OriginalName,x.ContentType,x.SizeBytes,x.Description)).ToList(),item.StageHistory.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Select(x=>new OpportunityStageChangeDto(x.Id,x.FromStage,x.ToStage,x.NextAction,x.FollowUpAt,x.Reason,x.ChangedBy?.DisplayName??"Usuario",x.CreatedAt)).ToList(),item.QuoteStatusHistory.OrderByDescending(x=>x.RemoteVersion).ThenByDescending(x=>x.Id).Select(x=>new QuoteStatusHistoryDto(x.Id,x.PreviousStatus,x.NewStatus,x.SourceStatus,x.Reason,x.RemoteChangedAt,x.Source,x.Result,x.ReceivedAt)).ToList());
 static IResult ClientTaxIdConflict() => ApiProblem.Create(409, "client_tax_id_conflict", "Ya existe un cliente con ese RUT.");
+static async Task<bool> IsMissedVisit(AppDbContext db, Visit visit, CancellationToken ct)
+{
+    if (visit.Status != VisitStatus.ReportPending) return false;
+    var history = await db.AuditLogs.Where(entry => entry.VisitId == visit.Id)
+        .Select(entry => entry.Action).ToListAsync(ct);
+    var hasReport = await db.VisitReports.AnyAsync(report => report.VisitId == visit.Id, ct);
+    return VisitAccess.IsMissed(visit, hasReport, history);
+}
+
 static IResult VisitNotPending() => ApiProblem.Create(409, "visit_not_pending", "La visita no está pendiente de aprobación.");
 static async Task<IResult> SaveDecision(AppDbContext db, Visit visit)
 {
@@ -828,6 +868,7 @@ record TaskRequest(string Title, DateTimeOffset? DueAt);
 record ApprovalTaskRequest(string Title, DateTimeOffset? DueAt);
 record ApprovalRequest(List<ApprovalTaskRequest> AdditionalTasks, long[]? AdditionalAssignmentIds = null);
 record DecisionRequest(string Reason);
+record RescheduleVisitRequest(DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 record ClientRequest(string TaxId, string BusinessName, string? TradeName, string? Industry, string? Address, long? OwnerSellerId);
 record ContactRequest(string FullName, string? Position, string? Email, string? Phone);
 record ManualLogin(string Email,string Password);

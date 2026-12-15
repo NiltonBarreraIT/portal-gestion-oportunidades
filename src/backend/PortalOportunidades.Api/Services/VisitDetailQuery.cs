@@ -49,7 +49,9 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var now=DateTimeOffset.UtcNow;
         var canStartVisit=sellerOwns&&(visit.Status is VisitStatus.Approved or VisitStatus.InPreparation)&&now>=visit.StartsAt&&now<visit.EndsAt;
         var canFinishVisit=sellerOwns&&visit.Status==VisitStatus.InExecution;
-        var canCancelVisit=sellerOwns&&visit.Status is VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution;
+        var canRescheduleVisit = sellerOwns && VisitAccess.IsMissed(visit, visit.Report != null, history.Select(entry => entry.Action));
+        var canCancelVisit = canRescheduleVisit || sellerOwns &&
+            visit.Status is VisitStatus.Approved or VisitStatus.InPreparation or VisitStatus.InExecution;
 
         var actions=await db.Set<VisitActionLink>().AsNoTracking().Where(l=>l.VisitId==id)
             .Select(l=>new PlanVisitItem(l.AssignmentId,l.Assignment.Action.Initiative.Plan.Id,
@@ -74,6 +76,6 @@ public sealed class VisitDetailQuery(AppDbContext db)
             visit.Attachments.OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Select(item=>new VisitAttachmentDto(item.Id,item.OriginalName,item.ContentType,item.SizeBytes,item.Description,User(item.UploadedById)??new VisitActorDto(item.UploadedById,"Usuario no disponible"),item.CreatedAt)).ToList(),
             visit.Attendees.Where(x=>x.DirectoryUser!=null).OrderBy(x=>x.DirectoryUser!.DisplayName).Select(x=>new VisitAttendeeDto(x.DirectoryUserId,x.DirectoryUser!.DisplayName,x.DirectoryUser.Email,x.DirectoryUser.Phone,x.DirectoryUser.AccessRole??x.DirectoryUser.Role)).ToList(),
             history,
-            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport,canManageAttendees,visit.Status==VisitStatus.Closed&&(sellerOwns||actor.Role is UserRole.CommercialManager or UserRole.Administrator),canStartVisit,canFinishVisit,canCancelVisit),actions);
+            new VisitCapabilitiesDto(canManageDraft, canDecide, operational && (sellerOwns || board), operational && board, operational && (sellerOwns || board), canEditReport, canEditReport, canClose, canDownloadReport,canManageAttendees,visit.Status==VisitStatus.Closed&&(sellerOwns||actor.Role is UserRole.CommercialManager or UserRole.Administrator),canStartVisit,canFinishVisit,canCancelVisit,canRescheduleVisit),actions);
     }
 }

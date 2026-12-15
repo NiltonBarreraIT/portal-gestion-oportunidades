@@ -9,6 +9,40 @@ namespace PortalOportunidades.Api.Tests;
 
 public sealed class VisitLifecycleTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missed_visit_can_be_cancelled_with_comment_or_rescheduled_for_approval(bool reschedule)
+    {
+        await using var factory = new ApiFactory();
+        var now = DateTimeOffset.UtcNow;
+        var id = await Seed(factory, now.AddHours(-2), now.AddHours(-1));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var visit = (await db.Visits.FindAsync(id))!;
+            visit.Status = VisitStatus.ReportPending;
+            db.AuditLogs.Add(new AuditLog {
+                VisitId = id, EntityId = id.ToString(), EntityType = "Visit",
+                Action = "visit.report_pending", ActorId = "system", ActorName = "Sistema"
+            });
+            await db.SaveChangesAsync();
+        }
+        using var seller = As(factory,"Seller");
+        var path = $"/api/visitas/{id}";
+        var detail = await seller.GetFromJsonAsync<System.Text.Json.JsonElement>(path);
+        Assert.True(detail.GetProperty("capabilities").GetProperty("canRescheduleVisit").GetBoolean());
+        var response = reschedule
+            ? await seller.PostAsJsonAsync(path + "/reagendar", new { startsAt = now.AddDays(1), endsAt = now.AddDays(1).AddHours(1) })
+            : await seller.PostAsJsonAsync(path + "/anular", new { reason = "El cliente no pudo asistir." });
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal(id, result.GetProperty("id").GetInt64());
+        Assert.Equal((int)(reschedule ? VisitStatus.PendingApproval : VisitStatus.Cancelled), result.GetProperty("status").GetInt32());
+        if (!reschedule)
+            Assert.Equal("El cliente no pudo asistir.", result.GetProperty("comments")[0].GetProperty("text").GetString());
+    }
+
     [Fact]
     public async Task Assigned_seller_can_start_and_finish_visit_explicitly()
     {

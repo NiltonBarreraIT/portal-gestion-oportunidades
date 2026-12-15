@@ -4,6 +4,11 @@ namespace PortalOportunidades.Api.Security;
 
 public static class VisitAccess
 {
+    public static bool IsMissed(Visit visit, bool hasReport, IEnumerable<string> history) =>
+        visit.Status == VisitStatus.ReportPending && !hasReport &&
+        history.Contains("visit.report_pending") &&
+        !history.Any(action => action is "visit.execution_started" or "visit.execution_finished");
+
     public static IQueryable<Visit> ScopeToActor(this IQueryable<Visit> query, CurrentActor actor) =>
         actor.Role is UserRole.CommercialManager or UserRole.Administrator or UserRole.Board
             ? query

@@ -132,6 +132,23 @@ test("an approved visit shows its start time and can be cancelled before the sta
   expect(screen.queryByRole("button", { name: "Finalizar visita" })).not.toBeInTheDocument();
 });
 
+test("offers cancellation, rescheduling and the report for a missed visit", async () => {
+  vi.spyOn(visitApi, "getDetail").mockResolvedValue({
+    ...detail,
+    status: "ReportPending",
+    capabilities: { ...detail.capabilities, canClose: true, canCancelVisit: true, canRescheduleVisit: true },
+  });
+  const user = userEvent.setup();
+  render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Completar informe" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Salir" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Reagendar visita" }));
+  expect(screen.getByLabelText("Fecha de inicio")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Volver", exact: true }));
+  await user.click(screen.getByRole("button", { name: "Anular visita" }));
+  expect(screen.getByRole("button", { name: "Confirmar anulación" })).toBeDisabled();
+});
+
 test("shows the guided closure when the scheduled time passed and the seller can close", async () => {
   vi.spyOn(visitApi, "getDetail").mockResolvedValue({
     ...detail,

@@ -147,6 +147,7 @@ export default function VisitDetailModal({
     [busy, setBusy] = useState("");
   const [cancelOpen,setCancelOpen]=useState(false),
     [cancelReason,setCancelReason]=useState("");
+  const [reschedule,setReschedule]=useState<{start:string;end:string}|null>(null);
   const [report, setReport] = useState<VisitReportInput>(emptyReport),
     [fieldTask, setFieldTask] = useState(""),
     [attachmentFiles, setAttachmentFiles] = useState<File[]>([]),
@@ -332,7 +333,23 @@ export default function VisitDetailModal({
       const value=await visitApi.cancel(visitId,reason)
       setDetail({...value,attendees:value.attendees??[]})
       setCancelOpen(false);setCancelReason("")
-      setNotice("La visita fue anulada y el motivo quedó registrado en el historial.")
+      setSections(current=>({...current,comments:true}))
+      setNotice("Visita anulada. La justificación quedó en Comentarios generales.")
+    }catch(errorValue){await recover(errorValue)}finally{setBusy("")}
+  }
+  const saveSchedule=async()=>{
+    if(!reschedule||busy)return
+    const start=followUpUtc(reschedule.start), end=followUpUtc(reschedule.end)
+    if(!start||!end||Date.parse(start)<=Date.now()||Date.parse(end)<=Date.parse(start)){
+      setError("Selecciona un horario futuro y un término posterior al inicio.")
+      return
+    }
+    setBusy("reschedule");setError("");setNotice("")
+    try{
+      const value=await visitApi.reschedule(visitId,start,end)
+      setDetail({...value,attendees:value.attendees??[]})
+      setReschedule(null)
+      setNotice("Visita reagendada y enviada para aprobación.")
     }catch(errorValue){await recover(errorValue)}finally{setBusy("")}
   }
   const updateTask = async (task: VisitTaskDetail, status: string) => {
@@ -813,7 +830,9 @@ export default function VisitDetailModal({
             >
               {!closureOpen && <section className="visit-guidance" aria-label="Siguiente paso">
                 <strong id="visit-next-step">{startHint || (reachedDeadline
-                  ? "El horario programado terminó y la visita pasó a Informe pendiente. Completa el informe para cerrarla."
+                  ? detail.capabilities.canRescheduleVisit
+                    ? "El horario terminó sin un inicio registrado. Si la visita se realizó, completa el informe. También puedes anularla o reagendarla."
+                    : "El horario programado terminó y la visita pasó a Informe pendiente. Completa el informe para cerrarla."
                   : guidance?.info)}</strong>
                 {detail.decisionNote && <p>{detail.decisionNote}</p>}
               </section>}
@@ -1649,7 +1668,7 @@ export default function VisitDetailModal({
             <div>
               <small>Suspensión de visita</small>
               <h3 id="visit-cancel-title">Anular visita</h3>
-              <p>La visita quedará cancelada y no podrá iniciarse ni finalizarse. El motivo quedará visible en su historial.</p>
+              <p>La justificación quedará en Comentarios generales y en el historial de la visita.</p>
             </div>
             <label>
               Motivo de la suspensión
@@ -1659,6 +1678,19 @@ export default function VisitDetailModal({
             <div className="visit-cancel-actions">
               <button type="button" className="secondary" disabled={busy==="cancel"} onClick={()=>{setCancelOpen(false);setCancelReason("");setError("")}}>Volver</button>
               <button type="button" className="danger-button" disabled={busy==="cancel"||!cancelReason.trim()} onClick={()=>void cancelVisit()}>{busy==="cancel"?"Anulando…":"Confirmar anulación"}</button>
+            </div>
+          </section>
+        )}
+        {reschedule && detail?.capabilities.canRescheduleVisit && (
+          <section className="visit-cancel-panel" aria-label="Reagendar visita">
+            <div><h3>Reagendar visita</h3><p>Selecciona el nuevo horario para volver a enviarla a aprobación.</p></div>
+            <div>
+              <DateTime24 label="Fecha de inicio" value={reschedule.start} onValue={start=>setReschedule({...reschedule,start})}/>
+              <DateTime24 label="Fecha de término" value={reschedule.end} onValue={end=>setReschedule({...reschedule,end})}/>
+            </div>
+            <div className="visit-cancel-actions">
+              <button type="button" className="secondary" disabled={!!busy} onClick={()=>{setReschedule(null);setError("")}}>Volver</button>
+              <button type="button" disabled={!!busy} onClick={()=>void saveSchedule()}>Enviar para aprobación</button>
             </div>
           </section>
         )}
@@ -1725,10 +1757,15 @@ export default function VisitDetailModal({
                     {busy==="finish"?"Finalizando…":guidance?.action}
                   </button>
                 )}
-                {detail?.capabilities.canCancelVisit && !cancelOpen && (
+                {detail?.capabilities.canCancelVisit && !cancelOpen && !reschedule && (
                   <button type="button" className="danger-button" disabled={Boolean(busy)} onClick={()=>{setError("");setNotice("");setCancelOpen(true)}}>
                     Anular visita
                   </button>
+                )}
+                {detail?.capabilities.canRescheduleVisit && !cancelOpen && !reschedule && (
+                  <button type="button" className="secondary" disabled={Boolean(busy)} onClick={()=>{
+                    setError("");setNotice("");setReschedule({start:"",end:""})
+                  }}>Reagendar visita</button>
                 )}
                 <button type="button" className="secondary" onClick={onClose}>
                   {detail?.capabilities.canCreateOpportunity && links==="ready" && !opportunities.length ? "Finalizar sin oportunidad" : "Salir"}
@@ -1737,7 +1774,7 @@ export default function VisitDetailModal({
                   <button
                     type="button"
                     className="close-visit-action"
-                    disabled={Boolean(busy)}
+                    disabled={Boolean(busy)||cancelOpen||!!reschedule}
                     onClick={() => onEditPlanning(detail)}
                   >
                     {guidance?.action}

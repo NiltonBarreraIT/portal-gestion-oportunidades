@@ -108,7 +108,7 @@ export type VisitClosureInput = VisitReportInput & { actionResults?:{assignmentI
 export type VisitClosureResult = { visitId:number; status:string; closedAt:string }
 export type VisitAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null; uploadedBy:VisitActor; createdAt:string }
 export type VisitAttendee = { id:number; displayName:string; email:string; phone?:string|null; role?:string|null }
-export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean; canManageAttendees:boolean; canCreateOpportunity:boolean; canStartVisit:boolean; canFinishVisit:boolean; canCancelVisit:boolean }
+export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean; canManageAttendees:boolean; canCreateOpportunity:boolean; canStartVisit:boolean; canFinishVisit:boolean; canCancelVisit:boolean; canRescheduleVisit?:boolean }
 export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
 export type VisitDetail = { planActions?:PlanVisitItem[]; id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; attendees:VisitAttendee[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
 export type TaskMutationPayload = { id:number; status:string; version:number; visitStatus:string }
@@ -280,6 +280,8 @@ export const visitApi = {
   start: (id:number) => request<VisitDetail>(`/visitas/${id}/iniciar`,{method:'POST'}),
   finish: (id:number) => request<VisitDetail>(`/visitas/${id}/finalizar`,{method:'POST'}),
   cancel: (id:number,reason:string) => request<VisitDetail>(`/visitas/${id}/anular`,{method:'POST',body:JSON.stringify({reason})}),
+  reschedule: (id:number,startsAt:string,endsAt:string) => request<VisitDetail>(
+    `/visitas/${id}/reagendar`,{method:'POST',body:JSON.stringify({startsAt,endsAt})}),
   create: (data:VisitInput, key?:string) => request<Visit>('/visitas',{method:'POST',headers:key?{'Idempotency-Key':key}:undefined,body:JSON.stringify(visitPayload(data))}),
   update: (id:number,data:VisitInput) => request<Visit>(`/visitas/${id}`,{method:'PUT',body:JSON.stringify(visitPayload(data))}),
   send: (id:number) => request<Visit>(`/visitas/${id}/enviar`,{method:'POST'}),
