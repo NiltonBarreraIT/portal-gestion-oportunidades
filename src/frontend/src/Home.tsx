@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { homeApi, type HomeData, type HomeGroup } from "./api";
 import type { AppRole } from "./access";
 import "./Home.css";
+import PlanTask from "./PlanTask";
 
 const date = new Intl.DateTimeFormat("es-CL", {
   timeZone: "America/Santiago",
@@ -28,6 +29,7 @@ export default function Home({ role, refresh, review, open }: Props) {
   const admin = role === "Administrator";
   const board = role === "Board";
   const [seller, setSeller] = useState("");
+  const [assignment,select]=useState<number>();
   const [period, setPeriod] = useState("all");
   const [paging, setPaging] = useState({ section: "", page: 0 });
   const [retry, setRetry] = useState(0);
@@ -102,10 +104,10 @@ export default function Home({ role, refresh, review, open }: Props) {
           <div className="home-row" key={i}>
             <div>
               <small>
-                {row.date ? stamp(row.date) : "Sin vencimiento"}
+                {row.date && row.planName ? new Date(row.date).toLocaleDateString("es-CL",{timeZone:"America/Santiago"}) : row.date ? stamp(row.date) : "Sin vencimiento"}
                 {row.seller && role !== "Seller" && " · " + row.seller}
               </small>
-              <strong>{row.client}</strong>
+              <strong>{row.planName ? [row.planName,row.client,"Prioridad "+row.priority].filter(Boolean).join(" · ") : row.client}</strong>
               <span>{row.title}</span>
               {row.visitStatus != null && (
                 <small>{guide(row.visitStatus).label}</small>
@@ -113,10 +115,10 @@ export default function Home({ role, refresh, review, open }: Props) {
             </div>
             <button
               onClick={() =>
-                row.taskId ? open(key, row.id, row.taskId) : open(key, row.id)
+                row.planName ? select(row.id) : row.taskId ? open(key, row.id, row.taskId) : open(key, row.id)
               }
             >
-              {action}
+              {row.planName?"Ver acción":action}
             </button>
           </div>
         ))}
@@ -145,6 +147,10 @@ export default function Home({ role, refresh, review, open }: Props) {
   const work = data?.groups.filter((g) => g.key !== "agenda");
   return (
     <div className="home">
+      {assignment && <PlanTask id={assignment} personal={role==="Seller"} close={saved=>{
+        select(undefined);
+        if(saved)setRetry(n=>n+1);
+      }}/>}
       {(manager || admin) && (
         <div className="home-tools">
           <button className="primary" onClick={review}>

@@ -1,0 +1,15 @@
+.commercial-plans {max-width:1100px;margin:auto;padding:clamp(12px,2vw,28px);overflow-wrap:anywhere}
+.commercial-plans header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.commercial-plans :is(h2,h3) {margin:0}
+.commercial-plans fieldset {border:none;padding:0;margin:0;min-width:0}
+.commercial-plans article {background:white;border:1px solid #d9e2ed;border-radius:14px;padding:20px;margin:18px 0}
+.commercial-plans .plan-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:14px;align-items:center}
+.commercial-plans label {font-size:14px;font-weight:500}
+.commercial-plans :is(input:not([type=checkbox]),select) {display:block;width:100%;box-sizing:border-box;background:white;color:#18324c;border:1px solid #b7c7d8;border-radius:8px;padding:9px;margin-top:6px}
+.commercial-plans input[type=checkbox] {width:16px;height:16px;vertical-align:middle}
+.commercial-plans button {cursor:pointer;border:1px solid #bdccda;background:white;color:#174970;border-radius:8px;padding:9px 15px;font-weight:600}
+.commercial-plans header button:last-child:not([type=button]) {background:#155785;color:white}
+.commercial-plans button:disabled {opacity:.55;cursor:default}
+.commercial-plans .plan-action {background:#f4f8fb;border-left:3px solid #39849e;padding:16px;margin:12px 0}
+.commercial-plans summary {cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid #dce4ec}
+.commercial-plans [role=alert] {color:#a32821}

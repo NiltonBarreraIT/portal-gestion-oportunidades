@@ -1,6 +1,7 @@
 import { Time24 } from "./Time24";
 import {useDialogFocus} from "./useDialogFocus";
 import "./VisitPlan.css";
+import VisitActionPicker from "./VisitActionPicker";
 import { AccountKey } from "./accountKey";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -50,6 +51,9 @@ export default function VisitModal({
   const visitStart = visit ? toChileFormParts(visit.startsAt) : null,
     visitEnd = visit ? toChileFormParts(visit.endsAt) : null;
   const delegated = role !== null && role !== "Seller";
+  const [planId,choosePlan]=useState<number>();
+  const [assignmentIds,setAssignments]=useState<number[]>(()=>visit?.assignmentIds ??
+    (visit?.planActions??visit?.planLinks??[]).map(link=>link.assignmentId));
   const [clients, setClients] = useState<Client[]>([]),
     [clientQuery, setClientQuery] = useState(
       initialClient ||
@@ -110,6 +114,8 @@ export default function VisitModal({
   const alert = useRef<HTMLDivElement>(null);
   const initialMatch = useRef(Boolean(initialClient && !visit));
   const snapshot = {
+    planId,
+    assignmentIds,
     step,
     contactDraft,
     showContactForm,
@@ -176,6 +182,8 @@ export default function VisitModal({
     if (recovery.contactDraft) setContactDraft(recovery.contactDraft);
     setShowContactForm(Boolean(recovery.showContactForm));
     setSellerId(recovery.sellerId);
+    setAssignments(recovery.assignmentIds??[]);
+    choosePlan(recovery.planId);
     setClientId(recovery.clientId);
     setClientQuery(recovery.clientQuery);
     setContactId(recovery.contactId);
@@ -287,6 +295,7 @@ export default function VisitModal({
     initialMatch.current = false;
     setInvalid(undefined);
     setError("");
+    if(client.id!==clientId){setAssignments([]);choosePlan(undefined)}
     setClientId(client.id);
     setClientQuery(client.tradeName || client.businessName);
     setContactId(0);
@@ -333,6 +342,7 @@ export default function VisitModal({
     setTaskText("");
   };
   const payload = (): VisitInput => ({
+    ...(role!=="Administrator" && (assignmentIds.length || visit || savedDraft!==undefined) ? {assignmentIds} : {}),
     ...(delegated ? { sellerId } : {}),
     clientId,
     contactId: contactId || null,
@@ -423,6 +433,8 @@ export default function VisitModal({
         "location",
       );
     if (through === 1) return true;
+    if(planId && !assignmentIds.length)
+      return fail(2,"Marca al menos una acción o elige «Sin plan de acción».");
     if (!objective.trim())
       return fail(2, "Escribe qué esperas lograr en la visita.", "objective");
     if (taskText.trim() || attendeeChoice)
@@ -602,6 +614,8 @@ export default function VisitModal({
                             value={sellerId}
                             onChange={(e) => {
                               setSellerId(Number(e.target.value));
+                              choosePlan(undefined);
+                              setAssignments([]);
                               setClients([]);
                               setClientId(0);
                               setContactId(0);
@@ -645,6 +659,8 @@ export default function VisitModal({
                               onChange={(e) => {
                                 initialMatch.current = false;
                                 setClientQuery(e.target.value);
+                                choosePlan(undefined);
+                                setAssignments([]);
                                 setClientId(0);
                                 setContactId(0);
                                 setShowContactForm(false);
@@ -928,6 +944,10 @@ export default function VisitModal({
                       </label>
                       {warning("objective")}
                     </div>
+                    {role!=="Administrator"&&clientId>0&&<VisitActionPicker
+                      selected={planId} choose={choosePlan}
+                      key={sellerId+"-"+clientId} clientId={clientId}
+                      sellerId={delegated?sellerId:undefined} ids={assignmentIds} change={setAssignments}/>}
                     <details
                       className="plan-extra"
                       open={Boolean(

@@ -8,7 +8,11 @@ namespace PortalOportunidades.Api.Services;
 public static class HomeQuery
 {
     private static readonly TimeZoneInfo Chile = TimeZoneInfo.FindSystemTimeZoneById("America/Santiago");
-    private record Row(long Id, string Client, string Title, DateTimeOffset? Date, string? Seller, long? TaskId, VisitStatus? VisitStatus);
+    private record Row(long Id, string Client, string Title, DateTimeOffset? Date, string? Seller, long? TaskId, VisitStatus? VisitStatus)
+    {
+        public string? PlanName { get; init; }
+        public string? Priority { get; init; }
+    }
     private record Section(string Key, int Total, int Page, List<Row> Rows, int? Previous = null);
 
     public static async Task<IResult> Get(HttpContext http, AppDbContext db, long? sellerId,
@@ -64,17 +68,25 @@ public static class HomeQuery
             return Results.Ok(new { groups, directory, quotes });
         }
         var manager = actor.Role == UserRole.CommercialManager;
-        var sellers = manager ? await db.Users.Where(u => db.Visits.Any(v => v.SellerId == u.Id))
+        var assignments=AssignmentTasks.Visible(db,actor);
+        var sellers = manager ? await db.Users.Where(u => db.Visits.Any(v => v.SellerId == u.Id)
+            || assignments.Any(s=>s.SellerId==u.Id))
             .OrderBy(u => u.DisplayName).Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct) : null;
         var agenda = visits.Where(v => v.SellerId == actor.Id || v.Attendees.Any(a => a.DirectoryUser!.AppUserId == actor.Id));
         if (manager)
         {
-            if (sellerId.HasValue) visits = visits.Where(v => v.SellerId == sellerId.Value);
+            if (sellerId.HasValue) {
+                visits = visits.Where(v => v.SellerId == sellerId.Value);
+                assignments=assignments.Where(s=>s.SellerId==sellerId.Value);
+            }
             if (period is "today" or "month")
             {
                 var first = period == "today" ? Start(today) : from;
                 var end = period == "today" ? Start(today.AddDays(1)) : until;
                 visits = visits.Where(v => v.StartsAt >= first && v.StartsAt < end);
+                var begin=DateOnly.FromDateTime(period=="today"?today:month);
+                var limit=period=="today"?begin.AddDays(1):begin.AddMonths(1);
+                assignments=assignments.Where(s=>s.Action.Due>=begin && s.Action.Due<limit);
             }
             await Add("review", Schedule(visits.Where(v => v.Status == VisitStatus.PendingApproval)));
         }
@@ -86,10 +98,11 @@ public static class HomeQuery
         }
         await Add("reports", Schedule(visits.Where(v => v.Status == VisitStatus.ReportPending)));
         var tasks = TaskListQuery.Pending(db, visits, actor);
-        if (manager) tasks = tasks.Where(t => t.DueAt < now);
-        await Add("tasks", tasks.OrderBy(t => t.DueAt == null).ThenBy(t => t.DueAt).ThenBy(t => t.Id)
-            .Select(t => new Row(t.VisitId, t.Visit!.Client!.BusinessName, t.Title, t.DueAt,
-                db.Users.Where(u => u.Id == t.AssigneeId).Select(u => u.DisplayName).FirstOrDefault(), t.Id, null)));
+        var work=await TaskListQuery.Merge(db,tasks,assignments,manager?"overdue":"all",
+            section=="tasks"?page:0,size,now,ct);
+        groups.Add(new("tasks",work.Total,work.Page,work.Rows.Select(t=>
+            new Row(t.VisitId??t.Id,t.Client,t.Title,t.DueAt,t.Assignee,t.VisitId==null?null:t.Id,null)
+                {PlanName=t.PlanName,Priority=t.Priority}).ToList()));
         await Add("agenda", Schedule(agenda.Where(v => (v.EndsAt > now &&
             (v.Status == VisitStatus.Approved || v.Status == VisitStatus.InPreparation)) || v.Status == VisitStatus.InExecution)));
         return Results.Ok(new { groups, sellers });

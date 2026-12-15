@@ -18,6 +18,16 @@ export async function buildVisitReportPdf(detail:VisitDetail,loadAttachment?:(id
  write(`Asistentes: ${detail.attendees.length?detail.attendees.map(item=>item.displayName).join(', '):'Sin asistentes registrados'}`)
  section('Planificación');write(`Objetivo: ${detail.objective}`);write(`Actividades planificadas: ${detail.plannedActivities||'Sin actividades adicionales.'}`)
  section('Informe de visita');write(`Resumen: ${detail.report?.summary||'Sin información.'}`);write(`Actividades realizadas: ${detail.report?.activitiesPerformed||'Sin información.'}`);write(`Necesidades detectadas: ${detail.report?.needs||'Sin información.'}`);write(`Acuerdos: ${detail.report?.agreements||'Sin información.'}`);write(`Próximos pasos: ${detail.report?.nextSteps||'Sin información.'}`);write(`Observaciones: ${detail.report?.observations||'Sin información.'}`)
+ if(detail.planActions?.length){
+   section('Plan de acción · '+detail.planActions[0].planName)
+   for(const action of detail.planActions){
+     write(action.title,11,true)
+     write(action.resultProgress==null?'Sin resultado en esta visita':action.resultProgress===0?'Pendiente':action.resultProgress+' % de avance acumulado')
+     if(action.comment)write(action.comment)
+     const evidence=detail.attachments.find(file=>file.id===action.attachmentId)
+     if(evidence)write('Evidencia · '+evidence.originalName)
+   }
+ }
  section('Resolución de tareas');
  if(!detail.tasks.length)write('No se registraron tareas.');
  for(const task of detail.tasks){ensure(18);write(task.title,11,true);write(`Resultado: ${resolutionLabel[String(task.status)]||String(task.status)}`,10,false,3);if(task.resolutionNote)write(`Justificación: ${task.resolutionNote}`,10,false,3);if(task.followUpTask)write(`Seguimiento: ${task.followUpTask.title}${task.followUpTask.dueAt?` · ${chileDate.format(new Date(task.followUpTask.dueAt))}`:''}`,10,false,3)}

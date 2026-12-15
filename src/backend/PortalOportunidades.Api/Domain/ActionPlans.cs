@@ -1,0 +1,70 @@
+namespace PortalOportunidades.Api.Domain;
+
+public sealed class CommercialPlan
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Zone { get; set; } = "";
+    public string Objective { get; set; } = "";
+    public string Indicator { get; set; } = "";
+    public DateOnly Start { get; set; }
+    public DateOnly End { get; set; }
+    public long CreatedById { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public int Version { get; set; }
+    public bool Published { get; set; }
+    public List<PlanInitiative> Initiatives { get; set; } = [];
+}
+public sealed class PlanInitiative
+{
+    public CommercialPlan Plan { get; set; } = null!;
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    public List<PlanAction> Actions { get; set; } = [];
+}
+public sealed class PlanAction
+{
+    public PlanInitiative Initiative { get; set; } = null!;
+    public long Id { get; set; }
+    public string Title { get; set; } = "";
+    public string Deliverable { get; set; } = "";
+    public string Priority { get; set; } = "";
+    public DateOnly Due { get; set; }
+    public bool RequiresVisit { get; set; }
+    public string? Brand { get; set; }
+    public string? Client { get; set; }
+    public string? Plant { get; set; }
+    public List<PlanAssignment> Assignments { get; set; } = [];
+}
+public sealed class PlanAssignment
+{
+    public PlanAction Action { get; set; } = null!;
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public int Revision { get; set; }
+    public int Progress { get; set; }
+    public List<AssignmentEntry> Entries { get; set; } = [];
+    public long Id { get; set; }
+    public long PlanActionId { get; set; }
+    public long SellerId { get; set; }
+}
+
+public sealed class AssignmentEntry
+{
+    public long? VisitId { get; set; }
+    public long Id { get; set; }
+    public long PlanAssignmentId { get; set; }
+    public int Progress { get; set; }
+    public string Comment { get; set; } = "";
+    public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class VisitActionLink
+{
+    public long VisitId { get; set; }
+    public long AssignmentId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PlanAssignment Assignment { get; set; } = null!;
+    public int? Progress { get; set; }
+    public string? Comment { get; set; }
+    public long? AttachmentId { get; set; }
+}

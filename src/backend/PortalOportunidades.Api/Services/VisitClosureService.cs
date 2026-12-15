@@ -56,6 +56,7 @@ public sealed class VisitClosureService(AppDbContext db, IdempotencyService idem
         if (errors.Count > 0) throw new ClosureRejectedException(ClosureError.Invalid, errors);
 
         var resolutions = request.Resolutions!.ToDictionary(x => x.TaskId);
+        await VisitActions.Resolve(db,visit,request.ActionResults,token);
         if (visit.Tasks.Any(task => resolutions[task.Id].Version != task.Version))
             throw new ClosureRejectedException(ClosureError.Conflict);
 

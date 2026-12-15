@@ -3,7 +3,16 @@ using PortalOportunidades.Api.Domain;
 namespace PortalOportunidades.Api.Data;
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options) {
     public DbSet<AppUser> Users => Set<AppUser>(); public DbSet<DirectoryUser> DirectoryUsers => Set<DirectoryUser>(); public DbSet<Client> Clients => Set<Client>(); public DbSet<Contact> Contacts => Set<Contact>(); public DbSet<ClientPortfolio> ClientPortfolios => Set<ClientPortfolio>(); public DbSet<Visit> Visits => Set<Visit>(); public DbSet<VisitAttendee> VisitAttendees => Set<VisitAttendee>(); public DbSet<VisitReport> VisitReports => Set<VisitReport>(); public DbSet<VisitAttachment> VisitAttachments => Set<VisitAttachment>(); public DbSet<VisitTask> VisitTasks => Set<VisitTask>(); public DbSet<VisitTaskComment> VisitTaskComments => Set<VisitTaskComment>(); public DbSet<VisitComment> VisitComments => Set<VisitComment>(); public DbSet<Opportunity> Opportunities => Set<Opportunity>(); public DbSet<OpportunityAttachment> OpportunityAttachments => Set<OpportunityAttachment>(); public DbSet<OpportunityStageChange> OpportunityStageHistory => Set<OpportunityStageChange>(); public DbSet<QuoteStatusSyncEvent> QuoteStatusSyncEvents => Set<QuoteStatusSyncEvent>(); public DbSet<IntegrationOutbox> IntegrationOutbox => Set<IntegrationOutbox>(); public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>(); public DbSet<Notification> Notifications => Set<Notification>(); public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>(); public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<CommercialPlan> Plans => Set<CommercialPlan>();
     protected override void OnModelCreating(ModelBuilder m) {
+        m.Entity<VisitActionLink>().HasKey(l=>new {l.VisitId,l.AssignmentId});
+        m.Entity<VisitActionLink>().HasOne(l=>l.Assignment).WithMany().HasForeignKey(l=>l.AssignmentId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<VisitActionLink>().HasOne<VisitAttachment>().WithMany().HasForeignKey(l=>l.AttachmentId).OnDelete(DeleteBehavior.SetNull);
+        m.Entity<CommercialPlan>().HasMany(p => p.Initiatives).WithOne(i=>i.Plan).HasForeignKey("PlanId").IsRequired();
+        m.Entity<PlanInitiative>().HasMany(i => i.Actions).WithOne(a=>a.Initiative).HasForeignKey("InitiativeId").IsRequired();
+        m.Entity<PlanAction>().HasMany(a => a.Assignments).WithOne(s=>s.Action).HasForeignKey(a => a.PlanActionId);
+        m.Entity<PlanAssignment>().HasIndex(a => new { a.PlanActionId, a.SellerId }).IsUnique();
+        m.Entity<PlanAssignment>().HasOne<AppUser>().WithMany().HasForeignKey(a => a.SellerId).OnDelete(DeleteBehavior.Restrict);
         m.HasDefaultSchema("commercial");
         m.Entity<AppUser>(e => { e.ToTable("users"); e.HasIndex(x => x.EntraObjectId).IsUnique(); e.HasIndex(x => x.Email).IsUnique(); });
         m.Entity<DirectoryUser>(e => { e.ToTable("directory_users"); e.HasIndex(x=>x.ExternalId).IsUnique(); e.HasIndex(x=>x.Email); e.HasIndex(x=>new{x.IsActive,x.DisplayName}); e.HasIndex(x=>x.AppUserId); e.HasOne(x=>x.AppUser).WithMany().HasForeignKey(x=>x.AppUserId).OnDelete(DeleteBehavior.SetNull); });

@@ -25,8 +25,10 @@ import type { AppPage, AppRole } from "./access";
 
 import Home from "./Home";
 import TasksPage from "./TasksPage";
+import ActionPlansPage from "./ActionPlansPage";
 
 const sectionIcons: Record<AppPage, string> = {
+  "Planes de acción": "M5 3H19V21H5Z M8 8H16 M8 13L11 16 16 11",
   Inicio: "M3 10 12 3 21 10V21H15V14H9V21H3Z",
   Calendario: "M3 5H21V21H3Z M7 3V7 M17 3V7 M3 10H21 M7 15H10",
   Clientes:
@@ -313,6 +315,8 @@ function Workspace() {
               setNavigation((current) => ({ ...current, opportunityId: id }))
             }
           />
+        ) : active === "Planes de acción" ? (
+          <ActionPlansPage key={role} personal={role === "Seller"} />
         ) : active === "Tareas" ? (
           <TasksPage
             key={role}

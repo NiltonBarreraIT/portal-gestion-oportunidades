@@ -1,0 +1,13 @@
+.assignment-backdrop{position:fixed;inset:0;z-index:1200;background:#102e29a6;display:grid;place-items:center;padding:16px}
+.assignment-panel{width:min(100%,560px);max-height:90dvh;overflow:auto;box-sizing:border-box;background:white;color:var(--ink);padding:24px;border-radius:16px;overflow-wrap:anywhere}
+.assignment-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;color:var(--green)}
+.assignment-panel button{background:white;color:var(--green);border:1px solid #9dbbb3;padding:10px 16px;border-radius:8px;cursor:pointer}
+.assignment-panel button[type=submit]{background:var(--green);color:white}
+.assignment-panel button:disabled{opacity:.55;cursor:default}
+.assignment-panel form{padding:16px;background:var(--mint);border-radius:10px;margin-top:14px}
+.assignment-panel label{display:block;font-weight:600}
+.assignment-panel :is(input,textarea,progress){display:block;box-sizing:border-box;width:100%;margin:6px 0 14px;accent-color:var(--green)}
+.assignment-panel :is(input,textarea){border:1px solid #9dbbb3;border-radius:8px;padding:10px;font:inherit;font-weight:400}
+.assignment-panel textarea{min-height:86px;resize:vertical}
+.assignment-panel article{border-top:1px solid #d6e6e0;padding-top:12px;white-space:pre-wrap}
+.assignment-panel [role=alert]{color:#a32821}

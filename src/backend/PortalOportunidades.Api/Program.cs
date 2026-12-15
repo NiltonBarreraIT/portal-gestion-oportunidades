@@ -224,8 +224,11 @@ app.MapPost("/api/auth/change-initial-password",async(InitialPasswordChange requ
 });
 app.MapPost("/api/auth/logout",async(HttpContext http)=>{await http.SignOutAsync("PortalSession");return Results.NoContent();});
 var secured = app.MapGroup("/api").RequireActiveActor();
+secured.MapActionPlans();
 secured.MapGet("/inicio", HomeQuery.Get);
 secured.MapGet("/tareas", TaskListQuery.Get);
+secured.MapGet("/tareas/planes/{id:long}", AssignmentTasks.Detail).AllowRoles(Seller,CommercialManager,Board);
+secured.MapPost("/tareas/planes/{id:long}", AssignmentTasks.Save).AllowRoles(Seller);
 secured.MapGet("/me", IResult (HttpContext http) => {
     var actor = http.Actor();
     return Results.Ok(new { id = actor.Id, name = actor.DisplayName, roles = new[] { actor.Role.ToString() } });
@@ -316,10 +319,16 @@ clients.MapDelete("/{clientId:long}/contactos/{id:long}", async (long clientId, 
 var visits = secured.MapGroup("/visitas").AllowRoles(Seller, CommercialManager, Administrator, Board);
 visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status) => {
     var actor = http.Actor();
-    var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).Include(x=>x.Attendees).AsQueryable();
+    var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(v=>v.PlanLinks).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).Include(x=>x.Attendees).AsQueryable();
     if(status.HasValue)query=query.Where(x=>x.Status==status.Value);
     return Results.Ok(await query.OrderBy(x=>x.StartsAt).ToListAsync());
 });
+visits.MapGet("/acciones",async(long clientId,long? sellerId,HttpContext http,AppDbContext db)=>{
+    var actor=http.Actor();
+    var owner=actor.Role==Seller?actor.Id:sellerId.GetValueOrDefault();
+    if(owner<=0 || !await CanSellerUseClientAsync(clientId,owner,db))return Results.NotFound();
+    return Results.Ok(await VisitActions.Options(db,owner,clientId));
+}).AllowRoles(Seller,Board,CommercialManager);
 visits.MapGet("/{id:long}", async (long id, HttpContext http, VisitDetailQuery query) => {
     var visit = await query.GetAsync(id, http.Actor(), http.RequestAborted);
     return visit is null ? Results.NotFound() : Results.Ok(visit);
@@ -474,6 +483,8 @@ planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDb
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
     errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
     var visit = new Visit { ClientId = request.ClientId, ContactId = request.ContactId, SellerId = sellerId, CreatedById = actor.Id, StartsAt = request.StartsAt.ToUniversalTime(), EndsAt = request.EndsAt.ToUniversalTime(), Location = request.Location.Trim(), Objective = request.Objective.Trim(), PlannedActivities = request.PlannedActivities.Trim() };
+    if(!await VisitActions.SetLinks(db,visit,sellerId,request.ClientId,request.AssignmentIds,actor))
+        return Results.ValidationProblem(new Dictionary<string,string[]> { ["assignmentIds"]=["Selecciona acciones pendientes de un mismo plan para este vendedor y cliente."] });
     foreach(var attendeeId in request.AttendeeIds?.Distinct()??[])visit.Attendees.Add(new VisitAttendee { DirectoryUserId=attendeeId,AddedById=actor.Id });
     foreach (var item in request.Tasks) visit.Tasks.Add(new VisitTask { Title = item.Title.Trim(), AssigneeId = sellerId, CreatedById = actor.Id, DueAt = item.DueAt?.ToUniversalTime() });
     var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
@@ -493,7 +504,7 @@ planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDb
                 return new IdempotentResource<long>(visit.Id, visit.Id, null);
             }, record => record.ResourceId, http.RequestAborted);
         if (!result.Replayed) return Results.Created($"/api/visitas/{visit.Id}", visit);
-        var original = await db.Visits.AsNoTracking().Include(v => v.Tasks).Include(v => v.Attendees)
+        var original = await db.Visits.AsNoTracking().Include(v=>v.PlanLinks).Include(v => v.Tasks).Include(v => v.Attendees)
             .SingleOrDefaultAsync(v => v.Id == result.Value && v.CreatedById == actor.Id);
         if (original is null) return Results.NotFound();
         return Results.Ok(original);
@@ -505,12 +516,14 @@ planning.MapPost("/", async (CreateVisitRequest request, HttpContext http, AppDb
 });
 planning.MapPut("/{id:long}", async (long id, CreateVisitRequest request, HttpContext http, AppDbContext db) => {
     var actor = http.Actor();
-    var visit = await db.Visits.Include(x => x.Tasks).Include(x=>x.Attendees).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
+    var visit = await db.Visits.Include(v=>v.PlanLinks).Include(x => x.Tasks).Include(x=>x.Attendees).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (!VisitAccess.CanManageDraft(actor, visit)) return Results.NotFound();
     if (visit.Status is not VisitStatus.Draft and not VisitStatus.ChangesRequested) return ApiProblem.Create(StatusCodes.Status409Conflict, "visit_not_editable", "La visita no se puede editar en su estado actual.");
     var errors = new Dictionary<string,string[]>();
     var sellerId = await ResolveSellerId(request, actor, db, errors); if (errors.Count > 0) return Results.ValidationProblem(errors);
     errors = await ValidateVisit(request, sellerId, db); if (errors.Count > 0) return Results.ValidationProblem(errors);
+    if(!await VisitActions.SetLinks(db,visit,sellerId,request.ClientId,request.AssignmentIds,actor))
+        return Results.ValidationProblem(new Dictionary<string,string[]> { ["assignmentIds"]=["Selecciona acciones pendientes de un mismo plan para este vendedor y cliente."] });
     visit.ClientId=request.ClientId; visit.ContactId=request.ContactId; visit.SellerId=sellerId; visit.StartsAt=request.StartsAt.ToUniversalTime(); visit.EndsAt=request.EndsAt.ToUniversalTime(); visit.Location=request.Location.Trim(); visit.Objective=request.Objective.Trim(); visit.PlannedActivities=request.PlannedActivities.Trim();
     // A tasks-only edit must also check the visit state during SaveChanges.
     db.Entry(visit).Property(x => x.Objective).IsModified = true;
@@ -773,7 +786,7 @@ static void ConfigurePortalCookie(CookieAuthenticationOptions options)
 }
 app.Run();
 
-record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks, long? SellerId = null,List<long>? AttendeeIds=null);
+record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Location, string Objective, string PlannedActivities, List<TaskRequest> Tasks, long? SellerId = null,List<long>? AttendeeIds=null,long[]? AssignmentIds=null);
 record DirectoryAttendeeRequest(long DirectoryUserId);
 record TaskRequest(string Title, DateTimeOffset? DueAt);
 record ApprovalTaskRequest(string Title, DateTimeOffset? DueAt);

@@ -6,15 +6,15 @@ const managerPages = [
   "Calendario",
   "Clientes",
   "Aprobaciones",
-  "Tareas",
+  "Tareas", "Planes de acción",
   "Oportunidades",
 ] as const;
 export type AppPage = (typeof managerPages)[number];
 
 const menus: Record<AppRole, readonly AppPage[]> = {
-  Seller: ["Inicio", "Calendario", "Tareas", "Clientes", "Oportunidades"],
-  CommercialManager: ["Inicio", "Aprobaciones", "Tareas", "Calendario", "Oportunidades", "Clientes"],
-  Board: ["Inicio", "Oportunidades", "Clientes", "Calendario", "Tareas", "Aprobaciones"],
+  Seller: ["Inicio", "Calendario", "Tareas", "Planes de acción", "Clientes", "Oportunidades"],
+  CommercialManager: ["Inicio", "Aprobaciones", "Tareas", "Planes de acción", "Calendario", "Oportunidades", "Clientes"],
+  Board: ["Inicio", "Oportunidades", "Clientes", "Calendario", "Tareas", "Planes de acción", "Aprobaciones"],
   Administrator: ["Inicio", "Clientes", "Aprobaciones", "Oportunidades", "Calendario", "Tareas"],
 };
 const landingPages: readonly AppPage[] = ["Inicio"];

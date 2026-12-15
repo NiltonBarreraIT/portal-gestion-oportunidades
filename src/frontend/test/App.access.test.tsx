@@ -31,6 +31,7 @@ function visit(status: Visit["status"]): Visit {
 }
 
 function stubLists(visits: Visit[] = []) {
+  vi.spyOn(visitApi,"actions").mockResolvedValue([]);
   vi.spyOn(clientApi, "list").mockResolvedValue([client]);
   vi.spyOn(notificationApi, "list").mockResolvedValue([]);
   vi.spyOn(actorApi, "eligibleSellers").mockResolvedValue([{ id:1, displayName:"Vendedor Prueba" }]);

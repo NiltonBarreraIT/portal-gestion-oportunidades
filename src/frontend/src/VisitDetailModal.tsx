@@ -1410,11 +1410,22 @@ export default function VisitDetailModal({
               <Accordion
                 id="visit-tasks"
                 title="Tareas"
-                count={detail.tasks.length}
+                count={detail.tasks.length+(detail.planActions?.length??0)}
                 open={sections.tasks}
                 onToggle={() => toggle("tasks")}
               >
-                {!detail.tasks.length && (
+                {!!detail.planActions?.length&&<div className="task-group">
+                  <h4>Plan de acción · {detail.planActions[0].planName}</h4>
+                  {detail.planActions.map(a=><article key={a.assignmentId} className="detail-task">
+                    <strong>{a.title}</strong>
+                    <p>{a.deliverable}</p>
+                    <p>{a.resultProgress==null?"Avance actual · "+a.progress+" %":
+                      a.resultProgress===0?"Pendiente en esta visita":"Resultado de la visita · "+a.resultProgress+" %"}</p>
+                    {a.comment&&<p>{a.comment}</p>}
+                    {a.attachmentId&&<small>Evidencia · {detail.attachments.find(f=>f.id===a.attachmentId)?.originalName}</small>}
+                  </article>)}
+                </div>}
+                {!detail.tasks.length && !detail.planActions?.length && (
                   <p className="empty-copy">No hay tareas registradas.</p>
                 )}
                 {Object.entries(groups).map(([origin, tasks]) => (

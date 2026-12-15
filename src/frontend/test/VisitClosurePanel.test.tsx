@@ -57,6 +57,19 @@ const detail: VisitDetail = {
 };
 afterEach(() => vi.restoreAllMocks());
 
+test("exige resultado para la acción aunque no existan tareas de visita", async()=>{
+  const user=userEvent.setup()
+  render(<VisitClosurePanel detail={{...detail,tasks:[],planActions:[{
+    assignmentId:8,planId:2,planName:"Sur",title:"Mapear planta",progress:20,deliverable:"Listado"
+  }]}} onClosed={vi.fn()} onCancel={vi.fn()}/>)
+  await user.click(screen.getByRole("button",{name:"Continuar"}))
+  expect(screen.getByRole("button",{name:"Continuar"})).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText("Resultado de Mapear planta"),"completed")
+  await user.type(screen.getByLabelText("Comentario de Mapear planta"),"Equipos identificados")
+  await user.click(screen.getByRole("button",{name:"Continuar"}))
+  expect(screen.getByText(/Equipos identificados/)).toBeTruthy()
+})
+
 test("precarga el informe y guía la resolución obligatoria", async () => {
   render(
     <VisitClosurePanel detail={detail} onClosed={vi.fn()} onCancel={vi.fn()} />,

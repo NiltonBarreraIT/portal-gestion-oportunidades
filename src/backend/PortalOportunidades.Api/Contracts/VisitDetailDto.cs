@@ -36,4 +36,8 @@ public sealed record VisitDetailDto(
     IReadOnlyList<VisitAttachmentDto> Attachments,
     IReadOnlyList<VisitAttendeeDto> Attendees,
     IReadOnlyList<VisitHistoryDto> History,
-    VisitCapabilitiesDto Capabilities);
+    VisitCapabilitiesDto Capabilities,
+    IReadOnlyList<PlanVisitItem>? PlanActions=null);
+
+public sealed record PlanVisitItem(long AssignmentId,long PlanId,string PlanName,string Title,string Deliverable,
+    int Progress,int? ResultProgress=null,string? Comment=null,long? AttachmentId=null,bool ClientMatch=false);

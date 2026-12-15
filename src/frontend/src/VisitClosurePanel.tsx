@@ -84,6 +84,16 @@ export default function VisitClosurePanel({
   onDirty,
 }: Props) {
   const [step, setStep] = useState(0);
+  const pending=(detail.planActions??[]).filter(a=>a.progress<100);
+  const [outcomes,setOutcomes]=useState(()=>Object.fromEntries(pending.map(a=>[a.assignmentId,{
+    status:"",percent:String(Math.max(1,a.progress)),comment:"",attachment:""
+  }])));
+  const actionResults=pending.map(a=>{
+    const item=outcomes[a.assignmentId];
+    return {assignmentId:a.assignmentId,comment:item.comment.trim(),
+      progress:item.status==="completed"?100:item.status==="partial"?Number(item.percent):0,
+      attachmentId:item.attachment?Number(item.attachment):undefined};
+  });
   const [report, setReport] = useState<VisitReportInput>(
     () =>
       Object.fromEntries(
@@ -123,7 +133,11 @@ export default function VisitClosurePanel({
   const validReport = Boolean(
     report.summary.trim() && report.activitiesPerformed.trim(),
   );
-  const ready = detail.tasks.every((t) => !missing(drafts[t.id], now));
+  const ready = detail.tasks.every((t) => !missing(drafts[t.id], now)) && pending.every(a=>{
+    const item=outcomes[a.assignmentId];
+    return item.status && item.comment.trim() && (item.status!=="partial" ||
+      (Number.isInteger(Number(item.percent)) && Number(item.percent)>=Math.max(1,a.progress) && Number(item.percent)<100));
+  });
   function changeStep(next: number) {
     setConfirmed(false);
     setError("");
@@ -167,7 +181,7 @@ export default function VisitClosurePanel({
       if (!saved) {
         await visitApi.close(
           detail.id,
-          { ...report, resolutions, newTasks: [] },
+          { ...report, resolutions, newTasks: [], ...(actionResults.length?{actionResults}:{}) },
           key,
         );
         saved = true;
@@ -246,10 +260,40 @@ export default function VisitClosurePanel({
       )}
       {step === 1 && (
         <div className="closure-task-list">
+          {pending.map(a=>{
+            const item=outcomes[a.assignmentId];
+            const updateResult=(patch:Partial<typeof item>)=>setOutcomes(current=>({
+              ...current,[a.assignmentId]:{...current[a.assignmentId],...patch}
+            }));
+            return <article key={a.assignmentId}>
+              <small>Plan de acción · {a.planName} · Avance actual {a.progress} %</small>
+              <h4>{a.title}</h4><p>{a.deliverable}</p>
+              <label>Resultado de {a.title}
+                <select aria-label={"Resultado de "+a.title} value={item.status} onChange={e=>updateResult({status:e.target.value})}>
+                  <option value="">Selecciona el resultado</option>
+                  <option value="pending">Pendiente · conservar avance</option>
+                  <option value="partial">Cumplimiento parcial</option>
+                  <option value="completed">Cumplida · 100 %</option>
+                </select>
+              </label>
+              {item.status==="partial"&&<label>Avance acumulado (%)
+                <input type="number" min={Math.max(1,a.progress)} max={99} value={item.percent} onChange={e=>updateResult({percent:e.target.value})}/>
+              </label>}
+              <label>Comentario de {a.title}
+                <textarea maxLength={3000} value={item.comment} onChange={e=>updateResult({comment:e.target.value})}/>
+              </label>
+              {!!detail.attachments.length&&<label>Evidencia de la visita (opcional)
+                <select value={item.attachment} onChange={e=>updateResult({attachment:e.target.value})}>
+                  <option value="">Sin evidencia vinculada</option>
+                  {detail.attachments.map(file=><option key={file.id} value={file.id}>{file.originalName}</option>)}
+                </select>
+              </label>}
+            </article>
+          })}
           <p>
             {detail.tasks.length
               ? "Indica qué pasó con cada tarea. Revisa las que ya figuran como completadas."
-              : "Esta visita no tiene tareas. Continúa para revisar el informe."}
+              : pending.length?"Registra un resultado y comentario para cada acción.":"Esta visita no tiene tareas. Continúa para revisar el informe."}
           </p>
           {detail.tasks.map((task) => {
             const item = drafts[task.id];
@@ -331,6 +375,11 @@ export default function VisitClosurePanel({
                   </div>
                 ),
             )}
+            {actionResults.map((r,index)=><div key={r.assignmentId}>
+              <dt>{pending[index].title}</dt>
+              <dd>{r.progress?r.progress+" %":"Pendiente"} · {r.comment}
+                {r.attachmentId&&" · "+detail.attachments.find(file=>file.id===r.attachmentId)?.originalName}</dd>
+            </div>)}
             {detail.tasks.map((task) => {
               const item = drafts[task.id];
               return (

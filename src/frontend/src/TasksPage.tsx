@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { taskApi, type TaskList } from "./api";
 import "./TasksPage.css";
+import PlanTask from "./PlanTask";
 
 const filters = [
   ["all", "Todas"],
+  ["plans", "Planes de acción"],
   ["overdue", "Vencidas"],
   ["progress", "En curso"],
   ["followup", "Después del cierre"],
@@ -28,6 +30,7 @@ type Props = {
 export default function TasksPage({ personal, refresh, onOpen }: Props) {
   const [filter, setFilter] = useState<(typeof filters)[number][0]>("all");
   const [page, setPage] = useState(0);
+  const [assignment,select]=useState<number>();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: TaskList }>();
   const key = [filter, page, retry, refresh].join(":");
@@ -48,6 +51,10 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
 
   return (
     <section className="task-work" aria-label="Tareas pendientes">
+      {assignment && <PlanTask id={assignment} personal={personal} close={saved=>{
+        select(undefined);
+        if(saved)setRetry(n=>n+1);
+      }}/>}
       {filter === "followup" ? (
         <p>
           Seguimientos registrados al cerrar una visita. Abre la visita para
@@ -56,8 +63,8 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
       ) : (
         <p>
           {personal
-            ? "Tareas que tienes pendientes en tus visitas activas."
-            : "Tareas pendientes del equipo en visitas activas."}{" "}
+            ? "Tus pendientes de visitas y planes de acción."
+            : "Pendientes del equipo en visitas y planes de acción."}{" "}
           Las más urgentes aparecen primero.
         </p>
       )}
@@ -86,8 +93,8 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
         <p role="status">
           {filter === "followup"
             ? "No hay seguimientos registrados al cierre."
-            : filter === "all"
-              ? "No hay tareas pendientes en las visitas activas."
+            : filter === "all" || filter === "plans"
+              ? "No hay tareas pendientes."
               : filter === "overdue"
                 ? "No hay tareas vencidas."
                 : "No hay tareas en curso."}
@@ -99,11 +106,11 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
           </p>
           <ul>
             {data.rows.map((task) => (
-              <li key={task.id}>
+              <li key={(task.visitId==null?"plan":"visit")+task.id}>
                 <div>
                   <small>
                     {task.client}
-                    {" · Visita #" + task.visitId}
+                    {task.visitId==null ? (task.client?" · ":"")+"Plan de acción · "+task.planName+" · Prioridad "+task.priority : " · Visita #" + task.visitId}
                   </small>
                   <h2>{task.title}</h2>
                   <span>
@@ -113,6 +120,7 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
                         ? "En curso"
                         : "Por hacer"}{" "}
                     · {task.assignee || "Responsable no disponible"}
+                    {task.visitId==null && " · "+task.progress+" %"}
                   </span>
                   {task.original && (
                     <small>Tarea original: {task.original}</small>
@@ -123,19 +131,19 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
                     <>
                       <strong>{task.overdue ? "Vencida" : "Vence"}</strong>
                       <time dateTime={task.dueAt}>
-                        {date.format(new Date(task.dueAt))}
+                        {task.visitId==null?new Date(task.dueAt).toLocaleDateString("es-CL",{timeZone:"America/Santiago"}):date.format(new Date(task.dueAt))}
                       </time>
                     </>
                   ) : (
                     "Sin vencimiento"
                   )}
                 </div>
-                <button
+                {task.visitId==null?<button onClick={()=>select(task.id)}>Ver acción</button>:<button
                   aria-label={"Ver tarea en la visita: " + task.title}
-                  onClick={() => onOpen(task.visitId, task.id)}
+                  onClick={() => onOpen(task.visitId!, task.id)}
                 >
                   Ver tarea en la visita
-                </button>
+                </button>}
               </li>
             ))}
           </ul>

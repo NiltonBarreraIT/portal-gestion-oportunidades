@@ -18,6 +18,9 @@ public sealed record CloseVisitRequest(
     string? NextSteps,
     string? Observations,
     IReadOnlyList<TaskResolutionRequest>? Resolutions,
-    IReadOnlyList<ClosureTaskRequest>? NewTasks);
+    IReadOnlyList<ClosureTaskRequest>? NewTasks,
+    IReadOnlyList<VisitActionResult>? ActionResults=null);
+
+public sealed record VisitActionResult(long AssignmentId,int Progress,string Comment,long? AttachmentId=null);
 
 public sealed record CloseVisitResponse(long VisitId, string Status, DateTimeOffset ClosedAt);

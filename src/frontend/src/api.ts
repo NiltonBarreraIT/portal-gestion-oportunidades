@@ -1,8 +1,15 @@
-export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null }
-export type PendingTask = { id:number; visitId:number; title:string; original?:string|null; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean }
+export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null; planName?:string|null; priority?:string|null }
+export type PendingTask = { id:number; visitId:number|null; title:string; original?:string|null; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean;planName?:string|null;priority?:string|null;progress?:number|null }
+export type AssignmentDetail = {
+  title:string; planName:string; initiative:string; deliverable:string; requiresVisit:boolean; progress:number
+  client?:string; plant?:string; brand?:string; due?:string; priority?:string; assignee?:string
+  entries:{progress:number;comment:string;recordedAt:string;visitId?:number|null}[]
+}
 export type TaskList = { total:number; page:number; size:number; rows:PendingTask[] }
 export const taskApi = {
-  list: (filter:'all'|'overdue'|'progress'|'followup', page:number, signal:AbortSignal) =>
+  detail:(id:number)=>request<AssignmentDetail>('/tareas/planes/'+id),
+  update:(id:number,progress:number,comment:string)=>request<void>('/tareas/planes/'+id,{method:'POST',body:JSON.stringify({progress,comment})}),
+  list: (filter:'all'|'overdue'|'progress'|'followup'|'plans', page:number, signal:AbortSignal) =>
     request<TaskList>(`/tareas?filter=${filter}&page=${page}`,{signal})
 }
 export type HomeGroup = { key:'correct'|'review'|'reports'|'tasks'|'agenda'|'errors'|'done'|'created'; total:number; previous?:number|null; page:number; rows:HomeRow[] }
@@ -15,8 +22,28 @@ export type Client = { id:number; taxId:string; businessName:string; tradeName?:
 export type ClientInput = Omit<Client, 'id'|'isActive'|'contacts'> & { ownerSellerId?:number }
 export type VisitTaskInput = { title:string; dueAt?:string|null }
 export type DirectoryUser = { id:number; externalId:number; displayName:string; email:string; phone?:string|null; role?:string|null }
-export type VisitInput = { sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[]; attendeeIds:number[] }
-export type Visit = Omit<VisitInput, 'tasks'> & { id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
+export type PlanVisitItem = {
+  assignmentId:number;planId:number;planName:string;title:string;deliverable:string;progress:number
+  resultProgress?:number|null;comment?:string|null;attachmentId?:number|null;clientMatch?:boolean
+}
+export type VisitInput = { assignmentIds?:number[]; sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[]; attendeeIds:number[] }
+export type Visit = Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
+export type PlanActivity = {
+  assignments?:{id:number;sellerId:number;progress:number}[]
+  title:string; deliverable:string; priority:string; due:string; requiresVisit:boolean
+  brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
+}
+export type CommercialPlan = {
+  id?:number; version:number; name:string; zone:string; objective:string; indicator:string
+  start:string; end:string; published:boolean; initiatives:{name:string;actions:PlanActivity[]}[]
+}
+export const planApi = {
+  list:()=>request<CommercialPlan[]>('/planes'),
+  sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),
+  save:(p:CommercialPlan)=>request<{id:number}>(p.id ? '/planes/'+p.id : '/planes',
+    {method:p.id?'PUT':'POST',body:JSON.stringify(p)}),
+  publish:(id:number)=>request<{id:number}>('/planes/'+id+'/publicar',{method:'POST'})
+}
 export type EligibleSeller = { id:number; displayName:string }
 export type VisitActor = { id:number; displayName:string }
 export type VisitComment = { id:number; text:string; author:VisitActor; createdAt:string }
@@ -25,13 +52,13 @@ export type VisitTaskDetail = { id:number; title:string; assignee?:VisitActor|nu
 export type VisitReport = { id:number; summary:string; activitiesPerformed:string; needs:string; agreements:string; nextSteps:string; observations:string; updatedAt:string }
 export type VisitReportInput = Omit<VisitReport,'id'|'updatedAt'>
 export type TaskResolutionInput = { taskId:number; version:number; status:'Completed'|'Rescheduled'|'Replaced'|'ClosedUnfulfilled'; justification?:string|null; followUpTitle?:string|null; followUpDueAt?:string|null }
-export type VisitClosureInput = VisitReportInput & { resolutions:TaskResolutionInput[]; newTasks:Array<{title:string;dueAt?:string|null}> }
+export type VisitClosureInput = VisitReportInput & { actionResults?:{assignmentId:number;progress:number;comment:string;attachmentId?:number}[]; resolutions:TaskResolutionInput[]; newTasks:Array<{title:string;dueAt?:string|null}> }
 export type VisitClosureResult = { visitId:number; status:string; closedAt:string }
 export type VisitAttachment = { id:number; originalName:string; contentType:string; sizeBytes:number; description?:string|null; uploadedBy:VisitActor; createdAt:string }
 export type VisitAttendee = { id:number; displayName:string; email:string; phone?:string|null; role?:string|null }
 export type VisitCapabilities = { canEditPlanning:boolean; canDecide:boolean; canUpdateTasks:boolean; canAddBoardTask:boolean; canComment:boolean; canEditReport:boolean; canUploadAttachment:boolean; canClose:boolean; canDownloadReport:boolean; canManageAttendees:boolean; canCreateOpportunity:boolean; canStartVisit:boolean; canFinishVisit:boolean; canCancelVisit:boolean }
 export type VisitHistoryItem = { id:number; action:string; entityType:string; entityId:string; actorName:string; details?:string|null; metadataJson?:string|null; createdAt:string }
-export type VisitDetail = { id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; attendees:VisitAttendee[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
+export type VisitDetail = { planActions?:PlanVisitItem[]; id:number; status:number|string; client:Pick<Client,'id'|'businessName'|'tradeName'>; contact?:Contact|null; seller:VisitActor; creator?:VisitActor|null; approver?:VisitActor|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; decisionNote?:string|null; tasks:VisitTaskDetail[]; comments:VisitComment[]; report?:VisitReport|null; attachments:VisitAttachment[]; attendees:VisitAttendee[]; history:VisitHistoryItem[]; capabilities:VisitCapabilities }
 export type TaskMutationPayload = { id:number; status:string; version:number; visitStatus:string }
 export type InteractionPayload = { id:number; text:string; authorUserId:number; createdAt:string; visitStatus:string; version?:number|null; origin?:string|null; isRequired?:boolean|null; assigneeId?:number|null }
 export type Notification = { id:number; type:string; title:string; message:string; link?:string; readAt?:string|null; createdAt:string }
@@ -181,6 +208,7 @@ export const clientApi = {
   addContact: (id:number,data:Omit<Contact,'id'|'isActive'>) => request<Contact>(`/clientes/${id}/contactos`,{method:'POST',body:JSON.stringify(data)}),
 }
 export const visitApi = {
+  actions:(clientId:number,sellerId?:number)=>request<PlanVisitItem[]>('/visitas/acciones?clientId='+clientId+(sellerId?'&sellerId='+sellerId:'')),
   list: (status?:number) => request<Visit[]>(`/visitas${status===undefined?'':`?status=${status}`}`),
   get: (id:number, signal:AbortSignal) => request<Visit>(`/visitas/${id}`, { signal }),
   getDetail: (id:number, signal?:AbortSignal) => request<VisitDetail>(`/visitas/${id}`, { signal }),

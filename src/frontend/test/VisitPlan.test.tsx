@@ -6,6 +6,7 @@ import { AccountKey } from "../src/accountKey";
 import { clientApi, directoryApi, visitApi, type Visit } from "../src/api";
 
 beforeEach(() => {
+  vi.spyOn(visitApi,"actions").mockResolvedValue([]);
   vi.spyOn(clientApi, "list").mockResolvedValue([
     {
       id: 4,
@@ -37,6 +38,21 @@ async function schedule(user: ReturnType<typeof userEvent.setup>) {
   change("Hasta", "10:00");
   change("Lugar o modalidad", "Santiago");
 }
+test("exige una acción al elegir un plan y la incluye en el borrador",async()=>{
+  const user=userEvent.setup()
+  vi.mocked(visitApi.actions).mockResolvedValue([{assignmentId:8,planId:3,planName:"Zona Norte",title:"Mapear",progress:0,deliverable:"Listado"}])
+  const create=vi.spyOn(visitApi,"create").mockResolvedValue({id:8} as Visit)
+  render(form)
+  await schedule(user)
+  await user.click(button("Continuar"))
+  change("Objetivo de la visita","Verificar equipos")
+  await user.selectOptions(await screen.findByLabelText("Plan de acción (opcional)"),"3")
+  await user.click(button("Guardar borrador"))
+  expect(create).not.toHaveBeenCalled()
+  await user.click(screen.getByRole("checkbox",{name:/Mapear/}))
+  await user.click(button("Guardar borrador"))
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({assignmentIds:[8]}),expect.any(String))
+})
 test("guía la corrección del horario, conserva el objetivo y evita un envío implícito", async () => {
   const user = userEvent.setup();
   const create = vi
