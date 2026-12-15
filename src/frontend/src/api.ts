@@ -270,7 +270,9 @@ export const visitApi = {
   update: (id:number,data:VisitInput) => request<Visit>(`/visitas/${id}`,{method:'PUT',body:JSON.stringify(visitPayload(data))}),
   send: (id:number) => request<Visit>(`/visitas/${id}/enviar`,{method:'POST'}),
   remove: (id:number) => request<void>(`/visitas/${id}`,{method:'DELETE'}),
-  approve: (id:number,tasks:VisitTaskInput[]) => request<Visit>(`/visitas/${id}/aprobar`,{method:'POST',body:JSON.stringify({additionalTasks:tasks.map(taskPayload)})}),
+  approve: (id:number,tasks:VisitTaskInput[],additionalAssignmentIds?:number[]) => request<Visit>(`/visitas/${id}/aprobar`,{
+    method:'POST',body:JSON.stringify({additionalTasks:tasks.map(taskPayload),additionalAssignmentIds})
+  }),
   requestChanges: (id:number,reason:string) => request<Visit>(`/visitas/${id}/solicitar-correccion`,{method:'POST',body:JSON.stringify({reason})}),
   reject: (id:number,reason:string) => request<Visit>(`/visitas/${id}/rechazar`,{method:'POST',body:JSON.stringify({reason})}),
   updateTaskStatus: (visitId:number,taskId:number,status:string,version:number) => request<TaskMutationPayload>(`/visitas/${visitId}/tareas/${taskId}/estado`,{method:'PATCH',body:JSON.stringify({status,version})}),

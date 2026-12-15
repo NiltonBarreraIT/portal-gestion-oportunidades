@@ -31,12 +31,12 @@ test('seller payload omits sellerId when none was selected', async () => {
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(input)
 })
 
-test('approval sends only additional task titles and due dates', async () => {
+test('approval sends only additional task titles, due dates and selected assignments', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('{}'))
   vi.stubGlobal('fetch', fetch)
   const responseTasks = [{ title: 'Incluir costos', dueAt: null, assigneeId: 7 }]
-  await visitApi.approve(12, responseTasks)
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ additionalTasks: [{ title: 'Incluir costos', dueAt: null }] })
+  await visitApi.approve(12, responseTasks, [18, 22])
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ additionalTasks: [{ title: 'Incluir costos', dueAt: null }], additionalAssignmentIds: [18, 22] })
 })
 
 test.each(['requestChanges', 'reject'] as const)('%s sends only the decision reason', async operation => {

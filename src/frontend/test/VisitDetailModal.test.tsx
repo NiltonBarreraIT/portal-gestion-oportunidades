@@ -78,18 +78,27 @@ test("loads and renders the complete visit detail with capability hints", async 
       title: "Identificar cuentas con base instalada ABB",
       deliverable: "Registrar hallazgos y próximos pasos",
       progress: 25,
+    }, {
+      assignmentId: 14,
+      planId: 4,
+      planName: "Servicios",
+      title: "Revisar contratos",
+      deliverable: "Confirmar vigencia",
+      progress: 0,
     }],
   });
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   expect(screen.getByRole("status")).toHaveTextContent("Cargando");
   expect(await screen.findByRole("heading", { name: "El Abra" })).toBeVisible();
-  const actions = screen.getByRole("button", { name: /^Acciones\s*2$/ });
+  const actions = screen.getByRole("button", { name: /^Acciones\s*3$/ });
   expect(actions).toHaveAttribute("aria-expanded", "true");
   const actionsPanel = within(actions.closest("section")!);
   expect(actionsPanel.getByRole("heading", { name: "Plan de acción · Plan de Negocios Zona Sur" })).toBeVisible();
   expect(actionsPanel.getByText("Identificar cuentas con base instalada ABB")).toBeVisible();
   expect(actionsPanel.getByText("Registrar hallazgos y próximos pasos")).toBeVisible();
   expect(actionsPanel.getByText("Avance actual · 25 %")).toBeVisible();
+  const services = actionsPanel.getByRole("heading", { name: "Plan de acción · Servicios" }).parentElement!;
+  expect(within(services).getByText("Revisar contratos")).toBeVisible();
   expect(actionsPanel.getByText("Acciones de aprobación")).toBeVisible();
   expect(actionsPanel.getByText("Obligatoria")).toBeVisible();
   expect(

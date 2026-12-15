@@ -551,8 +551,30 @@ planning.MapPost("/{id:long}/enviar", async (long id, HttpContext http, AppDbCon
 });
 visits.MapPost("/{id:long}/aprobar", async (long id, ApprovalRequest request, HttpContext http, AppDbContext db, EventRecorder events) => {
     var actor = http.Actor();
-    var visit = await db.Visits.Include(x => x.Tasks).Include(x=>x.Attendees).ThenInclude(x=>x.DirectoryUser).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
+    var visit = await db.Visits.Include(x => x.PlanLinks).Include(x => x.Tasks).Include(x=>x.Attendees).ThenInclude(x=>x.DirectoryUser).SingleOrDefaultAsync(x => x.Id == id); if (visit is null) return Results.NotFound();
     if (visit.Status != VisitStatus.PendingApproval) return VisitNotPending();
+    if (request.AdditionalAssignmentIds is { Length: > 0 } assignmentIds)
+    {
+        var newIds = assignmentIds.Except(visit.PlanLinks.Select(link => link.AssignmentId)).ToHashSet();
+        if (newIds.Count > 0)
+        {
+            var options = await CanSellerUseClientAsync(visit.ClientId, visit.SellerId, db)
+                ? await VisitActions.Options(db, visit.SellerId, visit.ClientId)
+                : [];
+            var added = options.Where(action => newIds.Contains(action.AssignmentId)).ToList();
+            if (added.Count != newIds.Count)
+                return Results.ValidationProblem(new Dictionary<string, string[]> {
+                    ["additionalAssignmentIds"] = ["Selecciona acciones pendientes de los planes disponibles para este cliente y vendedor."]
+                });
+            visit.PlanLinks.AddRange(added.Select(action => new VisitActionLink { AssignmentId = action.AssignmentId }));
+            db.AuditLogs.Add(new AuditLog {
+                ActorId = actor.Id.ToString(), ActorName = actor.DisplayName, Action = "visit.plan_actions_added",
+                EntityType = "Visit", EntityId = visit.Id.ToString(), VisitId = visit.Id,
+                Details = "Acciones incorporadas al aprobar la visita: " + string.Join(", ", added.Select(action => $"{action.PlanName} · {action.Title}")),
+                MetadataJson = JsonSerializer.Serialize(added.Select(action => new { assignmentId = action.AssignmentId, planId = action.PlanId }))
+            });
+        }
+    }
     foreach (var item in request.AdditionalTasks) visit.Tasks.Add(new VisitTask { Title = item.Title, AssigneeId = visit.SellerId, CreatedById = actor.Id, Origin = TaskOrigin.Manager, DueAt = item.DueAt?.ToUniversalTime(), IsRequired = true });
     visit.Status = VisitStatus.Approved; visit.ApprovedAt = DateTimeOffset.UtcNow; visit.ApprovedById = actor.Id; visit.DecidedAt=DateTimeOffset.UtcNow; events.Record(actor,"visit.approved","Visit",visit.Id,"Visita aprobada",$"Tu visita del {visit.StartsAt:dd-MM-yyyy HH:mm} fue aprobada.","Seller",visit.SellerId); events.Record(actor,"visit.approved.board","Visit",visit.Id,"Visita comercial aprobada",$"Se aprobó una visita para el {visit.StartsAt:dd-MM-yyyy}.","Board",null,false);
     foreach(var attendeeUserId in visit.Attendees.Select(x=>x.DirectoryUser?.AppUserId).Where(x=>x.HasValue&&x!=visit.SellerId).Select(x=>x!.Value))
@@ -804,7 +826,7 @@ record CreateVisitRequest(long ClientId, long? ContactId, DateTimeOffset StartsA
 record DirectoryAttendeeRequest(long DirectoryUserId);
 record TaskRequest(string Title, DateTimeOffset? DueAt);
 record ApprovalTaskRequest(string Title, DateTimeOffset? DueAt);
-record ApprovalRequest(List<ApprovalTaskRequest> AdditionalTasks);
+record ApprovalRequest(List<ApprovalTaskRequest> AdditionalTasks, long[]? AdditionalAssignmentIds = null);
 record DecisionRequest(string Reason);
 record ClientRequest(string TaxId, string BusinessName, string? TradeName, string? Industry, string? Address, long? OwnerSellerId);
 record ContactRequest(string FullName, string? Position, string? Email, string? Phone);

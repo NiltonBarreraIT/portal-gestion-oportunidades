@@ -1,4 +1,5 @@
 import type { VisitDetail } from './api'
+import { groupPlanActions } from './visitPlanActions'
 
 const resolutionLabel:Record<string,string>={Completed:'Completada',Rescheduled:'Reprogramada',Replaced:'Reemplazada',ClosedUnfulfilled:'Cerrada sin cumplir',2:'Completada',3:'Reprogramada',4:'Reemplazada',5:'Cerrada sin cumplir'}
 const chileDate=new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeStyle:'short',hourCycle:'h23',timeZone:'America/Santiago'})
@@ -18,9 +19,9 @@ export async function buildVisitReportPdf(detail:VisitDetail,loadAttachment?:(id
  write(`Asistentes: ${detail.attendees.length?detail.attendees.map(item=>item.displayName).join(', '):'Sin asistentes registrados'}`)
  section('Planificación');write(`Objetivo: ${detail.objective}`);write(`Actividades planificadas: ${detail.plannedActivities||'Sin actividades adicionales.'}`)
  section('Informe de visita');write(`Resumen: ${detail.report?.summary||'Sin información.'}`);write(`Actividades realizadas: ${detail.report?.activitiesPerformed||'Sin información.'}`);write(`Necesidades detectadas: ${detail.report?.needs||'Sin información.'}`);write(`Acuerdos: ${detail.report?.agreements||'Sin información.'}`);write(`Próximos pasos: ${detail.report?.nextSteps||'Sin información.'}`);write(`Observaciones: ${detail.report?.observations||'Sin información.'}`)
- if(detail.planActions?.length){
-   section('Plan de acción · '+detail.planActions[0].planName)
-   for(const action of detail.planActions){
+ for(const plan of groupPlanActions(detail.planActions).values()){
+   section('Plan de acción · '+plan.name)
+   for(const action of plan.actions){
      write(action.title,11,true)
      write(action.resultProgress==null?'Sin resultado en esta visita':action.resultProgress===0?'Pendiente':action.resultProgress+' % de avance acumulado')
      if(action.comment)write(action.comment)

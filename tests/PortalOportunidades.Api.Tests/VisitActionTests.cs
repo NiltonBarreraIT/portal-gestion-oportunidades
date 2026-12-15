@@ -53,12 +53,14 @@ public class VisitActionTests
         manager.DefaultRequestHeaders.Add("X-Demo-Role", "CommercialManager");
         var reviewedId = await Create();
         var reviewedPath = $"{url}/{reviewedId}";
-        async Task<JsonElement> ReadReviewedVisit()
+        async Task<JsonElement> ReadReviewedVisit(bool withAdditionalPlan = false)
         {
             var detail = await manager.GetFromJsonAsync<JsonElement>(reviewedPath);
-            var link = Assert.Single(detail.GetProperty("planActions").EnumerateArray());
-            Assert.Equal(id, link.GetProperty("assignmentId").GetInt64());
-            Assert.Equal("Sur", link.GetProperty("planName").GetString());
+            var links = detail.GetProperty("planActions").EnumerateArray().ToDictionary(
+                link => link.GetProperty("assignmentId").GetInt64(), link => link.GetProperty("planName").GetString());
+            Assert.Equal(withAdditionalPlan ? 2 : 1, links.Count);
+            Assert.Equal("Sur", links[id]);
+            if (withAdditionalPlan) Assert.Equal("Otro", links[other.Assignments.Single().Id]);
             return detail;
         }
         (await seller.PostAsync(reviewedPath + "/enviar", null)).EnsureSuccessStatusCode();
@@ -67,8 +69,24 @@ public class VisitActionTests
         await ReadReviewedVisit();
         (await seller.PutAsJsonAsync(reviewedPath, Draft(id))).EnsureSuccessStatusCode();
         (await seller.PostAsync(reviewedPath + "/enviar", null)).EnsureSuccessStatusCode();
-        (await manager.PostAsJsonAsync(reviewedPath + "/aprobar", new { additionalTasks = new[] { new { title = "Incluir comparativo" } } })).EnsureSuccessStatusCode();
-        var approved = await ReadReviewedVisit();
+        var otherId = other.Assignments.Single().Id;
+        var additionalTasks = new[] { new { title = "Incluir comparativo" } };
+        foreach (var invalid in new[] { wrong, foreign })
+        {
+            var rejection = await manager.PostAsJsonAsync(reviewedPath + "/aprobar", new {
+                additionalTasks, additionalAssignmentIds = new[] { otherId, invalid.Assignments.Single().Id }
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, rejection.StatusCode);
+        }
+        var stillPending = await ReadReviewedVisit();
+        Assert.Equal((int)VisitStatus.PendingApproval, stillPending.GetProperty("status").GetInt32());
+        Assert.Empty(stillPending.GetProperty("tasks").EnumerateArray());
+
+        var approval = new { additionalTasks, additionalAssignmentIds = new[] { id, otherId, otherId } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await seller.PostAsJsonAsync(reviewedPath + "/aprobar", approval)).StatusCode);
+        (await manager.PostAsJsonAsync(reviewedPath + "/aprobar", approval)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync(reviewedPath + "/aprobar", approval)).StatusCode);
+        var approved = await ReadReviewedVisit(withAdditionalPlan: true);
         var additional = Assert.Single(approved.GetProperty("tasks").EnumerateArray());
         Assert.Equal("Manager", additional.GetProperty("origin").GetString());
         Assert.Equal("Incluir comparativo", additional.GetProperty("title").GetString());
@@ -76,6 +94,22 @@ public class VisitActionTests
             .Select(entry => entry.GetProperty("action").GetString())
             .Where(name => name is "visit.submitted" or "visit.changes_requested" or "visit.approved");
         Assert.Equal(new[] { "visit.submitted", "visit.changes_requested", "visit.submitted", "visit.approved" }, decisions);
+        var planAudit = Assert.Single(approved.GetProperty("history").EnumerateArray(), entry =>
+            entry.GetProperty("action").GetString() == "visit.plan_actions_added");
+        using var metadata = JsonDocument.Parse(planAudit.GetProperty("metadataJson").GetString()!);
+        Assert.Equal(otherId, Assert.Single(metadata.RootElement.EnumerateArray()).GetProperty("assignmentId").GetInt64());
+
+        (await db.Visits.FindAsync(reviewedId))!.Status = VisitStatus.ReportPending;
+        await db.SaveChangesAsync();
+        seller.DefaultRequestHeaders.Add("Idempotency-Key", "close-multiple-plans");
+        (await seller.PostAsJsonAsync(reviewedPath + "/cerrar", new {
+            summary = "Informe", activitiesPerformed = "Mapeo",
+            resolutions = new[] { new { taskId = additional.GetProperty("id").GetInt64(), version = additional.GetProperty("version").GetInt64(), status = "Completed" } },
+            actionResults = new[] { id, otherId }.Select(assignmentId => new { assignmentId, progress = 0, comment = "Pendiente de información" })
+        })).EnsureSuccessStatusCode();
+        var closedReview = await ReadReviewedVisit(withAdditionalPlan: true);
+        Assert.All(closedReview.GetProperty("planActions").EnumerateArray(), link => Assert.Equal(0, link.GetProperty("resultProgress").GetInt32()));
+        seller.DefaultRequestHeaders.Remove("Idempotency-Key");
 
         foreach(var progress in new[]{40,0,100})
         {
@@ -100,6 +134,6 @@ public class VisitActionTests
             var closed=await seller.GetFromJsonAsync<JsonElement>(path);
             Assert.Equal(progress,closed.GetProperty("planActions")[0].GetProperty("resultProgress").GetInt32());
         }
-        Assert.Equal(3,await db.Set<AssignmentEntry>().CountAsync());
+        Assert.Equal(5,await db.Set<AssignmentEntry>().CountAsync());
     }
 }

@@ -155,13 +155,21 @@ test.each(["Seller", "CommercialManager"])("an approved visit opens read-only de
 test("a manager reviews linked plan actions and approves only the additional actions they entered", async () => {
   const pending = visit(1);
   stubLists([pending]);
+  const linked = {
+    assignmentId: 13, planId: 3, planName: "Zona Sur", title: "Mapear base instalada",
+    progress: 25, deliverable: "Registrar hallazgos",
+  };
+  vi.mocked(visitApi.actions).mockResolvedValue([
+    linked,
+    { ...linked, assignmentId: 14, title: "Validar inventario" },
+    { ...linked, assignmentId: 15, planId: 4, planName: "Servicios", title: "Revisar contratos" },
+  ]);
+  const pendingDetail = detailFrom(pending);
   vi.mocked(visitApi.getDetail).mockResolvedValue({
-    ...detailFrom(pending),
+    ...pendingDetail,
+    capabilities: { ...pendingDetail.capabilities, canDecide: true },
     plannedActivities: "Actividad registrada antes del cambio de formulario",
-    planActions: [{
-      assignmentId: 13, planId: 3, planName: "Zona Sur", title: "Mapear base instalada",
-      progress: 25, deliverable: "Registrar hallazgos",
-    }],
+    planActions: [linked],
     tasks: [{ id: 9, title: "Preparar antecedentes", origin: "Seller", status: "Pending", version: 1, isRequired: false, comments: [] }],
   });
   const approve = vi.spyOn(visitApi, "approve").mockResolvedValue(visit(4));
@@ -182,11 +190,19 @@ test("a manager reviews linked plan actions and approves only the additional act
   expect(screen.queryByRole("heading", { name: "Actividades planificadas" })).not.toBeInTheDocument();
   expect(screen.queryByText("Actividad registrada antes del cambio de formulario")).not.toBeInTheDocument();
 
+  const plan = await screen.findByRole("combobox", { name: "Agregar acciones de un plan" });
+  expect(visitApi.actions).toHaveBeenCalledWith(pending.clientId, pending.sellerId);
+  await user.selectOptions(plan, "3");
+  expect(screen.queryByRole("checkbox", { name: /Mapear base instalada/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("checkbox", { name: /Validar inventario/ }));
+  await user.selectOptions(plan, "4");
+  await user.click(screen.getByRole("checkbox", { name: /Revisar contratos/ }));
+
   await user.type(screen.getByRole("textbox", { name: "Nueva acción para el vendedor" }), "Incluir comparativo");
   await user.click(screen.getByRole("button", { name: "Agregar", exact: true }));
-  expect(screen.getByRole("heading", { name: "Acciones de la visita (3)" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Acciones de la visita (5)" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Aprobar visita" }));
-  expect(approve).toHaveBeenCalledWith(pending.id, [{ title: "Incluir comparativo", dueAt: pending.startsAt }]);
+  expect(approve).toHaveBeenCalledWith(pending.id, [{ title: "Incluir comparativo", dueAt: pending.startsAt }], [14, 15]);
 });
 
 test("double-clicking a monthly event does not open a new visit", async () => {

@@ -3,6 +3,7 @@ import {useDialogFocus} from "./useDialogFocus";
 import {suggestedFields,quoteState,quoteLabel,followUpUtc,chileInput} from "./commercialFlow";
 import "./CommercialFlow.css";
 import { guide, visitState } from "./visitGuide";
+import { groupPlanActions } from "./visitPlanActions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
@@ -1444,9 +1445,9 @@ export default function VisitDetailModal({
                 open={sections.tasks}
                 onToggle={() => toggle("tasks")}
               >
-                {!!detail.planActions?.length&&<div className="task-group">
-                  <h4>Plan de acción · {detail.planActions[0].planName}</h4>
-                  {detail.planActions.map(a=><article key={a.assignmentId} className="detail-task">
+                {[...groupPlanActions(detail.planActions)].map(([planId, plan])=><div className="task-group" key={planId}>
+                  <h4>Plan de acción · {plan.name}</h4>
+                  {plan.actions.map(a=><article key={a.assignmentId} className="detail-task">
                     <strong>{a.title}</strong>
                     <p>{a.deliverable}</p>
                     <p>{a.resultProgress==null?"Avance actual · "+a.progress+" %":
@@ -1454,7 +1455,7 @@ export default function VisitDetailModal({
                     {a.comment&&<p>{a.comment}</p>}
                     {a.attachmentId&&<small>Evidencia · {detail.attachments.find(f=>f.id===a.attachmentId)?.originalName}</small>}
                   </article>)}
-                </div>}
+                </div>)}
                 {!detail.tasks.length && !detail.planActions?.length && (
                   <p className="empty-copy">No hay acciones registradas.</p>
                 )}

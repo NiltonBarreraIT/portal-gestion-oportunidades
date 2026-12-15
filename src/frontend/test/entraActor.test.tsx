@@ -88,7 +88,10 @@ test.each([
   const fetcher = vi.fn(async (url:string) => {
     if (url === '/api/me') return Response.json({ roles:[role] })
     if (url === '/api/visitas?status=1') return Response.json([pendingVisit])
-    if (url === '/api/visitas/15') return Response.json({ ...pendingVisit, plannedActivities:'', tasks:[], planActions:[] })
+    if (url === '/api/visitas/15') return Response.json({
+      ...pendingVisit, plannedActivities:'', tasks:[], planActions:[], seller:{ id:pendingVisit.sellerId },
+      capabilities:{ canDecide:true },
+    })
     if (url === decisionUrl) return new Response(null, { status:403 })
     return Response.json([])
   })

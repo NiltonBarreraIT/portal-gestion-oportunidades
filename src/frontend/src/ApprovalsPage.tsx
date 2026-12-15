@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiErrorMessage, visitApi } from "./api";
 import type { Visit, VisitDetail } from "./api";
+import VisitActionPicker from "./VisitActionPicker";
+import { groupPlanActions } from "./visitPlanActions";
 
 export default function ApprovalsPage({
   initialVisitId,
@@ -20,6 +22,8 @@ export default function ApprovalsPage({
     [detailRetry, setDetailRetry] = useState(0),
     [task, setTask] = useState(""),
     [managerTasks, setManagerTasks] = useState<string[]>([]),
+    [additionalAssignmentIds, setAdditionalAssignmentIds] = useState<number[]>([]),
+    [selectedPlanId, setSelectedPlanId] = useState(0),
     [decision, setDecision] = useState<"changes" | "reject" | null>(null),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
@@ -71,6 +75,7 @@ export default function ApprovalsPage({
   }, [selectedId, detailRetry]);
   const review = detail?.id === selectedId ? detail : null;
   const planActions = review?.planActions ?? [];
+  const plans = groupPlanActions(planActions);
   const sellerActions = review?.tasks.filter((item) => item.origin === "Seller" || item.origin === 0) ?? [];
   const pending = review?.status === 1 || review?.status === "PendingApproval";
   const removeCurrent = (message: string) => {
@@ -81,6 +86,8 @@ export default function ApprovalsPage({
     setDetailError("");
     setTask("");
     setManagerTasks([]);
+    setAdditionalAssignmentIds([]);
+    setSelectedPlanId(0);
     setDecision(null);
     setReason("");
     onDone(message);
@@ -96,6 +103,7 @@ export default function ApprovalsPage({
           title,
           dueAt: review.startsAt,
         })),
+        additionalAssignmentIds.length ? additionalAssignmentIds : undefined,
       );
       const approvedId = review.id;
       removeCurrent("Visita aprobada y agregada al calendario");
@@ -167,6 +175,8 @@ export default function ApprovalsPage({
                   if (selectedId !== v.id) {
                     setDetail(null);
                     setDetailError("");
+                    setAdditionalAssignmentIds([]);
+                    setSelectedPlanId(0);
                   }
                   setSelected(v);
                   setTask("");
@@ -253,19 +263,20 @@ export default function ApprovalsPage({
                       <p>{review.objective}</p>
                     </div>
                     <div className="review-block">
-                      <h3>Acciones de la visita ({planActions.length + sellerActions.length + managerTasks.length})</h3>
-                      {planActions.length ? (
-                        <>
-                          <h4>Plan de acción · {planActions[0].planName}</h4>
-                          {planActions.map((action) => (
+                      <h3>Acciones de la visita ({planActions.length + sellerActions.length + managerTasks.length + additionalAssignmentIds.length})</h3>
+                      {[...plans].map(([planId, plan]) => (
+                        <div key={planId}>
+                          <h4>Plan de acción · {plan.name}</h4>
+                          {plan.actions.map((action) => (
                             <div className="review-task" key={action.assignmentId}>
                               <strong>{action.title}</strong>
                               {action.deliverable && <p>{action.deliverable}</p>}
                               <p>Avance actual · {action.progress} %</p>
                             </div>
                           ))}
-                        </>
-                      ) : (
+                        </div>
+                      ))}
+                      {!plans.size && (
                         <p className="muted">Sin acciones de un plan vinculadas.</p>
                       )}
                       <h4>Acciones propuestas por el vendedor</h4>
@@ -282,8 +293,22 @@ export default function ApprovalsPage({
                     <div className="manager-tasks">
                       <div>
                         <h3>Acciones adicionales del gerente</h3>
-                        <p>Quedarán como obligatorias para el vendedor.</p>
+                        <p>Las acciones ingresadas manualmente quedarán como obligatorias para el vendedor.</p>
                       </div>
+                      {review.capabilities.canDecide && (
+                        <VisitActionPicker
+                          key={review.id}
+                          clientId={review.client.id}
+                          sellerId={review.seller.id}
+                          ids={additionalAssignmentIds}
+                          change={setAdditionalAssignmentIds}
+                          selected={selectedPlanId}
+                          choose={setSelectedPlanId}
+                          exclude={planActions.map(action => action.assignmentId)}
+                          disabled={busy || Boolean(decision)}
+                          additive
+                        />
+                      )}
                       <div className="inline">
                         <input
                           aria-label="Nueva acción para el vendedor"

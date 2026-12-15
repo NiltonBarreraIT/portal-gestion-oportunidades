@@ -222,6 +222,17 @@
 .manager-tasks .inline {
   margin-top: 12px;
 }
+.approval-plan-picker {
+  margin: 12px 0 18px;
+  min-width: 0;
+}
+.approval-plan-picker > label {
+  display: grid;
+  gap: 6px;
+}
+.approval-plan-picker > label select {
+  width: 100%;
+}
 .manager-task {
   display: inline-flex;
   align-items: center;
