@@ -2,6 +2,8 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../src/App'
+import { AuthenticationProvider } from '../src/auth'
+import type { ReactNode } from 'react'
 
 const session = vi.hoisted(() => {
   vi.stubEnv('VITE_ENTRA_CLIENT_ID', 'client')
@@ -13,9 +15,44 @@ const session = vi.hoisted(() => {
     instance: { acquireTokenSilent: vi.fn(async () => ({ accessToken: 'access' })), loginRedirect:vi.fn(), logoutRedirect:vi.fn() },
   }
 })
-vi.mock('@azure/msal-react', () => ({ useMsal: () => session, MsalProvider: vi.fn() }))
+vi.mock('@azure/msal-react', () => ({ useMsal: () => session, MsalProvider: ({children}:{children:ReactNode}) => children }))
 vi.mock('@azure/msal-browser', () => ({ PublicClientApplication: class {}, InteractionStatus: {None:'none'} }))
 afterEach(() => { vi.unstubAllGlobals(); session.accounts = [] })
+
+test('renewing a manual session preserves the plan form and reloads portfolios', async () => {
+  const actor = { id: 5, name: 'Gerente', roles: ['CommercialManager'] }
+  let signedIn = false
+  let rejectPortfolio!: (response:Response)=>void
+  const pendingPortfolio = new Promise<Response>(resolve=>{rejectPortfolio=resolve})
+  vi.stubGlobal('fetch', vi.fn(async (url:string) => {
+    if (url === '/api/me') return Response.json(actor)
+    if (url === '/api/auth/login') {
+      signedIn = true
+      return Response.json(actor)
+    }
+    if (url === '/api/planes/vendedores') return Response.json([{id: 7, displayName: 'Cesar'}])
+    if (url === '/api/planes/carteras') return signedIn
+      ? Response.json([{sellerId: 7, id: 8, name: 'Cliente recuperado', taxId: '123'}])
+      : pendingPortfolio
+    return Response.json([])
+  }))
+  const user = userEvent.setup()
+  render(<AuthenticationProvider><App/></AuthenticationProvider>)
+  await user.click(await screen.findByRole('button', {name:'Planes de acción'}))
+  await user.click(await screen.findByRole('button', {name:'Nuevo plan'}))
+  const name = screen.getByLabelText('Nombre del plan')
+  await user.type(name, 'Plan de Negocios 2027')
+  await act(async()=>rejectPortfolio(new Response(null,{status:401})))
+  expect(await screen.findByRole('dialog', {name:'Renovar sesión'})).toBeVisible()
+  await user.type(screen.getByLabelText('Correo'), 'gerente@example.test')
+  await user.type(screen.getByLabelText('Contraseña'), 'clave-de-prueba')
+  await user.click(screen.getByRole('button', {name:'Ingresar con correo y contraseña'}))
+  const seller = await screen.findByLabelText('Vendedor responsable')
+  await user.selectOptions(seller,'7')
+  expect(await screen.findByRole('option',{name:/Cliente recuperado/})).toBeVisible()
+  expect(screen.getByLabelText('Nombre del plan')).toBe(name)
+  expect(name).toHaveValue('Plan de Negocios 2027')
+})
 
 test('signed-out users see the dedicated Microsoft login page', async () => {
   render(<App />)

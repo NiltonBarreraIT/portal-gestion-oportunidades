@@ -1,4 +1,5 @@
 import {useEffect,useId,useState} from 'react'
+import {useManualSession} from './auth'
 import {apiErrorMessage,planApi,type CommercialPlan,type EligibleSeller,type PlanActivity} from './api'
 import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
@@ -40,15 +41,17 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [expanding,setExpanding]=useState<CommercialPlan|null>(null)
   const [editingInitiative,setEditingInitiative]=useState(false)
   const [accounts,setAccounts]=useState<PortfolioClient[]>()
-  const [loadFailed,setFailed]=useState(false)
+  const [loadFailed,setFailed]=useState('')
+  const session=useManualSession()
   const [retry,retryLoad]=useState(0)
   const editing=!!savedDraft&&(!savedDraft.published||!!expanding||editingInitiative)
   useEffect(()=>{
     if(!editing||personal)return
     let active=true
-    planApi.portfolios().then(list=>{if(active)setAccounts(list)}).catch(()=>{if(active)setFailed(true)})
+    planApi.portfolios().then(list=>{if(active){setAccounts(list);setFailed('')}})
+      .catch(error=>{if(active)setFailed(apiErrorMessage(error))})
     return ()=>{active=false}
-  },[editing,personal,retry])
+  },[editing,personal,retry,session])
   const portfolios=new Map<number,PortfolioClient[]>()
   for(const client of accounts??[]){
     if(!portfolios.has(client.sellerId))portfolios.set(client.sellerId,[])
@@ -127,7 +130,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
       void submit(draft,submitter?.getAttribute('value')==='publish')
     }}>
       <fieldset disabled={busy}>
-        {editing&&loadFailed&&<p role="alert">No se pudieron consultar las carteras. <button type="button" onClick={()=>{setFailed(false);retryLoad(n=>n+1)}}>Reintentar</button></p>}
+        {editing&&loadFailed&&<p role="alert">{loadFailed} <button type="button" onClick={()=>{setFailed('');retryLoad(n=>n+1)}}>Reintentar carteras</button></p>}
         <p className="plan-editor-intro">{expanding
           ?'Agrega acciones a una iniciativa existente o crea una nueva dentro de este plan.'
           :editingInitiative?'Actualiza el nombre de la iniciativa y los datos de sus acciones publicadas.'
@@ -215,7 +218,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                 </select>
               </label>
               <label>Cliente
-                <select aria-label="Cliente" disabled={!owner||!accounts||loadFailed} value={chosen?.id??(a.client?'legacy':'')}
+                <select aria-label="Cliente" disabled={!owner||!accounts||!!loadFailed} value={chosen?.id??(a.client?'legacy':'')}
                   required={editingInitiative&&a.requiresVisit&&a.updateClient}
                   onChange={e=>change(()=>{
                     const client=clients.find(c=>c.id===Number(e.target.value))
@@ -223,7 +226,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                     a.client=client?.name??''
                     if(editingInitiative)a.updateClient=true
                   })}>
-                  <option value="">{!owner?'Elige primero un vendedor':!accounts?'Cargando cartera…':!clients.length?'Sin clientes en cartera':'Sin cliente'}</option>
+                  <option value="">{!owner?'Elige primero un vendedor':loadFailed?'Cartera no disponible':!accounts?'Cargando cartera…':!clients.length?'Sin clientes en cartera':'Sin cliente'}</option>
                   {a.client&&!chosen&&<option disabled value="legacy">{a.client} · Por verificar</option>}
                   {clients.map(c=><option key={c.id} value={c.id}>{c.name} · {c.taxId}</option>)}
                 </select>

@@ -220,12 +220,13 @@ export const apiErrorMessage=(error:unknown):string=>error instanceof ApiError?e
 async function request<T>(path:string, init?:RequestInit):Promise<T> {
   try {
     const provider=accessTokenProvider
+    const unauthorized=sessionLost
     const token=provider?await provider():null
     const response = await fetch(`${base}${path}`, { ...init, credentials:'same-origin', headers:{...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}), ...(token?{Authorization:`Bearer ${token}`}:{'X-Demo-Role':demoRole}), ...(init?.method&&init.method!=='GET'?{'X-Requested-With':'PortalOportunidades'}:{}), ...init?.headers} })
     if(provider && provider===accessTokenProvider) {
-      if(response.status===401)sessionLost?.()
       if(response.status===403 && path!=='/me')refreshRole?.()
     }
+    if(response.status===401 && unauthorized===sessionLost && !path.startsWith('/auth/')) unauthorized?.()
     if (!response.ok) throw await parseApiError(response)
     return response.status === 204 ? undefined as T : await response.json()
   } catch(error) {

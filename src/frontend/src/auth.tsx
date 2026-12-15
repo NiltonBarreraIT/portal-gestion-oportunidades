@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { AccountKey } from './accountKey'
 import { InteractionStatus } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
@@ -6,18 +6,22 @@ import { apiScope, entraConfigured, msal } from './authConfig'
 import { actorApi, authApi, ApiError, apiErrorMessage, configureApiAuth, setDemoRole } from './api'
 
 type Actor={id:number;name:string;roles:string[]}
-type Session={actor:Actor|null;loading:boolean;setActor:(actor:Actor|null)=>void}
-const SessionContext=createContext<Session>({actor:null,loading:false,setActor:()=>undefined})
+type Session={actor:Actor|null;loading:boolean;expired:boolean;expire:()=>void;setActor:(actor:Actor|null)=>void}
+const SessionContext=createContext<Session>({actor:null,loading:false,expired:false,expire:()=>undefined,setActor:()=>undefined})
+export const useManualSession = () => useContext(SessionContext).actor
 
 function SessionProvider({children}:{children:React.ReactNode}){
-  const [actor,setActor]=useState<Actor|null>(null),[loading,setLoading]=useState(entraConfigured)
+  const [actor,storeActor]=useState<Actor|null>(null),[loading,setLoading]=useState(entraConfigured)
+  const [expired,setExpired]=useState(false)
+  const expire=useCallback(()=>setExpired(true),[])
+  const setActor=useCallback((value:Actor|null)=>{storeActor(value);setExpired(false)},[])
   useEffect(()=>{if(!entraConfigured)return;let active=true;actorApi.me().then(value=>{if(active)setActor(value)}).catch(()=>undefined).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[])
-  return <SessionContext.Provider value={{actor,loading,setActor}}>{children}</SessionContext.Provider>
+  return <SessionContext.Provider value={{actor,loading,setActor,expired,expire}}>{children}</SessionContext.Provider>
 }
 export function AuthenticationProvider({children}:{children:React.ReactNode}){const content=<SessionProvider>{children}</SessionProvider>;return msal?<MsalProvider instance={msal}>{content}</MsalProvider>:content}
 
 function LoginScreen() {
-  const {instance,accounts,inProgress}=useMsal(),{setActor}=useContext(SessionContext)
+  const {instance,accounts,inProgress}=useMsal(),{setActor,expired}=useContext(SessionContext)
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[changeRequired,setChangeRequired]=useState(false),[error,setError]=useState(''),[manualBusy,setManualBusy]=useState(false)
   if(accounts[0])return null
   const submit=async(event:React.FormEvent)=>{event.preventDefault();setError('');setManualBusy(true);try{setActor(changeRequired?await authApi.changeInitialPassword(email,password,newPassword,confirmation):await authApi.login(email,password))}catch(reason){if(reason instanceof ApiError&&reason.code==='password_change_required'){setChangeRequired(true);setError('Define una contraseña definitiva para continuar.')}else setError(apiErrorMessage(reason))}finally{setManualBusy(false)}}
@@ -28,9 +32,10 @@ function LoginScreen() {
       <div className="login-route" aria-hidden="true"><i/><i/><i/><i/></div>
     </section>
     <section className="login-access-panel"><div className="login-card">
-      <div className="login-mark">O</div><h2>Ingresa al portal</h2><p>Usa tu cuenta corporativa o las credenciales del Portal de Cotizaciones.</p>
+      <div className="login-mark">O</div><h2>{expired?'Tu sesión venció':'Ingresa al portal'}</h2>
+      <p>{expired?'Vuelve a ingresar con la misma cuenta para continuar donde quedaste.':'Usa tu cuenta corporativa o las credenciales del Portal de Cotizaciones.'}</p>
       <form className="manual-login" onSubmit={submit}>
-        <label>Correo<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+        <label>Correo<input type="email" autoFocus={expired} autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
         <label>{changeRequired?'Contraseña temporal':'Contraseña'}<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
         {changeRequired&&<><label>Nueva contraseña<input type="password" minLength={12} autoComplete="new-password" required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirmar nueva contraseña<input type="password" minLength={12} autoComplete="new-password" required value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></>}
         {error&&<div className="login-error" role="alert">{error}</div>}
@@ -43,13 +48,34 @@ function LoginScreen() {
   </main>
 }
 export function AuthenticationGate({children}:{children:React.ReactNode}){if(!entraConfigured)return children;return <Gate>{children}</Gate>}
-function Gate({children}:{children:React.ReactNode}){const {accounts}=useMsal(),{actor,loading}=useContext(SessionContext);if(loading)return null;return accounts[0]||actor?children:<LoginScreen/>}
+function Gate({children}:{children:React.ReactNode}){
+  const {accounts}=useMsal(),{actor,loading,expired}=useContext(SessionContext)
+  if(loading)return null
+  if(!accounts[0]&&!actor)return <LoginScreen/>
+  const reauthenticate=expired&&!accounts[0]
+  return <>
+    <div inert={reauthenticate||undefined}>{children}</div>
+    {reauthenticate&&<div className="session-renewal" role="dialog" aria-modal="true" aria-label="Renovar sesión"><LoginScreen/></div>}
+  </>
+}
 function EntraAccountBoundary({children}:{children:React.ReactNode}){const {accounts}=useMsal(),{actor}=useContext(SessionContext),account=accounts[0];const key=account?JSON.stringify([account.homeAccountId,account.tenantId,account.localAccountId]):actor?`manual-${actor.id}`:'signed-out';return <AccountKey.Provider key={key} value={key}>{children}</AccountKey.Provider>}
 export function AccountBoundary({children}:{children:React.ReactNode}){return entraConfigured?<EntraAccountBoundary>{children}</EntraAccountBoundary>:children}
 
 function EntraStatus({onRole}:{onRole:(role:string)=>void}) {
-  const {instance,accounts}=useMsal(),{actor,setActor}=useContext(SessionContext),account=accounts[0]
-  useEffect(()=>{onRole('');if(!account){configureApiAuth(null);if(actor)onRole(actor.roles[0]??'');return}let lookup:Promise<string>|null=null;const refresh=async()=>{if(lookup)return;const pending=actorApi.me().then(value=>value.roles[0]??'').catch(()=>'');lookup=pending;const role=await pending;if(lookup!==pending)return;lookup=null;onRole(role)};configureApiAuth(async()=>{const result=await instance.acquireTokenSilent({account,scopes:[apiScope!]});return result.accessToken},()=>{lookup=null;onRole('')},refresh);void refresh();return()=>{lookup=null;configureApiAuth(null)}},[account,actor,instance,onRole])
+  const {instance,accounts}=useMsal(),{actor,setActor,expire}=useContext(SessionContext),account=accounts[0]
+  useEffect(()=>{
+    if(!account){
+      configureApiAuth(null,actor?()=>expire():null)
+      onRole(actor?.roles[0]??'')
+      return ()=>configureApiAuth(null)
+    }
+    onRole('')
+    let lookup:Promise<string>|null=null
+    const refresh=async()=>{if(lookup)return;const pending=actorApi.me().then(value=>value.roles[0]??'').catch(()=>'');lookup=pending;const role=await pending;if(lookup!==pending)return;lookup=null;onRole(role)}
+    configureApiAuth(async()=>{const result=await instance.acquireTokenSilent({account,scopes:[apiScope!]});return result.accessToken},()=>{lookup=null;onRole('')},refresh)
+    void refresh()
+    return()=>{lookup=null;configureApiAuth(null)}
+  },[account,actor,expire,instance,onRole])
   if(!account&&actor){const initials=actor.name.split(' ').map(x=>x[0]).slice(0,2).join('');return <button className="profile sign-in" onClick={async()=>{await authApi.logout();setActor(null);onRole('')}}><b>{initials}</b><div><strong>{actor.name}</strong><small>Cerrar sesión</small></div></button>}
   return <button className="profile sign-in" onClick={()=>instance.logoutRedirect()}><b>{account?.name?.split(' ').map(x=>x[0]).slice(0,2).join('')}</b><div><strong>{account?.name}</strong><small>Cerrar sesión</small></div></button>
 }

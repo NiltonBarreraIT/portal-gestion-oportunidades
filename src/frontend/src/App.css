@@ -12,6 +12,13 @@
   grid-template-columns: minmax(360px, 1.05fr) minmax(440px, .95fr);
   background: #f6f8f6;
 }
+.session-renewal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: auto;
+  background: #f6f8f6;
+}
 .login-brand-panel {
   position: relative;
   overflow: hidden;
