@@ -82,6 +82,8 @@ export const planApi = {
   sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),
   save:(p:CommercialPlan)=>request<{id:number}>(p.id ? '/planes/'+p.id : '/planes',
     {method:p.id?'PUT':'POST',body:JSON.stringify(p)}),
+  updateDetails:({id,version,name,zone,objective,indicator,start,end}:CommercialPlan)=>request<{id:number}>('/planes/'+id+'/datos',
+    {method:'PUT',body:JSON.stringify({version,name,zone,objective,indicator,start,end})}),
   expand:(p:CommercialPlan,publish:boolean)=>request<{id:number}>(`/planes/${p.id}/ampliacion${publish?'/publicar':''}`,
     {method:publish?'POST':'PUT',body:JSON.stringify({version:p.version,initiatives:p.initiatives})}),
   publish:(id:number)=>request<{id:number}>('/planes/'+id+'/publicar',{method:'POST'})

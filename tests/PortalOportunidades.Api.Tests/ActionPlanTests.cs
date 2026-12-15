@@ -121,5 +121,16 @@ public class ActionPlanTests
         var options = await seller.GetFromJsonAsync<JsonElement>("/api/visitas/acciones?clientId=1");
         Assert.Contains(options.EnumerateArray(), action => action.GetProperty("title").GetString() == "Verificar equipos");
         Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync(path + "/ampliacion/publicar", Expansion(version + 1))).StatusCode);
+        object Details(string end) => new {
+            version = version + 2, name = "Plan de Negocios Zona Sur", zone = "Zona Sur",
+            objective = "Validar equipos", indicator = "Plantas", start = "2027-01-01", end
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await seller.PutAsJsonAsync(path + "/datos", Details("2027-03-31"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await manager.PutAsJsonAsync(path + "/datos", Details("2027-01-20"))).StatusCode);
+        (await manager.PutAsJsonAsync(path + "/datos", Details("2027-03-31"))).EnsureSuccessStatusCode();
+        var edited = (await seller.GetFromJsonAsync<JsonElement>(url))[0];
+        Assert.Equal("Plan de Negocios Zona Sur", edited.GetProperty("name").GetString());
+        Assert.Equal(originalAssignment, edited.GetProperty("initiatives")[0].GetProperty("actions")[0]
+            .GetProperty("assignments")[0].GetProperty("id").GetInt64());
     }
 }

@@ -41,7 +41,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [accounts,setAccounts]=useState<PortfolioClient[]>()
   const [loadFailed,setFailed]=useState(false)
   const [retry,retryLoad]=useState(0)
-  const editing=!!savedDraft
+  const editing=!!savedDraft&&(!savedDraft.published||!!expanding)
   useEffect(()=>{
     if(!editing||personal)return
     let active=true
@@ -54,6 +54,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     portfolios.get(client.sellerId)!.push(client)
   }
   const draft=savedDraft && structuredClone(savedDraft)
+  const editingDetails=!!draft?.published&&!expanding
   const [busy,setBusy]=useState(true)
   const [error,setError]=useState('')
   const [refresh,reload]=useState(0)
@@ -74,6 +75,10 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
         setNotice(publish?'Acciones nuevas publicadas.':'Borrador de ampliación guardado.')
         setExpanding(null)
       } else if(publish && p.id) await planApi.publish(p.id)
+      else if(p.published) {
+        await planApi.updateDetails(p)
+        setNotice('Datos del plan actualizados.')
+      }
       else await planApi.save(p)
       edit(null)
       reload(n=>n+1)
@@ -100,7 +105,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
       select(undefined)
       if(saved)reload(n=>n+1)
     }}/>}
-    <header><h2>{draft?(expanding?'Ampliar '+draft.name:draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
+    <header><h2>{draft?(expanding?'Ampliar '+draft.name:editingDetails?'Editar plan':draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
       {!personal&&!draft&&<div className="plan-switch">
         <button aria-pressed={!dashboard} onClick={()=>setDashboard(false)}>Planes</button>
         <button aria-pressed={dashboard} onClick={()=>{setMonitoredPlan(undefined);setDashboard(true)}}>Seguimiento</button>
@@ -117,9 +122,10 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
       void submit(draft,submitter?.getAttribute('value')==='publish')
     }}>
       <fieldset disabled={busy}>
-        {loadFailed&&<p role="alert">No se pudieron consultar las carteras. <button type="button" onClick={()=>{setFailed(false);retryLoad(n=>n+1)}}>Reintentar</button></p>}
+        {editing&&loadFailed&&<p role="alert">No se pudieron consultar las carteras. <button type="button" onClick={()=>{setFailed(false);retryLoad(n=>n+1)}}>Reintentar</button></p>}
         <p className="plan-editor-intro">{expanding
           ?'Agrega acciones a una iniciativa existente o crea una nueva dentro de este plan.'
+          :editingDetails?'Actualiza los datos generales. La vigencia debe cubrir los vencimientos de todas las acciones.'
           :'Define qué quieres lograr y cómo medirlo. Después agrupa el trabajo en iniciativas y asigna sus acciones.'}</p>
         {!expanding&&<article>
           <h3>Datos del plan</h3>
@@ -132,7 +138,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <label>Término<input type="date" required min={draft.start} value={draft.end} onChange={e=>edit({...draft,end:e.target.value})}/></label>
           </div>
         </article>}
-        {!expanding&&draft.hasReferences&&draft.id&&<>
+        {!editingDetails&&!expanding&&draft.hasReferences&&draft.id&&<>
           <BusinessReferences id={draft.id}/>
           <label>Asignar acciones sin responsable a
             <select value="" onChange={e=>{
@@ -146,7 +152,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             </select>
           </label>
         </>}
-        {draft.initiatives.map((i,index)=><article key={index}>
+        {!editingDetails&&draft.initiatives.map((i,index)=><article key={index}>
           <header><h3>Iniciativa {index+1}</h3>
             {draft.initiatives.length>1&&<button type="button" onClick={()=>change(()=>draft.initiatives.splice(index,1))}>Quitar iniciativa</button>}
           </header>
@@ -218,10 +224,10 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           </div>})}
           <button type="button" onClick={()=>change(()=>i.actions.push(activity()))}>Añadir acción</button>
         </article>)}
-        <p className="plan-field-note">Guardar borrador te permite seguir editando antes de publicar.</p>
-        <header><button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>
+        {!editingDetails&&<p className="plan-field-note">Guardar borrador te permite seguir editando antes de publicar.</p>}
+        <header>{!editingDetails&&<button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>}
           <button type="button" onClick={()=>{edit(null);setExpanding(null);setError('')}}>Cancelar</button>
-          <button type="submit">Guardar borrador</button>
+          <button type="submit">{editingDetails?'Guardar cambios':'Guardar borrador'}</button>
           {expanding&&<button type="submit" value="publish">Publicar acciones nuevas</button>}</header>
       </fieldset>
     </form>:<>
@@ -259,13 +265,15 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               </p>)}
             </div>)}
           </details>})}
-          {!personal&&p.published&&<button disabled={busy} onClick={()=>{
+          {!personal&&p.published&&<div className="plan-switch">
+          <button type="button" disabled={busy} onClick={()=>{setNotice('');setError('');edit(p)}}>Editar plan</button>
+          <button disabled={busy} onClick={()=>{
             setNotice('')
             setExpanding(p)
             edit({...p,initiatives:p.expansion??[initiative()]})
-          }}>{p.expansion?'Continuar ampliación':'Ampliar plan'}</button>}
+          }}>{p.expansion?'Continuar ampliación':'Ampliar plan'}</button></div>}
           {!personal&&!p.published&&<>
-            <p>{ready?'Al publicar, los vendedores verán sus acciones y el plan quedará bloqueado para edición.':'Elige un vendedor por acción y un cliente de su cartera para cada visita.'}</p>
+            <p>{ready?'Al publicar, los vendedores verán sus acciones. Podrás editar los datos generales y ampliar el plan.':'Elige un vendedor por acción y un cliente de su cartera para cada visita.'}</p>
             <header><button disabled={busy} onClick={()=>edit(structuredClone(p))}>Editar borrador</button>
               <button disabled={!ready||busy} onClick={()=>submit(p,true)}>Publicar plan</button></header>
           </>}

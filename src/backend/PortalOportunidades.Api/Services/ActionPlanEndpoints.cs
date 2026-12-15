@@ -12,6 +12,7 @@ public static class ActionPlanEndpoints
     public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0);
     public record Initiative(string Name, Activity[] Actions, long? Id = null);
     public record Expansion(int Version, Initiative[] Initiatives);
+    public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
         string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
 
@@ -41,6 +42,7 @@ public static class ActionPlanEndpoints
             .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}", (long id,Draft input,AppDbContext db,HttpContext ctx)=>Save(input,db,ctx,id))
             .AllowRoles(Board, Administrator, CommercialManager);
+        group.MapPut("/{id:long}/datos", UpdateDetails).AllowRoles(Board, Administrator, CommercialManager);
         group.MapPost("/{id:long}/publicar", Publish).AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}/ampliacion", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), false))
             .AllowRoles(Board, Administrator, CommercialManager);
@@ -70,6 +72,40 @@ public static class ActionPlanEndpoints
                 })
             })
         }));
+    }
+
+    static async Task<IResult> UpdateDetails(long id, PlanDetails input, AppDbContext db, HttpContext ctx)
+    {
+        var plan = await db.Plans.Include(p => p.Initiatives).ThenInclude(i => i.Actions)
+            .SingleOrDefaultAsync(p => p.Id == id, ctx.RequestAborted);
+        if (plan is null) return Results.NotFound();
+        if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
+        if (new[] { input.Name, input.Zone, input.Objective, input.Indicator }.Any(string.IsNullOrWhiteSpace)
+            || input.Start == default || input.End < input.Start)
+            return Results.BadRequest();
+
+        var publishedActions = plan.Initiatives.SelectMany(i => i.Actions).Select(a => a.Due);
+        var expansion = plan.ExpansionDraft == null ? [] : JsonSerializer.Deserialize<Initiative[]>(plan.ExpansionDraft) ?? [];
+        var dueDates = publishedActions.Concat(expansion.SelectMany(i => i.Actions).Select(a => a.Due));
+        if (dueDates.Any(due => due < input.Start || due > input.End))
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["end"] = ["La vigencia debe incluir los vencimientos de las acciones publicadas y del borrador de ampliación."]
+            });
+
+        plan.Name = input.Name.Trim();
+        plan.Zone = input.Zone.Trim();
+        plan.Objective = input.Objective.Trim();
+        plan.Indicator = input.Indicator.Trim();
+        plan.Start = input.Start;
+        plan.End = input.End;
+        plan.Version++;
+        var actor = ctx.Actor();
+        db.AuditLogs.Add(new AuditLog {
+            ActorId = actor.Id.ToString(), ActorName = actor.DisplayName, Action = "plan.details_updated",
+            EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
+            Details = $"Se actualizaron los datos generales de «{plan.Name}»."
+        });
+        return await Persist(plan, db, []);
     }
 
     static async Task<IResult> Save(Draft input,AppDbContext db,HttpContext ctx,long? id)

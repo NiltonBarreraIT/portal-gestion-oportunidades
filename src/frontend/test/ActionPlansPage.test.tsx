@@ -5,6 +5,22 @@ import {planApi} from "../src/api"
 
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 
+test("editar un plan publicado muestra los datos generales", async () => {
+  vi.spyOn(planApi, "list").mockResolvedValue([{
+    id: 3, version: 2, name: "Zona Sur", zone: "Sur", objective: "Mapear",
+    indicator: "Plantas", start: "2027-01-01", end: "2027-03-31",
+    published: true, initiatives: [{ id: 9, name: "Base instalada", actions: [] }],
+  }])
+  vi.spyOn(planApi, "sellers").mockResolvedValue([])
+  const update = vi.spyOn(planApi, "updateDetails").mockResolvedValue({ id: 3 })
+  render(<ActionPlansPage personal={false}/>)
+  fireEvent.click(await screen.findByRole("button", { name: "Editar plan" }))
+  expect(screen.queryByRole("button", { name: "Añadir iniciativa" })).toBeNull()
+  fireEvent.change(screen.getByLabelText("Zona comercial"), { target: { value: "Zona Sur" } })
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
+  await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: 3, zone: "Zona Sur" })))
+})
+
 test("al cambiar de vendedor se limpia el cliente y solo aparece su cartera",async()=>{
   vi.spyOn(planApi,"portfolios").mockResolvedValue([
     {sellerId:1,id:7,name:"Laja",taxId:"111"},
