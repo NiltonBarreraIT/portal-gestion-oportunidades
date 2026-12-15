@@ -11,9 +11,9 @@ public static class ActionPlanEndpoints
     public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0);
     public record Initiative(string Name, Activity[] Actions);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
-        string? Brand,string? Client,string? Plant,long[] SellerIds);
+        string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null);
 
-    static IQueryable<AppUser> Sellers(AppDbContext db) =>
+    internal static IQueryable<AppUser> Sellers(AppDbContext db) =>
         db.Users.Where(u => u.IsActive && u.Role == Seller && !u.Email.EndsWith("@local"));
 
     static IQueryable<CommercialPlan> Plans(AppDbContext db) =>
@@ -46,7 +46,7 @@ public static class ActionPlanEndpoints
             p.Id,p.Version,p.Name,p.Zone,p.Objective,p.Indicator,p.Start,p.End,p.Published,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
                 i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
-                    a.Title,a.Priority,a.Due,a.Brand,a.Client,a.Plant,a.RequiresVisit,a.Deliverable,
+                    a.Title,a.Priority,a.Due,a.Brand,a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
                         .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State})
@@ -83,7 +83,7 @@ public static class ActionPlanEndpoints
                     || a.SellerIds==null) return Results.BadRequest();
                 initiative.Actions.Add(new PlanAction {
                     Title=a.Title.Trim(),Deliverable=a.Deliverable.Trim(),Priority=a.Priority,Due=a.Due,
-                    Client=a.Client,Plant=a.Plant,Brand=a.Brand,RequiresVisit=a.RequiresVisit,
+                    Client=a.Client,Plant=a.Plant,Brand=a.Brand,RequiresVisit=a.RequiresVisit,SourceKey=a.SourceKey,
                     Assignments=a.SellerIds.Distinct().Select(s=>new PlanAssignment{SellerId=s}).ToList()
                 });
             }

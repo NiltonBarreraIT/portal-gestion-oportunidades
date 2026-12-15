@@ -1,0 +1,9 @@
+.action-import .import-preview{overflow:auto;max-height:58vh;border:1px solid #cfdfdb;border-radius:10px}
+.import-preview table{width:100%;min-width:900px;border-collapse:collapse;font-size:14px}
+.import-preview th,.import-preview td{text-align:left;padding:12px;vertical-align:top;border-bottom:1px solid #dce9e6;overflow-wrap:normal}
+.import-preview th{position:sticky;top:0;background:var(--green);color:white}
+.import-preview tbody tr:nth-child(even){background:#f5faf8}
+.import-preview small{display:block;color:#45665e;margin:4px 0}
+.action-import .import-warning{background:#fff5d8;color:#744600;padding:12px;border-radius:8px}
+.action-import [role=alert] ul{max-height:220px;overflow:auto}
+.action-import input[type=file]{margin-bottom:14px}

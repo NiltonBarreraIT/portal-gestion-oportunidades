@@ -53,7 +53,21 @@ export type CommercialPlan = {
   id?:number; version:number; name:string; zone:string; objective:string; indicator:string
   start:string; end:string; published:boolean; initiatives:{name:string;actions:PlanActivity[]}[]
 }
+export type ImportPreview={
+  name:string;code:string;zone:string;objective:string;indicator:string;start:string;end:string
+  errors:string[];warnings:string[];token:string|null;existingId?:number|null
+  rows:{line:number;code:string;initiative:string;title:string;deliverable:string;due:string;priority:string;
+    visit:boolean;client:string;plant:string;brand:string;sellers:string[]}[]
+}
+export type ImportResult={id:number;repeated:boolean}
 export const planApi = {
+  workbook:(pilot:boolean)=>requestBlob('/planes/importar/'+(pilot?'piloto':'plantilla')),
+  importFile:(file:File,token?:string)=>{
+    const data=new FormData()
+    data.append('file',file)
+    if(token)data.append('token',token)
+    return request<ImportPreview|ImportResult>('/planes/importar',{method:'POST',body:data})
+  },
   dashboard:()=>request<DashboardRow[]>('/planes/seguimiento'),
   list:()=>request<CommercialPlan[]>('/planes'),
   sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),

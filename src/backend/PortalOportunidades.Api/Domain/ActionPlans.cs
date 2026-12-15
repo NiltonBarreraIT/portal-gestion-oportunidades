@@ -2,6 +2,8 @@ namespace PortalOportunidades.Api.Domain;
 
 public sealed class CommercialPlan
 {
+    public string? ImportCode { get; set; }
+    public string? ImportDigest { get; set; }
     public long Id { get; set; }
     public string Name { get; set; } = "";
     public string Zone { get; set; } = "";
@@ -24,6 +26,7 @@ public sealed class PlanInitiative
 }
 public sealed class PlanAction
 {
+    public string? SourceKey { get; set; }
     public PlanInitiative Initiative { get; set; } = null!;
     public long Id { get; set; }
     public string Title { get; set; } = "";

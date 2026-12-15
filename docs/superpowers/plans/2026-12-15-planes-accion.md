@@ -66,10 +66,18 @@ En Seguimiento, los filtros se aplican a las asignaciones vigentes según su ven
 
 ## 6 · Importar y ejecutar el piloto Zona Sur
 
-- [ ] En `ActionImportTests.cs` probar responsable desconocido, planta ambigua, fecha inválida e importación repetida.
-- [ ] Crear `Services/ActionImportService.cs` y `ActionImportPage.tsx`. Ofrecer plantilla, validación por fila y vista previa. Confirmar en una transacción hacia borrador con identificador estable por fila.
-- [ ] Preparar las ocho iniciativas de la PPT. Contrastar plantas, contactos y aplicaciones con los Excel. Resolver plazos y responsables antes de publicar.
-- [ ] Ensayar con directorio, gerente y dos vendedores. Verificar que una acción de oficina y otra con dos visitas producen dos cumplimientos, con trazabilidad hasta el resultado.
+- [x] En `ActionImportTests.cs` probar responsable desconocido, planta ambigua, fecha inválida e importación repetida.
+- [x] Crear `Services/ActionImportService.cs` y `ActionImportPage.tsx`. Ofrecer plantilla, validación por fila y vista previa. Confirmar en una transacción hacia borrador con identificador estable por fila.
+- [x] Preparar las diez iniciativas de la PPT, incluidas automatización y contratos de servicio de la última lámina. Contrastar plantas, contactos y aplicaciones con los Excel.
+- [x] Ensayar con datos de prueba de directorio, gerente y dos vendedores. Una acción de oficina y otra con dos visitas producen dos cumplimientos, con trazabilidad hasta el resultado.
+
+### Piloto Zona Sur
+
+En Planes de acción → Importar Excel, descargar el piloto o la plantilla. Completar las hojas Plan y Acciones según la hoja Guía. La carga admite hasta 500 acciones y 2 MB. Una segunda confirmación del mismo plan conserva el borrador original. Para corregir un plan importado, editarlo en el portal.
+
+El piloto propone 28 acciones, 17 de oficina y 11 de visita. Desde el 4 de enero de 2027, los hitos se cumplen el 3 de febrero, el 5 de marzo y el 4 de abril. Para la iniciativa 3 se usa la lámina de 60 días y se prepara el calendario en los primeros 30. Las plantas son referencias de trabajo. Se omiten nombres personales y correos de los archivos fuente.
+
+- [ ] Antes de la publicación comercial, gerencia debe confirmar fechas, seleccionar las cuentas del portal y asignar los vendedores reales. Sin cliente, la acción estará disponible para cualquier cliente del vendedor. Sin vendedor, la publicación queda bloqueada.
 
 ## Despliegue
 

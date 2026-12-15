@@ -233,6 +233,12 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateOnly>("End")
                         .HasColumnType("date");
 
+                    b.Property<string>("ImportCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ImportDigest")
+                        .HasColumnType("text");
+
                     b.Property<string>("Indicator")
                         .IsRequired()
                         .HasColumnType("text");
@@ -260,6 +266,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ImportCode")
+                        .IsUnique();
 
                     b.ToTable("Plans", "commercial");
                 });
@@ -823,6 +832,9 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.Property<bool>("RequiresVisit")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("SourceKey")
+                        .HasColumnType("text");
 
                     b.Property<string>("Title")
                         .IsRequired()

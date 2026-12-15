@@ -3,6 +3,7 @@ import {apiErrorMessage,planApi,type CommercialPlan,type EligibleSeller,type Pla
 import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
 import ActionPlanDashboard from './ActionPlanDashboard'
+import ActionImportPage from './ActionImportPage'
 import {reviewLabels} from './api'
 
 const activity=():PlanActivity=>({title:'',deliverable:'',priority:'Media',due:'',brand:'',client:'',plant:'',requiresVisit:false,sellerIds:[]})
@@ -16,6 +17,8 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [plans,setPlans]=useState<CommercialPlan[]>([])
   const [selected,select]=useState<number>()
   const [dashboard,setDashboard]=useState(false)
+  const [importing,setImporting]=useState(false)
+  const [notice,setNotice]=useState('')
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
   const draft=savedDraft && structuredClone(savedDraft)
@@ -47,6 +50,14 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   }
   const field=(label:string,value:string|null,onChange:(v:string)=>void,required=true)=>
     <label>{label}<input required={required} value={value??''} onChange={e=>change(()=>onChange(e.target.value))}/></label>
+  if(importing&&!personal)return <ActionImportPage cancel={()=>setImporting(false)} done={result=>{
+    setImporting(false)
+    setDashboard(false)
+    setBusy(true)
+    setError('')
+    setNotice(result.repeated?'Este plan ya estaba importado.':'Borrador creado. Revisa las acciones y los responsables antes de publicar.')
+    reload(n=>n+1)
+  }}/>
   return <section className="commercial-plans">
     {selected&&<PlanTask id={selected} personal={personal} close={saved=>{
       select(undefined)
@@ -56,10 +67,12 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
       {!personal&&!draft&&<div className="plan-switch">
         <button aria-pressed={!dashboard} onClick={()=>setDashboard(false)}>Planes</button>
         <button aria-pressed={dashboard} onClick={()=>setDashboard(true)}>Seguimiento</button>
+        <button disabled={busy} onClick={()=>{setNotice('');setImporting(true)}}>Importar Excel</button>
         <button disabled={busy} onClick={()=>{setDashboard(false);edit(blank())}}>Nuevo plan</button>
       </div>}
     </header>
     {busy&&<p role="status">Procesando…</p>}
+    {notice&&!busy&&!draft&&!dashboard&&<p role="status">{notice} <button onClick={()=>setNotice('')}>Cerrar</button></p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
     {dashboard&&!personal?<ActionPlanDashboard refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity}/>:draft?<form onSubmit={e=>{e.preventDefault();void submit(draft)}}>
       <fieldset disabled={busy}>
