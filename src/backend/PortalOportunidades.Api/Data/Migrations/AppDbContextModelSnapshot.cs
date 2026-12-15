@@ -816,6 +816,9 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<string>("Client")
                         .HasColumnType("text");
 
+                    b.Property<long?>("ClientId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Deliverable")
                         .IsRequired()
                         .HasColumnType("text");
@@ -844,6 +847,8 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
 
                     b.HasIndex("InitiativeId");
 
@@ -1536,11 +1541,18 @@ namespace PortalOportunidades.Api.Data.Migrations
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.PlanAction", b =>
                 {
+                    b.HasOne("PortalOportunidades.Api.Domain.Client", "Account")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PortalOportunidades.Api.Domain.PlanInitiative", "Initiative")
                         .WithMany("Actions")
                         .HasForeignKey("InitiativeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Account");
 
                     b.Navigation("Initiative");
                 });

@@ -120,6 +120,7 @@ public static class ActionImportService
             var emails=Value(8).Split(';',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var ids=new List<long>();
+            if(emails.Length>1)Error("Usa un solo vendedor por acción.");
             var sellers=new List<string>();
             foreach(var email in emails){
                 var matches=users.Where(u=>u.Email.Equals(email,StringComparison.OrdinalIgnoreCase)).ToList();
@@ -144,7 +145,7 @@ public static class ActionImportService
         var unassigned=rows.Count(r=>r.SellerIds.Length==0);
         if(unassigned>0)warnings.Add($"{unassigned} acciones sin vendedor. Asigna responsables en el borrador antes de publicar.");
         var general=rows.Count(r=>r.Visit && r.Client=="");
-        if(general>0)warnings.Add($"{general} acciones de visita sin cliente. Podrán asociarse a cualquier cliente del vendedor. Revisa la cuenta antes de publicar.");
+        if(general>0)warnings.Add($"{general} acciones de visita sin cliente. Selecciona un cliente de la cartera de cada vendedor antes de publicar.");
         var signature=new {code,name,zone,objective,indicator,start,end,rows=rows.OrderBy(r=>r.Code,StringComparer.Ordinal)
             .Select(r=>new {r.Code,r.Initiative,r.Title,r.Deliverable,r.Due,r.Priority,r.Visit,r.Client,r.Plant,r.Brand,ids=r.SellerIds.Order()})};
         var digest=Convert.ToHexString(SHA256.HashData(references==null

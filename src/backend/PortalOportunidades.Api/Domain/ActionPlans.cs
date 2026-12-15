@@ -38,6 +38,8 @@ public sealed class PlanAction
     public bool RequiresVisit { get; set; }
     public string? Brand { get; set; }
     public string? Client { get; set; }
+    public long? ClientId { get; set; }
+    public Client? Account { get; set; }
     public string? Plant { get; set; }
     public List<PlanAssignment> Assignments { get; set; } = [];
 }

@@ -117,6 +117,8 @@ public class ActionImportTests
             IsActive=true,EntraObjectId=external});
         await db.SaveChangesAsync();
         field.DefaultRequestHeaders.Add("X-Demo-ObjectId",external);
+        db.ClientPortfolios.Add(new ClientPortfolio{ClientId=1,SellerId=15});
+        await db.SaveChangesAsync();
         using var book=new XLWorkbook(new MemoryStream(await board.GetByteArrayAsync(Root+"/piloto")));
         var actions=book.Worksheet("Acciones");
         actions.AutoFilter.Clear();

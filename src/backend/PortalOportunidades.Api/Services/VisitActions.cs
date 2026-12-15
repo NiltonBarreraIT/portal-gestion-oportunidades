@@ -14,9 +14,9 @@ public static class VisitActions
         var rows=await db.Set<PlanAssignment>().AsNoTracking()
             .Where(s=>s.SellerId==sellerId && (s.State=="open" || s.State=="returned") && s.Action.Initiative.Plan.Published)
             .OrderBy(s=>s.Action.Due).ThenBy(s=>s.Id)
-            .Select(s=>new {s.Id,s.Progress,s.Action.Title,s.Action.Client,s.Action.Deliverable,
+            .Select(s=>new {s.Id,s.Progress,s.Action.Title,s.Action.Client,s.Action.ClientId,s.Action.Deliverable,
                 planId=s.Action.Initiative.Plan.Id,planName=s.Action.Initiative.Plan.Name}).ToListAsync();
-        return rows.Where(s=>string.IsNullOrWhiteSpace(s.Client) ||
+        return rows.Where(s=>s.ClientId.HasValue ? s.ClientId==clientId : string.IsNullOrWhiteSpace(s.Client) ||
             string.Equals(s.Client.Trim(),client.BusinessName.Trim(),StringComparison.OrdinalIgnoreCase) ||
             string.Equals(s.Client.Trim(),client.TradeName?.Trim(),StringComparison.OrdinalIgnoreCase))
             .OrderBy(s=>string.IsNullOrWhiteSpace(s.Client))

@@ -11,17 +11,26 @@ public static class ActionPlanEndpoints
     public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0);
     public record Initiative(string Name, Activity[] Actions);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
-        string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null);
+        string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
 
     internal static IQueryable<AppUser> Sellers(AppDbContext db) =>
         db.Users.Where(u => u.IsActive && u.Role == Seller && !u.Email.EndsWith("@local"));
 
     static IQueryable<CommercialPlan> Plans(AppDbContext db) =>
-        db.Plans.Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Assignments);
+        db.Plans.Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Assignments)
+            .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Account);
+
+    static IQueryable<ClientPortfolio> Portfolios(AppDbContext db) =>
+        db.ClientPortfolios.AsNoTracking().Where(p=>p.Client!.IsActive &&
+            p.Seller!.IsActive && p.Seller.Role==Seller && !p.Seller.Email.EndsWith("@local"));
 
     public static void MapActionPlans(this RouteGroupBuilder secured)
     {
         var group = secured.MapGroup("/planes");
+        group.MapGet("/carteras",async (AppDbContext db,CancellationToken ct)=>
+            await Portfolios(db).OrderBy(p=>p.Client!.BusinessName)
+                .Select(p=>new {p.SellerId,id=p.ClientId,name=p.Client!.BusinessName,p.Client.TradeName,p.Client.TaxId})
+                .ToListAsync(ct)).AllowRoles(Board,Administrator,CommercialManager);
         group.MapGet("", List).AllowRoles(Board, Administrator, CommercialManager, Seller);
         group.MapGet("/vendedores", async (AppDbContext db) =>
             await Sellers(db).OrderBy(u=>u.DisplayName).Select(u=>new {u.Id,u.DisplayName}).ToListAsync())
@@ -47,7 +56,7 @@ public static class ActionPlanEndpoints
             hasReferences=!personal && p.BusinessReferences!=null,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
                 i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
-                    a.Title,a.Priority,a.Due,a.Brand,a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
+                    a.Title,a.Priority,a.Due,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
                         .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State})
@@ -81,10 +90,10 @@ public static class ActionPlanEndpoints
             {
                 if(string.IsNullOrWhiteSpace(a?.Title) || string.IsNullOrWhiteSpace(a.Deliverable)
                     || a.Priority is not ("Alta" or "Media" or "Baja") || a.Due<p.Start || a.Due>p.End
-                    || a.SellerIds==null) return Results.BadRequest();
+                    || a.SellerIds==null || a.SellerIds.Length>1) return Results.BadRequest();
                 initiative.Actions.Add(new PlanAction {
                     Title=a.Title.Trim(),Deliverable=a.Deliverable.Trim(),Priority=a.Priority,Due=a.Due,
-                    Client=a.Client,Plant=a.Plant,Brand=a.Brand,RequiresVisit=a.RequiresVisit,SourceKey=a.SourceKey,
+                    Client=a.Client,ClientId=a.ClientId,Plant=a.Plant,Brand=a.Brand,RequiresVisit=a.RequiresVisit,SourceKey=a.SourceKey,
                     Assignments=a.SellerIds.Distinct().Select(s=>new PlanAssignment{SellerId=s}).ToList()
                 });
             }
@@ -99,7 +108,7 @@ public static class ActionPlanEndpoints
         var p=await Plans(db).SingleOrDefaultAsync(x=>x.Id==id);
         if(p==null) return Results.NotFound();
         if(p.Published) return Results.Ok(new {p.Id});
-        if(p.Initiatives.SelectMany(i=>i.Actions).Any(a=>a.Assignments.Count==0)) return Results.BadRequest();
+        if(p.Initiatives.SelectMany(i=>i.Actions).Any(a=>a.Assignments.Count!=1)) return Results.BadRequest();
         p.Published=true;
         p.Version++;
         return await Persist(p,db);
@@ -107,6 +116,28 @@ public static class ActionPlanEndpoints
 
     static async Task<IResult> Persist(CommercialPlan p,AppDbContext db)
     {
+        var actions=p.Initiatives.SelectMany(i=>i.Actions).ToArray();
+        var linked=actions.Where(a=>a.ClientId!=null || (a.Assignments.Count>0&&!string.IsNullOrWhiteSpace(a.Client))).ToArray();
+        if(linked.Length>0){
+            var sellers=linked.SelectMany(a=>a.Assignments).Select(s=>s.SellerId).Distinct().ToArray();
+            var portfolio=await Portfolios(db).Where(x=>sellers.Contains(x.SellerId))
+                .Select(x=>new {x.ClientId,x.SellerId,x.Client!.BusinessName,x.Client.TradeName}).ToListAsync();
+            var bySeller=portfolio.ToLookup(x=>x.SellerId);
+            foreach(var action in linked){
+                var matches=bySeller[action.Assignments.SingleOrDefault()?.SellerId??0].Where(c=>
+                    action.ClientId.HasValue?c.ClientId==action.ClientId:
+                    string.Equals(c.BusinessName.Trim(),action.Client?.Trim(),StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c.TradeName?.Trim(),action.Client?.Trim(),StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+                if(matches.Length!=1)
+                    return Results.ValidationProblem(new Dictionary<string,string[]>{
+                        ["clientId"]=[$"Selecciona un cliente de la cartera del vendedor para «{action.Title}»."]});
+                action.ClientId=matches[0].ClientId;
+                action.Client=matches[0].BusinessName;
+            }
+        }
+        if(p.Published && actions.Any(a=>a.RequiresVisit && a.ClientId==null))
+            return Results.ValidationProblem(new Dictionary<string,string[]>{
+                ["clientId"]=["Cada acción que requiere visita debe tener un cliente de la cartera del vendedor."]});
         var ids=p.Initiatives.SelectMany(i=>i.Actions).SelectMany(a=>a.Assignments)
             .Select(s=>s.SellerId).Distinct().ToArray();
         if(ids.Length>0 && await Sellers(db).CountAsync(u=>ids.Contains(u.Id))!=ids.Length)

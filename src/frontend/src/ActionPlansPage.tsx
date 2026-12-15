@@ -6,6 +6,7 @@ import ActionPlanDashboard from './ActionPlanDashboard'
 import ActionImportPage from './ActionImportPage'
 import BusinessReferences from './BusinessReferences'
 import {reviewLabels} from './api'
+import type {PortfolioClient} from './api'
 
 const activity=():PlanActivity=>({title:'',deliverable:'',priority:'Media',due:'',brand:'',client:'',plant:'',requiresVisit:false,sellerIds:[]})
 const initiative=()=>({name:'',actions:[activity()]})
@@ -22,6 +23,21 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [notice,setNotice]=useState('')
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
+  const [accounts,setAccounts]=useState<PortfolioClient[]>()
+  const [loadFailed,setFailed]=useState(false)
+  const [retry,retryLoad]=useState(0)
+  const editing=!!savedDraft
+  useEffect(()=>{
+    if(!editing||personal)return
+    let active=true
+    planApi.portfolios().then(list=>{if(active)setAccounts(list)}).catch(()=>{if(active)setFailed(true)})
+    return ()=>{active=false}
+  },[editing,personal,retry])
+  const portfolios=new Map<number,PortfolioClient[]>()
+  for(const client of accounts??[]){
+    if(!portfolios.has(client.sellerId))portfolios.set(client.sellerId,[])
+    portfolios.get(client.sellerId)!.push(client)
+  }
   const draft=savedDraft && structuredClone(savedDraft)
   const [busy,setBusy]=useState(true)
   const [error,setError]=useState('')
@@ -77,6 +93,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
     {dashboard&&!personal?<ActionPlanDashboard refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity}/>:draft?<form onSubmit={e=>{e.preventDefault();void submit(draft)}}>
       <fieldset disabled={busy}>
+        {loadFailed&&<p role="alert">No se pudieron consultar las carteras. <button type="button" onClick={()=>{setFailed(false);retryLoad(n=>n+1)}}>Reintentar</button></p>}
         <div className="plan-grid">
           {field('Nombre del plan',draft.name,v=>draft.name=v)}
           {field('Zona comercial',draft.zone,v=>draft.zone=v)}
@@ -104,7 +121,13 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             {draft.initiatives.length>1&&<button type="button" onClick={()=>change(()=>draft.initiatives.splice(index,1))}>Quitar iniciativa</button>}
           </header>
           {field('Nombre de la iniciativa',i.name,v=>i.name=v)}
-          {i.actions.map((a,j)=><div className="plan-action" key={j}>
+          {i.actions.map((a,j)=>{
+            const owner=a.sellerIds.length===1?a.sellerIds[0]:0
+            const clients=portfolios.get(owner)??[]
+            const matches=clients.filter(c=>a.clientId?c.id===a.clientId:
+              !!a.client&&[c.name,c.tradeName].some(n=>n?.trim().toLowerCase()===a.client?.trim().toLowerCase()))
+            const chosen=matches.length===1?matches[0]:undefined
+            return <div className="plan-action" key={j}>
             <header><strong>Acción {j+1}</strong>
               {i.actions.length>1&&<button type="button" onClick={()=>change(()=>i.actions.splice(j,1))}>Quitar acción</button>}
             </header>
@@ -115,22 +138,40 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               <label>Prioridad<select value={a.priority} onChange={e=>change(()=>a.priority=e.target.value)}>
                 {['Alta','Media','Baja'].map(v=><option key={v}>{v}</option>)}
               </select></label>
-              {field('Cliente (opcional)',a.client,v=>a.client=v,false)}
+              <label>Vendedor responsable
+                <select value={owner||''} required={a.sellerIds.length>1} onChange={e=>change(()=>{
+                  const id=Number(e.target.value)
+                  if(a.sellerIds.length){a.clientId=null;a.client=''}
+                  a.sellerIds=id?[id]:[]
+                })}>
+                  <option value="">Selecciona un vendedor</option>
+                  {sellers.map(s=><option key={s.id} value={s.id}>{s.displayName}</option>)}
+                </select>
+              </label>
+              <label>Cliente
+                <select aria-label="Cliente" disabled={!owner||!accounts||loadFailed} value={chosen?.id??(a.client?'legacy':'')}
+                  onChange={e=>change(()=>{
+                    const client=clients.find(c=>c.id===Number(e.target.value))
+                    a.clientId=client?.id??null
+                    a.client=client?.name??''
+                  })}>
+                  <option value="">{!owner?'Elige primero un vendedor':!accounts?'Cargando cartera…':!clients.length?'Sin clientes en cartera':'Sin cliente'}</option>
+                  {a.client&&!chosen&&<option disabled value="legacy">{a.client} · Por verificar</option>}
+                  {clients.map(c=><option key={c.id} value={c.id}>{c.name} · {c.taxId}</option>)}
+                </select>
+              </label>
               {field('Planta (opcional)',a.plant,v=>a.plant=v,false)}
               {field('Marca (opcional)',a.brand,v=>a.brand=v,false)}
               <label><input type="checkbox" checked={a.requiresVisit} onChange={e=>change(()=>a.requiresVisit=e.target.checked)}/> Requiere visita</label>
             </div>
-            <h4>Vendedores responsables</h4>
+            {a.sellerIds.length>1&&<p role="alert">Este borrador tiene varios responsables. Elige uno para esta acción.</p>}
+            {a.requiresVisit&&!chosen&&<p>Selecciona un cliente de la cartera antes de publicar esta visita.</p>}
             {a.sellerIds.some(id=>!sellers.some(s=>s.id===id))&&
               <button type="button" onClick={()=>change(()=>{
                 a.sellerIds=a.sellerIds.filter(id=>sellers.some(s=>s.id===id))
               })}>Quitar vendedores inactivos</button>}
-            <div className="plan-grid">{sellers.map(s=><label key={s.id}>
-              <input type="checkbox" checked={a.sellerIds.includes(s.id)} onChange={e=>change(()=>{
-                a.sellerIds=e.target.checked?[...a.sellerIds,s.id]:a.sellerIds.filter(id=>id!==s.id)
-              })}/> {s.displayName}</label>)}</div>
             {!sellers.length&&<p>No hay vendedores activos disponibles.</p>}
-          </div>)}
+          </div>})}
           <button type="button" onClick={()=>change(()=>i.actions.push(activity()))}>Añadir acción</button>
         </article>)}
         <header><button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>
@@ -140,7 +181,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     </form>:<>
       {!busy&&!plans.length&&!error&&<p>{personal?'Aún no tienes planes asignados.':'Crea un plan para organizar las acciones de tu equipo.'}</p>}
       {plans.map(p=>{
-        const ready=p.initiatives.every(i=>i.actions.every(a=>a.sellerIds.length&&a.sellerIds.every(id=>sellers.some(s=>s.id===id))))
+        const ready=p.initiatives.every(i=>i.actions.every(a=>a.sellerIds.length===1&&(!a.requiresVisit||a.client)&&a.sellerIds.every(id=>sellers.some(s=>s.id===id))))
         return <article key={p.id}>
           <header><h3>{p.name}</h3><strong>{p.published?'Publicado':'Borrador'}</strong></header>
           <small>{p.zone} · {date(p.start)} – {date(p.end)}</small>
@@ -161,7 +202,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             </div>)}
           </details>)}
           {!personal&&!p.published&&<>
-            <p>{ready?'Al publicar, los vendedores verán sus acciones y el plan quedará bloqueado para edición.':'Asigna vendedores activos a cada acción antes de publicar.'}</p>
+            <p>{ready?'Al publicar, los vendedores verán sus acciones y el plan quedará bloqueado para edición.':'Elige un vendedor por acción y un cliente de su cartera para cada visita.'}</p>
             <header><button disabled={busy} onClick={()=>edit(structuredClone(p))}>Editar borrador</button>
               <button disabled={!ready||busy} onClick={()=>submit(p,true)}>Publicar plan</button></header>
           </>}

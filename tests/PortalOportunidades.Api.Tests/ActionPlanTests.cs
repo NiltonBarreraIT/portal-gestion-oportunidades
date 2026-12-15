@@ -9,6 +9,41 @@ namespace PortalOportunidades.Api.Tests;
 public class ActionPlanTests
 {
     [Fact]
+    public async Task Client_must_belong_to_the_only_selected_seller()
+    {
+        await using var factory=new ApiFactory();
+        using var scope=factory.Services.CreateScope();
+        var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Users.Add(new AppUser{Id=15,Email="otro@test.cl",EntraObjectId="otro",DisplayName="Otro",Role=UserRole.Seller});
+        db.Clients.Add(new Client{Id=7,ExternalId=70,BusinessName="Laja",TaxId="111"});
+        db.ClientPortfolios.Add(new ClientPortfolio{ClientId=7,SellerId=1});
+        await db.SaveChangesAsync();
+        var admin=factory.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Demo-Role","Administrator");
+        var rows=await admin.GetFromJsonAsync<JsonElement>("/api/planes/carteras");
+        Assert.Equal(7,rows[0].GetProperty("id").GetInt64());
+        object Draft(params long[] sellerIds)=>new{name="Sur",zone="Sur",objective="Base",indicator="Plantas",start="2027-01-01",end="2027-04-01",
+            initiatives=new[]{new{name="Base",actions=new[]{new{title="Mapeo",priority="Alta",due="2027-02-01",
+                deliverable="Informe",sellerIds,requiresVisit=true,clientId=7,client="Incorrecto"}}}}};
+        Assert.Equal(HttpStatusCode.BadRequest,(await admin.PostAsJsonAsync("/api/planes",Draft(15))).StatusCode);
+        db.ClientPortfolios.Add(new ClientPortfolio{ClientId=7,SellerId=15});
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.BadRequest,(await admin.PostAsJsonAsync("/api/planes",Draft(1,15))).StatusCode);
+        (await admin.PostAsJsonAsync("/api/planes",Draft(15))).EnsureSuccessStatusCode();
+        Assert.Equal("Laja",db.Set<PlanAction>().Single().Client);
+        var planId=db.Plans.Single().Id;
+        (await admin.PostAsync($"/api/planes/{planId}/publicar",null)).EnsureSuccessStatusCode();
+        db.Clients.Single(c=>c.Id==7).BusinessName="Laja Sur";
+        db.Clients.Add(new Client{Id=8,ExternalId=80,BusinessName="Laja",TaxId="222"});
+        db.ClientPortfolios.Add(new ClientPortfolio{ClientId=8,SellerId=15});
+        await db.SaveChangesAsync();
+        Task<JsonElement> Options(int seller,int client)=>admin.GetFromJsonAsync<JsonElement>(
+            $"/api/visitas/acciones?clientId={client}&sellerId={seller}");
+        Assert.True((await Options(15,7))[0].GetProperty("clientMatch").GetBoolean());
+        Assert.Equal(0,(await Options(1,7)).GetArrayLength());
+        Assert.Equal(0,(await Options(15,8)).GetArrayLength());
+    }
+    [Fact]
     public async Task Draft_requires_seller_to_publish_and_is_private()
     {
         await using var factory = new ApiFactory();
@@ -40,11 +75,12 @@ public class ActionPlanTests
         Assert.Equal("[]",await seller.GetStringAsync(url));
         Assert.Equal(HttpStatusCode.BadRequest,(await board.PostAsync(path+"/publicar",null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await manager.PutAsJsonAsync(path,Plan(2))).StatusCode);
-        (await manager.PutAsJsonAsync(path,Plan(1,1,15))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest,(await manager.PutAsJsonAsync(path,Plan(1,15))).StatusCode);
+        (await manager.PutAsJsonAsync(path,Plan(1))).EnsureSuccessStatusCode();
         for(int i=0;i<2;i++) (await board.PostAsync(path+"/publicar",null)).EnsureSuccessStatusCode();
         var rows=await seller.GetFromJsonAsync<JsonElement>(url);
         Assert.Equal(1,rows.GetArrayLength());
-        Assert.Equal(2,db.Set<PlanAssignment>().Count());
+        Assert.Single(db.Set<PlanAssignment>());
         var other=await manager.PostAsJsonAsync(url,Plan(15));
         var otherId=(await other.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
         (await manager.PostAsync($"{url}/{otherId}/publicar",null)).EnsureSuccessStatusCode();

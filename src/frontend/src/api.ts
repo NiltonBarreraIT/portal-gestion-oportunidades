@@ -44,7 +44,9 @@ export type PlanVisitItem = {
 }
 export type VisitInput = { assignmentIds?:number[]; sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[]; attendeeIds:number[] }
 export type Visit = Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
+export type PortfolioClient={sellerId:number;id:number;name:string;tradeName?:string|null;taxId:string}
 export type PlanActivity = {
+  clientId?:number|null
   assignments?:{id:number;sellerId:number;progress:number;state:ReviewState}[]
   title:string; deliverable:string; priority:string; due:string; requiresVisit:boolean
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
@@ -63,6 +65,7 @@ export type ImportPreview={
 }
 export type ImportResult={id:number;repeated:boolean}
 export const planApi = {
+  portfolios:()=>request<PortfolioClient[]>('/planes/carteras'),
   businessTemplate:()=>requestBlob('/planes/importar/negocios'),
   references:(id:number)=>request<{name:string;headers:string[];rows:string[][];notes:string[]}[]>('/planes/'+id+'/referencias'),
   workbook:(pilot:boolean)=>requestBlob('/planes/importar/'+(pilot?'piloto':'plantilla')),

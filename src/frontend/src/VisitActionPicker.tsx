@@ -19,6 +19,7 @@ export default function VisitActionPicker({clientId,sellerId,ids,change,selected
   if(!items)return <small>Consultando acciones pendientes…</small>
   const plan=selected??items.find(i=>ids.includes(i.assignmentId))?.planId
   const plans=new Map(items.map(i=>[i.planId,i.planName]))
+  const suggested=items.filter(i=>i.clientMatch)
   const stale=ids.some(id=>!items.some(i=>i.assignmentId===id))
   return <div className="visit-action-picker">
     <label>Plan de acción (opcional)
@@ -29,7 +30,13 @@ export default function VisitActionPicker({clientId,sellerId,ids,change,selected
     </label>
     {stale&&<p role="alert">Hay acciones que ya no están pendientes. <button type="button" onClick={()=>change(ids.filter(id=>items.some(i=>i.assignmentId===id)))}>Quitar acciones no disponibles</button></p>}
     {!items.length?<small>No hay acciones pendientes para este cliente y vendedor.</small>:
-      !plan?<small>{items.filter(i=>i.clientMatch).length} acciones específicas del cliente. También puedes elegir acciones generales.</small>:
+      !plan?suggested.length?<fieldset>
+        <legend>Acciones sugeridas para este cliente y vendedor</legend>
+        {suggested.map(i=><label key={i.assignmentId}>
+          <input type="checkbox" checked={false} onChange={()=>{choose(i.planId);change([i.assignmentId])}}/>
+          <span>{i.title} · {i.progress} %<small>{i.planName} · {i.deliverable}</small></span>
+        </label>)}
+      </fieldset>:<small>No hay sugerencias para esta empresa. Puedes elegir un plan con acciones generales.</small>:
       <fieldset><legend>Acciones para esta visita</legend>
         {items.filter(i=>i.planId===plan).map(i=><label key={i.assignmentId}>
           <input type="checkbox" checked={ids.includes(i.assignmentId)}

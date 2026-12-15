@@ -13,3 +13,16 @@ test('permite asociar dos acciones del mismo plan y quitar el vínculo',async()=
   fireEvent.change(screen.getByRole('combobox'),{target:{value:''}})
   expect(change).toHaveBeenCalledWith([])
 })
+test('sugiere la coincidencia del cliente sin vincular hasta marcarla',async()=>{
+  const item={planId:3,planName:'Sur',progress:0,deliverable:'Inventario'}
+  vi.spyOn(visitApi,'actions').mockResolvedValue([{...item,assignmentId:8,title:'Equipos',clientMatch:true},{...item,assignmentId:5,title:'General'}])
+  const choose=vi.fn(),change=vi.fn()
+  render(<VisitActionPicker clientId={7} sellerId={15} ids={[]} choose={choose} change={change}/>)
+  const option=await screen.findByRole('checkbox',{name:/Equipos/})
+  expect(visitApi.actions).toHaveBeenCalledWith(7,15)
+  expect(change).not.toHaveBeenCalled()
+  expect(screen.queryByRole('checkbox',{name:/General/})).toBeNull()
+  fireEvent.click(option)
+  expect(choose).toHaveBeenCalledWith(3)
+  expect(change).toHaveBeenCalledWith([8])
+})

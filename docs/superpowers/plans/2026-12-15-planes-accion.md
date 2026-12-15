@@ -85,7 +85,7 @@ En Planes de acción → Importar Excel, descargar el piloto o la plantilla. Com
 
 El piloto propone 28 acciones, 17 de oficina y 11 de visita. Desde el 4 de enero de 2027, los hitos se cumplen el 3 de febrero, el 5 de marzo y el 4 de abril. Para la iniciativa 3 se usa la lámina de 60 días y se prepara el calendario en los primeros 30. Las plantas son referencias de trabajo. Se omiten nombres personales y correos de los archivos fuente.
 
-- [ ] Antes de la publicación comercial, gerencia debe confirmar fechas, seleccionar las cuentas del portal y asignar los vendedores reales. Sin cliente, la acción estará disponible para cualquier cliente del vendedor. Sin vendedor, la publicación queda bloqueada.
+- [ ] Antes de la publicación comercial, gerencia debe confirmar fechas y asignar un solo vendedor por acción. Para las visitas debe elegir un cliente de la cartera del vendedor. Las acciones de oficina pueden quedar sin cliente y seleccionarse manualmente.
 
 ## Despliegue
 

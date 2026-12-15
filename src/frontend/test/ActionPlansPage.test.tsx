@@ -5,7 +5,12 @@ import {planApi} from "../src/api"
 
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 
-test("gerencia crea un borrador con dos responsables",async()=>{
+test("al cambiar de vendedor se limpia el cliente y solo aparece su cartera",async()=>{
+  vi.spyOn(planApi,"portfolios").mockResolvedValue([
+    {sellerId:1,id:7,name:"Laja",taxId:"111"},
+
+    {sellerId:15,id:8,name:"Empresa Sur",taxId:"222"}
+  ])
   vi.spyOn(planApi,"list").mockResolvedValue([])
   vi.spyOn(planApi,"sellers").mockResolvedValue([{id:1,displayName:"Ana"},{id:15,displayName:"Juan"}])
   const save=vi.spyOn(planApi,"save").mockResolvedValue({id:3})
@@ -17,10 +22,20 @@ test("gerencia crea un borrador con dos responsables",async()=>{
     "Indicador de cumplimiento":"Cantidad","Inicio":"2027-01-01","Término":"2027-03-31",
     "Nombre de la iniciativa":"Base","Descripción":"Laja","Resultado esperado":"Informe","Fecha límite":"2027-01-31"
   })) fireEvent.change(screen.getByLabelText(label),{target:{value}})
-  for(const name of ["Ana","Juan"])fireEvent.click(screen.getByLabelText(name))
+  const clients=screen.getByLabelText("Cliente") as HTMLSelectElement
+  expect(clients.disabled).toBe(true)
+  const seller=screen.getByLabelText("Vendedor responsable")
+  fireEvent.change(seller,{target:{value:"1"}})
+  await screen.findByRole("option",{name:/Laja/})
+  fireEvent.change(clients,{target:{value:"7"}})
+  fireEvent.change(seller,{target:{value:"15"}})
+  expect(clients.value).toBe("")
+  expect(screen.queryByRole("option",{name:/Laja/})).toBeNull()
+  fireEvent.change(clients,{target:{value:"8"}})
   fireEvent.click(screen.getByText("Guardar borrador"))
   await waitFor(()=>expect(save).toHaveBeenCalledOnce())
-  expect(save.mock.calls[0][0].initiatives[0].actions[0].sellerIds).toEqual([1,15])
+  expect(save.mock.calls[0][0].initiatives[0].actions[0].sellerIds).toEqual([15])
+  expect(save.mock.calls[0][0].initiatives[0].actions[0].clientId).toBe(8)
 })
 
 test("el vendedor solo consulta sus acciones", async()=>{

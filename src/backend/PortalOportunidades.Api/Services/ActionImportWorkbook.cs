@@ -40,7 +40,7 @@ public static class ActionImportWorkbook
             ("Acciones","Una fila por acción. Repite el nombre de la iniciativa para agrupar. Usa un código único por fila, por ejemplo SUR-01. Máximo 500 acciones."),
             ("Fechas","Usa fechas de Excel o texto AAAA-MM-DD. El vencimiento debe quedar dentro del plan. No uses fórmulas."),
             ("Prioridad y visita","Prioridad Alta, Media o Baja. Visita Sí o No. Las acciones de terreno se informan al cerrar la visita."),
-            ("Responsables","Separa correos de vendedores activos con punto y coma. Si los dejas vacíos, asigna los responsables en el borrador antes de publicar."),
+            ("Responsable","Un correo de vendedor activo por acción. Si lo dejas vacío, asigna el vendedor en el borrador. Las visitas requieren un cliente de su cartera antes de publicar."),
             ("Cliente, planta y marca","Opcionales. Usa la razón social o nombre comercial registrado en el portal. Precisa el cliente para plantas homónimas."),
             ("Confirmación","La vista previa no guarda datos. Confirmar crea un borrador. Repetir el mismo archivo conserva el plan original. Para corregirlo, edita el borrador."),
             ("Piloto Zona Sur","Inicio propuesto 04-01-2027. Hitos a 30, 60 y 90 días. Comprueba fechas y nombres de clientes antes de publicar. Las plantas son referencias de trabajo.")
