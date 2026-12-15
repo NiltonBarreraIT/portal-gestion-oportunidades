@@ -192,7 +192,7 @@ export default function VisitModal({
     setEnd(recovery.end);
     setLocation(recovery.location);
     setObjective(recovery.objective);
-    setActivities(recovery.activities);
+    setActivities(recovery.activities ?? visit?.plannedActivities ?? "");
     setTasks(recovery.tasks);
     setTaskText(recovery.taskText);
     setAttendeeIds(recovery.attendeeIds);
@@ -951,7 +951,6 @@ export default function VisitModal({
                     <details
                       className="plan-extra"
                       open={Boolean(
-                        activities ||
                         tasks.length ||
                         attendeeIds.length ||
                         taskText ||
@@ -959,15 +958,6 @@ export default function VisitModal({
                       )}
                     >
                       <summary>Agregar detalles opcionales</summary>
-                      <p>Actividades, asistentes y tareas de preparación</p>
-                      <label>
-                        Actividades planificadas
-                        <textarea
-                          value={activities}
-                          onChange={(e) => setActivities(e.target.value)}
-                          placeholder="Describe lo que realizarás con el cliente"
-                        />
-                      </label>
                       <fieldset className="attendee-fieldset">
                         <legend>
                           Asistentes internos <small>Opcional</small>

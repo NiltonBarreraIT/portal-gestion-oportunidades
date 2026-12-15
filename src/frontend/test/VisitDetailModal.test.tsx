@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import VisitDetailModal from "../src/VisitDetailModal";
 import { directoryApi, opportunityApi, visitApi } from "../src/api";
@@ -69,20 +69,33 @@ const detail: VisitDetail = {
 afterEach(() => vi.restoreAllMocks());
 
 test("loads and renders the complete visit detail with capability hints", async () => {
-  vi.spyOn(visitApi, "getDetail").mockResolvedValue(detail);
+  vi.spyOn(visitApi, "getDetail").mockResolvedValue({
+    ...detail,
+    planActions: [{
+      assignmentId: 13,
+      planId: 3,
+      planName: "Plan de Negocios Zona Sur",
+      title: "Identificar cuentas con base instalada ABB",
+      deliverable: "Registrar hallazgos y próximos pasos",
+      progress: 25,
+    }],
+  });
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   expect(screen.getByRole("status")).toHaveTextContent("Cargando");
   expect(await screen.findByRole("heading", { name: "El Abra" })).toBeVisible();
-  expect(screen.getByText("Tareas de aprobación")).toBeVisible();
-  expect(screen.getByText("Obligatoria")).toBeVisible();
+  const actions = screen.getByRole("button", { name: /^Acciones\s*2$/ });
+  expect(actions).toHaveAttribute("aria-expanded", "true");
+  const actionsPanel = within(actions.closest("section")!);
+  expect(actionsPanel.getByRole("heading", { name: "Plan de acción · Plan de Negocios Zona Sur" })).toBeVisible();
+  expect(actionsPanel.getByText("Identificar cuentas con base instalada ABB")).toBeVisible();
+  expect(actionsPanel.getByText("Registrar hallazgos y próximos pasos")).toBeVisible();
+  expect(actionsPanel.getByText("Avance actual · 25 %")).toBeVisible();
+  expect(actionsPanel.getByText("Acciones de aprobación")).toBeVisible();
+  expect(actionsPanel.getByText("Obligatoria")).toBeVisible();
   expect(
-    screen.getByRole("progressbar", { name: "Avance de tareas" }),
+    screen.getByRole("progressbar", { name: "Avance de acciones internas" }),
   ).toHaveAttribute("aria-valuenow", "0");
-  expect(screen.getByText("0 de 1 tareas completadas")).toBeVisible();
-  expect(screen.getByRole("button", { name: /Tareas/ })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
+  expect(screen.getByText("0 de 1 completadas")).toBeVisible();
   expect(
     screen.getByRole("button", { name: /Información de la visita/ }),
   ).toHaveAttribute("aria-expanded", "true");
@@ -361,10 +374,10 @@ test("board capability adds an obligatory task", async () => {
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });
   await user.type(
-    screen.getByLabelText("Nueva tarea obligatoria"),
+    screen.getByLabelText("Nueva acción obligatoria"),
     "Confirmar costos",
   );
-  await user.click(screen.getByRole("button", { name: "Agregar tarea" }));
+  await user.click(screen.getByRole("button", { name: "Agregar acción" }));
   expect(add).toHaveBeenCalledWith(
     4,
     "Confirmar costos",

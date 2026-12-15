@@ -174,14 +174,14 @@ test("double-clicking a monthly event does not open a new visit", async () => {
 });
 
 test("after sending a draft the calendar discards the stale editable event and reloads its status", async () => {
-  const draft = visit(0);
+  const draft = { ...visit(0), plannedActivities: "Revisar el tablero en terreno" };
   const pending = visit(1);
   let finishRefresh!: (visits: Visit[]) => void;
   const refresh = new Promise<Visit[]>((resolve) => {
     finishRefresh = resolve;
   });
   stubLists([draft]).mockResolvedValueOnce([draft]).mockReturnValueOnce(refresh);
-  vi.spyOn(visitApi, "update").mockResolvedValue(draft);
+  const update = vi.spyOn(visitApi, "update").mockResolvedValue(draft);
   const send = vi.spyOn(visitApi, "send").mockResolvedValue(pending);
   const user = userEvent.setup();
   render(<App />);
@@ -190,6 +190,10 @@ test("after sending a draft the calendar discards the stale editable event and r
   await user.click(await screen.findByText(client.businessName));
   await user.click(screen.getByRole("button", { name: "Enviar para aprobación" }));
 
+  expect(update).toHaveBeenCalledWith(
+    draft.id,
+    expect.objectContaining({ plannedActivities: draft.plannedActivities }),
+  );
   expect(send).toHaveBeenCalledWith(draft.id);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.queryByText(client.businessName)).not.toBeInTheDocument();

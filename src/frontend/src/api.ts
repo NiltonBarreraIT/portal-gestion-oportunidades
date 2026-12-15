@@ -231,7 +231,19 @@ async function requestBlob(path:string):Promise<Blob> {
 }
 
 const taskPayload=({title,dueAt}:VisitTaskInput):VisitTaskInput=>({title,dueAt})
-const visitPayload=({sellerId,clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks,attendeeIds}:VisitInput):VisitInput=>({...(sellerId===undefined?{}:{sellerId}),clientId,contactId,startsAt,endsAt,location,objective,plannedActivities,tasks:tasks.map(taskPayload),attendeeIds})
+const visitPayload = ({ assignmentIds, sellerId, clientId, contactId, startsAt, endsAt, location, objective, plannedActivities, tasks, attendeeIds }: VisitInput): VisitInput => ({
+  assignmentIds,
+  sellerId,
+  clientId,
+  contactId,
+  startsAt,
+  endsAt,
+  location,
+  objective,
+  plannedActivities,
+  tasks: tasks.map(taskPayload),
+  attendeeIds,
+})
 export const actorApi = { me:() => request<{id:number; name:string; roles:string[]}>("/me"), eligibleSellers:()=>request<EligibleSeller[]>('/actores/vendedores') }
 export const authApi={
   login:(email:string,password:string)=>request<{id:number;name:string;roles:string[]}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})}),

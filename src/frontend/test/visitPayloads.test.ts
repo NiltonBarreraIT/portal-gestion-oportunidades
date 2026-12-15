@@ -8,13 +8,20 @@ const input: VisitInput = {
 }
 afterEach(() => vi.unstubAllGlobals())
 
-test.each(['create', 'update'] as const)('%s includes an explicit delegated seller but strips unrelated response data', async operation => {
+test.each(['create', 'update'] as const)('%s sends the seller and linked actions while stripping unrelated response data', async operation => {
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...input, id: 12, sellerId: 7, status: 0 })))
   vi.stubGlobal('fetch', fetch)
-  const responseData = { ...input, sellerId: 7, managerId: 2, tasks: [{ title: 'Preparar propuesta', dueAt: null, assigneeId: 7 }] }
+  const responseData = { ...input, assignmentIds: [13], sellerId: 7, managerId: 2, tasks: [{ title: 'Preparar propuesta', dueAt: null, assigneeId: 7 }] }
   const saved = operation === 'create' ? await visitApi.create(responseData) : await visitApi.update(12, responseData)
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...input, sellerId:7 })
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...input, assignmentIds: [13], sellerId: 7 })
   expect(saved.sellerId).toBe(7)
+})
+
+test('an update can explicitly remove all linked actions', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+  vi.stubGlobal('fetch', fetch)
+  await visitApi.update(12, { ...input, assignmentIds: [] })
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...input, assignmentIds: [] })
 })
 
 test('seller payload omits sellerId when none was selected', async () => {

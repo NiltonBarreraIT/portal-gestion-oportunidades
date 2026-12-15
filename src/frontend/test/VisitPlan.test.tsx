@@ -68,6 +68,8 @@ test("guía la corrección del horario, conserva el objetivo y evita un envío i
   expect(screen.getByRole("alert")).toHaveTextContent("posterior");
   change("Hasta", "10:00");
   await user.click(button("Continuar"));
+  await user.click(screen.getByText("Agregar detalles opcionales"));
+  expect(screen.queryByText("Actividades planificadas")).not.toBeInTheDocument();
   change("Objetivo de la visita", "Presentar propuesta");
   await user.click(button("Atrás"));
   expect(screen.getByLabelText("Desde")).toHaveValue("09:00");
@@ -81,6 +83,7 @@ test("guía la corrección del horario, conserva el objetivo y evita un envío i
     expect.objectContaining({
       startsAt: "2026-07-10T13:00:00.000Z",
       objective: "Presentar propuesta",
+      plannedActivities: "",
     }),
     expect.any(String),
   );

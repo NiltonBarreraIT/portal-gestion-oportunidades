@@ -33,13 +33,13 @@ const dateTime = new Intl.DateTimeFormat("es-CL", {
 });
 const defaultFollowUp=()=>chileInput(new Date(Date.now()+86400000).toISOString());
 const originLabel: Record<string, string> = {
-  0: "Tareas del vendedor",
-  1: "Tareas de aprobación",
-  2: "Tareas del Directorio",
+  0: "Acciones del vendedor",
+  1: "Acciones de aprobación",
+  2: "Acciones del Directorio",
   3: "Detectadas en terreno",
-  Seller: "Tareas del vendedor",
-  Manager: "Tareas de aprobación",
-  Board: "Tareas del Directorio",
+  Seller: "Acciones del vendedor",
+  Manager: "Acciones de aprobación",
+  Board: "Acciones del Directorio",
   Field: "Detectadas en terreno",
 };
 const taskStatus: Record<string, string> = {
@@ -348,7 +348,7 @@ export default function VisitDetailModal({
       );
       const label =
         taskOptions.find(([value]) => value === status)?.[1] || status;
-      setNotice(`La tarea “${task.title}” ahora está ${label.toLowerCase()}.`);
+      setNotice(`La acción “${task.title}” ahora está ${label.toLowerCase()}.`);
     } catch (e) {
       await recover(e);
     } finally {
@@ -804,15 +804,15 @@ export default function VisitDetailModal({
               </section>}
               {detail.tasks.length>0 && <div className="visit-progress-card">
                 <div>
-                  <strong>Avance de la visita</strong>
+                  <strong>Avance de acciones internas</strong>
                   <span>
-                    {completed} de {detail.tasks.length} tareas completadas
+                    {completed} de {detail.tasks.length} completadas
                   </span>
                 </div>
                 <div
                   className="visit-progress-track"
                   role="progressbar"
-                  aria-label="Avance de tareas"
+                  aria-label="Avance de acciones internas"
                   aria-valuemin={0}
                   aria-valuemax={detail.tasks.length}
                   aria-valuenow={completed}
@@ -1425,7 +1425,7 @@ export default function VisitDetailModal({
               </Accordion>
               <Accordion
                 id="visit-tasks"
-                title="Tareas"
+                title="Acciones"
                 count={detail.tasks.length+(detail.planActions?.length??0)}
                 open={sections.tasks}
                 onToggle={() => toggle("tasks")}
@@ -1442,11 +1442,11 @@ export default function VisitDetailModal({
                   </article>)}
                 </div>}
                 {!detail.tasks.length && !detail.planActions?.length && (
-                  <p className="empty-copy">No hay tareas registradas.</p>
+                  <p className="empty-copy">No hay acciones registradas.</p>
                 )}
                 {Object.entries(groups).map(([origin, tasks]) => (
                   <div className="task-group" key={origin}>
-                    <h4>{originLabel[origin] || "Tareas"}</h4>
+                    <h4>{originLabel[origin] || "Acciones internas"}</h4>
                     {tasks.map((task) => {
                       const currentStatus =
                         taskStatus[String(task.status)] || String(task.status);
@@ -1539,21 +1539,20 @@ export default function VisitDetailModal({
                 ))}
                 {detail.capabilities.canAddBoardTask && (
                   <div className="board-task-form">
-                    <label htmlFor="board-task">Nueva tarea obligatoria</label>
+                    <label htmlFor="board-task">Nueva acción obligatoria</label>
                     <div>
                       <input
                         id="board-task"
-                        aria-label="Nueva tarea obligatoria"
                         value={boardTask}
                         onChange={(event) => setBoardTask(event.target.value)}
-                        placeholder="Describe la tarea para el vendedor"
+                        placeholder="Describe la acción para el vendedor"
                       />
                       <button
                         type="button"
                         disabled={busy === "board-task"}
                         onClick={addBoardTask}
                       >
-                        Agregar tarea
+                        Agregar acción
                       </button>
                     </div>
                   </div>
