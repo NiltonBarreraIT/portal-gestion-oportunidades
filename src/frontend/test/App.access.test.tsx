@@ -216,6 +216,35 @@ test("changes requested opens the editor for the selected visit", async () => {
   expect(screen.getByLabelText("Objetivo de la visita")).toHaveValue("Revisar el proyecto");
 });
 
+test("a stale pending calendar event can be corrected and resent from the fresh visit detail", async () => {
+  const returned = { ...visit(2), objective: "Revisar la base instalada" };
+  stubLists([visit(1)]);
+  vi.mocked(visitApi.getDetail).mockResolvedValue({
+    ...detailFrom(returned),
+    decisionNote: "Vincula la acción del plan",
+  });
+  vi.mocked(visitApi.actions).mockResolvedValue([{
+    assignmentId: 13, planId: 3, planName: "Zona Sur", title: "Mapear base instalada",
+    progress: 0, deliverable: "Registrar hallazgos", clientMatch: true,
+  }]);
+  const update = vi.spyOn(visitApi, "update").mockResolvedValue(returned);
+  const send = vi.spyOn(visitApi, "send").mockResolvedValue(visit(1));
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
+  await user.click(await screen.findByText(client.businessName));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Con observaciones");
+  await user.click(screen.getByRole("button", { name: "Corregir" }));
+
+  expect(screen.getByRole("dialog")).toHaveTextContent("Vincula la acción del plan");
+  expect(screen.getByLabelText("Objetivo de la visita")).toHaveValue(returned.objective);
+  await user.click(await screen.findByRole("checkbox", { name: /Mapear base instalada/ }));
+  await user.click(screen.getByRole("button", { name: "Enviar para aprobación" }));
+  expect(update).toHaveBeenCalledWith(returned.id, expect.objectContaining({ assignmentIds: [13] }));
+  expect(send).toHaveBeenCalledWith(returned.id);
+});
+
 test("the visit modal rejects saving or sending a visit in a non-editable state", async () => {
   const approved = visit(4);
   stubLists();

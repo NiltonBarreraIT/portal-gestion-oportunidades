@@ -104,6 +104,7 @@ export default function VisitDetailModal({
   startClosure=false,
   readOnlyCommercial=false,
   onCommercialChange,
+  onEditPlanning,
   onClose,
 }: {
   visitId: number;
@@ -111,6 +112,7 @@ export default function VisitDetailModal({
   startClosure?:boolean;
   readOnlyCommercial?:boolean;
   onCommercialChange?:()=>void;
+  onEditPlanning?: (detail: VisitDetail) => void;
   onClose: () => void;
 }) {
   const dialog=useDialogFocus();
@@ -1717,6 +1719,16 @@ export default function VisitDetailModal({
                 <button type="button" className="secondary" onClick={onClose}>
                   {detail?.capabilities.canCreateOpportunity && links==="ready" && !opportunities.length ? "Finalizar sin oportunidad" : "Salir"}
                 </button>
+                {detail?.capabilities.canEditPlanning && onEditPlanning && (
+                  <button
+                    type="button"
+                    className="close-visit-action"
+                    disabled={Boolean(busy)}
+                    onClick={() => onEditPlanning(detail)}
+                  >
+                    {guidance?.action}
+                  </button>
+                )}
                 {detail?.capabilities.canClose && (
                   <button
                     type="button"

@@ -8,7 +8,7 @@ import VisitModal from "./VisitModal";
 import VisitDetailModal from "./VisitDetailModal";
 import ApprovalsPage from "./ApprovalsPage";
 import { apiErrorMessage, visitApi } from "./api";
-import type { Visit } from "./api";
+import type { Visit, VisitDetail } from "./api";
 import { AccountBoundary, AuthenticationGate, AuthStatus } from "./auth";
 import { entraConfigured } from "./authConfig";
 import NotificationsPanel from "./NotificationsPanel";
@@ -52,6 +52,28 @@ type VisitEditor = {
   visit?: Visit;
   readOnly?: boolean;
 };
+function editorFromDetail(detail: VisitDetail): VisitEditor {
+  return {
+    decisionNote: detail.decisionNote,
+    initialClient: detail.client.tradeName || detail.client.businessName,
+    visit: {
+      id: detail.id,
+      status: detail.status,
+      clientId: detail.client.id,
+      sellerId: detail.seller.id,
+      contactId: detail.contact?.id,
+      startsAt: detail.startsAt,
+      endsAt: detail.endsAt,
+      location: detail.location,
+      objective: detail.objective,
+      plannedActivities: detail.plannedActivities,
+      planActions: detail.planActions,
+      tasks: detail.tasks.filter((task) => task.origin === "Seller" || task.origin === 0),
+      attendeeIds: (detail.attendees ?? []).map((attendee) => attendee.id),
+    },
+  };
+}
+
 type Navigation = {
   role: AppRole | null;
   active: AppPage;
@@ -149,7 +171,7 @@ function Workspace() {
           current.role !== role || current.active !== active
             ? current
             : detail.capabilities.canEditPlanning
-              ? { ...current, editor: { visit, decisionNote:detail.decisionNote }, detailId: undefined }
+              ? { ...current, editor: editorFromDetail(detail), detailId: undefined }
               : { ...current, editor: null, detailId: visit.id },
         );
       } catch (error) {
@@ -364,16 +386,6 @@ function Workspace() {
               if (key === "correct") {
                 try {
                   const detail = await visitApi.getDetail(id);
-                  const visit: Visit = {
-                    ...detail,
-                    clientId: detail.client.id,
-                    sellerId: detail.seller.id,
-                    contactId: detail.contact?.id,
-                    contact: detail.contact ?? undefined,
-                    client: undefined,
-                    attendeeIds: detail.attendees.map((a) => a.id),
-                    attendees: undefined,
-                  };
                   setNavigation((current) => {
                     if (
                       current.role !== role ||
@@ -386,13 +398,7 @@ function Workspace() {
                     return detail.capabilities.canEditPlanning
                       ? {
                           ...current,
-                          editor: {
-                            visit,
-                            decisionNote: detail.decisionNote,
-                            initialClient:
-                              detail.client.tradeName ||
-                              detail.client.businessName,
-                          },
+                          editor: editorFromDetail(detail),
                         }
                       : { ...current, detailId: id };
                   });
@@ -439,6 +445,19 @@ function Workspace() {
           visitId={detailId}
           startClosure={startClosure}
           taskId={taskId}
+          onEditPlanning={(detail) =>
+            setNavigation((current) =>
+              current.detailId === detail.id && detail.capabilities.canEditPlanning
+                ? {
+                    ...current,
+                    editor: editorFromDetail(detail),
+                    detailId: undefined,
+                    taskId: undefined,
+                    startClosure: undefined,
+                  }
+                : current,
+            )
+          }
           onClose={() => {
             setNavigation((current) => ({
               ...current,
