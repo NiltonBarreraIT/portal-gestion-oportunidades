@@ -11,6 +11,11 @@
 .commercial-plans header button:last-child:not([type=button]) {background:#155785;color:white}
 .commercial-plans button:disabled {opacity:.55;cursor:default}
 .commercial-plans .plan-action {background:#f4f8fb;border-left:3px solid #39849e;padding:16px;margin:12px 0}
+.commercial-plans .plan-assignment {margin:8px 0}
+.commercial-plans .assignment-objectives {margin-top:8px;border:1px solid #d9e2ed;border-radius:8px;background:white;padding:8px 12px;font-size:.88rem}
+.commercial-plans .assignment-objectives summary {border:0;padding:2px 0;color:#174970}
+.commercial-plans .assignment-objectives section {border-top:1px solid #e5ebf0;margin-top:8px;padding-top:8px}
+.commercial-plans .assignment-objectives p {white-space:pre-wrap;margin:4px 0;color:#50695f}
 .commercial-plans summary {cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid #dce4ec}
 .commercial-plans .plan-card-actions {margin-bottom:12px}
 .plan-objectives-scroll {overflow-x:auto}

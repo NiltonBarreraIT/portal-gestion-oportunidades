@@ -69,7 +69,7 @@ export type ImportPreview={
 }
 export type ImportResult={id:number;repeated:boolean}
 export type UserPlanObjectives = {
-  id:number; displayName:string; role?:string|null; strategies:string; metrics:string; version:number
+  id:number; appUserId?:number|null; displayName:string; role?:string|null; strategies:string; metrics:string; version:number
 }
 export const planApi = {
   objectives:(year:number)=>request<UserPlanObjectives[]>(`/planes/objetivos/${year}`),

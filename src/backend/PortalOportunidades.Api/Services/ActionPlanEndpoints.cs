@@ -67,7 +67,7 @@ public static class ActionPlanEndpoints
                    from entry in objectives.DefaultIfEmpty()
                    orderby user.DisplayName, user.Id
                    select new {
-                       user.Id, user.DisplayName, Role = user.AccessRole ?? user.Role,
+                       user.Id, user.AppUserId, user.DisplayName, Role = user.AccessRole ?? user.Role,
                        Strategies = entry == null ? "" : entry.Strategies,
                        Metrics = entry == null ? "" : entry.Metrics,
                        Version = entry == null ? 0 : entry.Version

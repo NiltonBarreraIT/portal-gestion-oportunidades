@@ -1,6 +1,6 @@
 import {useEffect,useId,useState} from 'react'
 import {useManualSession} from './auth'
-import {apiErrorMessage,planApi,type CommercialPlan,type EligibleSeller,type PlanActivity} from './api'
+import {apiErrorMessage,planApi,type CommercialPlan,type EligibleSeller,type PlanActivity,type UserPlanObjectives} from './api'
 import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
 import ActionPlanDashboard from './ActionPlanDashboard'
@@ -39,6 +39,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [importing,setImporting]=useState(false)
   const [notice,setNotice]=useState('')
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
+  const [objectives,setObjectives]=useState<UserPlanObjectives[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
   const [expanding,setExpanding]=useState<CommercialPlan|null>(null)
   const [editingInitiative,setEditingInitiative]=useState(false)
@@ -72,6 +73,14 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
       .finally(()=>{if(current)setBusy(false)})
     return ()=>{current=false}
   },[personal,refresh])
+  useEffect(()=>{
+    if(personal)return
+    let current=true
+    planApi.objectives(2027).then(rows=>{if(current)setObjectives(rows)}).catch(()=>{if(current)setObjectives([])})
+    return ()=>{current=false}
+  },[personal,refresh])
+  const objectiveBySeller=new Map<number,UserPlanObjectives>()
+  for(const item of objectives)if(item.appUserId)objectiveBySeller.set(item.appUserId,item)
   async function submit(p:CommercialPlan,publish=false){
     setBusy(true)
     setError('')
@@ -297,12 +306,17 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
               <strong>{a.title}</strong><p>{a.deliverable}</p>
               <small>{[date(a.due),'Prioridad '+a.priority,a.client,a.plant,a.brand,a.requiresVisit?'Requiere visita':null].filter(Boolean).join(' · ')}</small>
               {!personal&&!p.published&&<p>{a.sellerIds.map(id=>sellers.find(s=>s.id===id)?.displayName??'Vendedor inactivo').join(', ')||'Sin responsable'}</p>}
-              {p.published&&a.assignments?.map(s=><p key={s.id}>
+              {p.published&&a.assignments?.map(s=><div className="plan-assignment" key={s.id}>
                 <button onClick={()=>select(s.id)}>
                   {personal?'Mi avance':sellers.find(user=>user.id===s.sellerId)?.displayName??'Vendedor inactivo'}
                   {' · '}{reviewLabels[s.state]}{s.state!=='cancelled'&&' · '+s.progress+' %'} · Ver historial
                 </button>
-              </p>)}
+                {!personal&&(()=>{const item=objectiveBySeller.get(s.sellerId); return item&&(item.strategies||item.metrics)?<details className="assignment-objectives">
+                  <summary>Estrategias y métricas del vendedor</summary>
+                  {item.strategies&&<section><strong>Estrategias claves y objetivos</strong><p>{item.strategies}</p></section>}
+                  {item.metrics&&<section><strong>Métricas 2027</strong><p>{item.metrics}</p></section>}
+                </details>:null})()}
+              </div>)}
             </div>)}
           </details>})}
           {!personal&&!p.published&&<>
