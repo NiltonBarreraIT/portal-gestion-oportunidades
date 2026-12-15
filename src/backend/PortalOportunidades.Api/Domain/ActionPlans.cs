@@ -1,5 +1,15 @@
 namespace PortalOportunidades.Api.Domain;
 
+public sealed class UserPlanObjectives
+{
+    public long DirectoryUserId { get; set; }
+    public int Year { get; set; }
+    public string Strategies { get; set; } = "";
+    public string Metrics { get; set; } = "";
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public int Version { get; set; }
+}
+
 public sealed class CommercialPlan
 {
     public string? ImportCode { get; set; }

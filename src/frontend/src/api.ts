@@ -68,7 +68,13 @@ export type ImportPreview={
     visit:boolean;client:string;plant:string;brand:string;sellers:string[]}[]
 }
 export type ImportResult={id:number;repeated:boolean}
+export type UserPlanObjectives = {
+  id:number; displayName:string; role?:string|null; strategies:string; metrics:string; version:number
+}
 export const planApi = {
+  objectives:(year:number)=>request<UserPlanObjectives[]>(`/planes/objetivos/${year}`),
+  saveObjectives:(year:number,{id,strategies,metrics,version}:UserPlanObjectives)=>
+    request<{version:number}>(`/planes/objetivos/${year}/${id}`,{method:'PUT',body:JSON.stringify({strategies,metrics,version})}),
   portfolios:()=>request<PortfolioClient[]>('/planes/carteras'),
   businessTemplate:()=>requestBlob('/planes/importar/negocios'),
   references:(id:number)=>request<{name:string;headers:string[];rows:string[][];notes:string[]}[]>('/planes/'+id+'/referencias'),

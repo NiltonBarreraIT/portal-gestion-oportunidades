@@ -5,6 +5,7 @@ import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
 import ActionPlanDashboard from './ActionPlanDashboard'
 import ActionImportPage from './ActionImportPage'
+import PlanObjectives from './PlanObjectives'
 import BusinessReferences from './BusinessReferences'
 import {reviewLabels} from './api'
 import type {PortfolioClient} from './api'
@@ -33,6 +34,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [plans,setPlans]=useState<CommercialPlan[]>([])
   const [selected,select]=useState<number>()
   const [dashboard,setDashboard]=useState(false)
+  const [showObjectives,setShowObjectives]=useState(false)
   const [monitoredPlan,setMonitoredPlan]=useState<number>()
   const [importing,setImporting]=useState(false)
   const [notice,setNotice]=useState('')
@@ -115,16 +117,17 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     }}/>}
     <header><h2>{draft?(expanding?'Ampliar '+draft.name:editingInitiative?'Editar iniciativa':editingDetails?'Editar plan':draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
       {!personal&&!draft&&<div className="plan-switch">
-        <button aria-pressed={!dashboard} onClick={()=>setDashboard(false)}>Planes</button>
-        <button aria-pressed={dashboard} onClick={()=>{setMonitoredPlan(undefined);setDashboard(true)}}>Seguimiento</button>
+        <button aria-pressed={showObjectives} onClick={()=>{setShowObjectives(true);setDashboard(false)}}>Estrategias y métricas</button>
+        <button aria-pressed={!dashboard&&!showObjectives} onClick={()=>{setShowObjectives(false);setDashboard(false)}}>Planes</button>
+        <button aria-pressed={dashboard} onClick={()=>{setShowObjectives(false);setMonitoredPlan(undefined);setDashboard(true)}}>Seguimiento</button>
         <button disabled={busy} onClick={()=>{setNotice('');setImporting(true)}}>Importar Excel</button>
-        <button disabled={busy} onClick={()=>{setDashboard(false);edit(blank())}}>Nuevo plan</button>
+        <button disabled={busy} onClick={()=>{setShowObjectives(false);setDashboard(false);edit(blank())}}>Nuevo plan</button>
       </div>}
     </header>
     {busy&&<p role="status">Procesando…</p>}
     {notice&&!busy&&!draft&&!dashboard&&<p role="status">{notice} <button onClick={()=>setNotice('')}>Cerrar</button></p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
-    {dashboard&&!personal?<ActionPlanDashboard key={monitoredPlan??'all'} initialPlanId={monitoredPlan} refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity} openVisit={openVisit}/>:draft?<form className="plan-editor" onSubmit={e=>{
+    {showObjectives&&!personal?<PlanObjectives/>:dashboard&&!personal?<ActionPlanDashboard key={monitoredPlan??'all'} initialPlanId={monitoredPlan} refresh={refresh+opportunityVersion} open={select} openOpportunity={openOpportunity} openVisit={openVisit}/>:draft?<form className="plan-editor" onSubmit={e=>{
       e.preventDefault()
       const submitter=(e.nativeEvent as SubmitEvent).submitter
       void submit(draft,submitter?.getAttribute('value')==='publish')

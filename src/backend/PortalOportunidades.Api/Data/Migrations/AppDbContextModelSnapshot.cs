@@ -979,6 +979,31 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.ToTable("quote_status_sync_events", "commercial");
                 });
 
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.UserPlanObjectives", b =>
+                {
+                    b.Property<long>("DirectoryUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Metrics")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Strategies")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("DirectoryUserId", "Year");
+
+                    b.ToTable("UserPlanObjectives", "commercial");
+                });
+
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>
                 {
                     b.Property<long>("Id")
@@ -1600,6 +1625,15 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Opportunity");
+                });
+
+            modelBuilder.Entity("PortalOportunidades.Api.Domain.UserPlanObjectives", b =>
+                {
+                    b.HasOne("PortalOportunidades.Api.Domain.DirectoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("DirectoryUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.Visit", b =>

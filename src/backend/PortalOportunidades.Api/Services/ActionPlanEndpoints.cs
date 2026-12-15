@@ -12,6 +12,7 @@ public static class ActionPlanEndpoints
     public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0);
     public record Initiative(string Name, Activity[] Actions, long? Id = null);
     public record Expansion(int Version, Initiative[] Initiatives);
+    public record ObjectivesEdit(string Strategies, string Metrics, int Version);
     public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End);
     public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
     public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand,
@@ -33,6 +34,9 @@ public static class ActionPlanEndpoints
     public static void MapActionPlans(this RouteGroupBuilder secured)
     {
         var group = secured.MapGroup("/planes");
+        var objectives = group.MapGroup("/objetivos/{year:int}").AllowRoles(Board, Administrator, CommercialManager);
+        objectives.MapGet("", ListObjectives);
+        objectives.MapPut("/{userId:long}", SaveObjectives);
         group.MapGet("/carteras",async (AppDbContext db,CancellationToken ct)=>
             await Portfolios(db).OrderBy(p=>p.Client!.BusinessName)
                 .Select(p=>new {p.SellerId,id=p.ClientId,name=p.Client!.BusinessName,p.Client.TradeName,p.Client.TaxId})
@@ -52,6 +56,49 @@ public static class ActionPlanEndpoints
             .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPost("/{id:long}/ampliacion/publicar", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), true))
             .AllowRoles(Board, Administrator, CommercialManager);
+    }
+
+    static async Task<IResult> ListObjectives(int year, AppDbContext db, CancellationToken ct)
+    {
+        var entries = db.Set<UserPlanObjectives>().Where(entry => entry.Year == year);
+        var rows = from user in db.DirectoryUsers.AsNoTracking()
+                   where user.IsActive
+                   join entry in entries on user.Id equals entry.DirectoryUserId into objectives
+                   from entry in objectives.DefaultIfEmpty()
+                   orderby user.DisplayName, user.Id
+                   select new {
+                       user.Id, user.DisplayName, Role = user.AccessRole ?? user.Role,
+                       Strategies = entry == null ? "" : entry.Strategies,
+                       Metrics = entry == null ? "" : entry.Metrics,
+                       Version = entry == null ? 0 : entry.Version
+                   };
+        return Results.Ok(await rows.ToListAsync(ct));
+    }
+
+    static async Task<IResult> SaveObjectives(int year, long userId, ObjectivesEdit input, AppDbContext db, CancellationToken ct)
+    {
+        if (input.Strategies is null || input.Metrics is null || input.Strategies.Length > 8000 || input.Metrics.Length > 8000)
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["strategies"] = ["Cada campo admite hasta 8000 caracteres."]
+            });
+        if (!await db.DirectoryUsers.AnyAsync(user => user.Id == userId && user.IsActive, ct))
+            return Results.NotFound();
+        var entries = db.Set<UserPlanObjectives>();
+        var entry = await entries.FindAsync([userId, year], ct);
+        if ((entry?.Version ?? 0) != input.Version) return Results.Conflict();
+        if (entry is null)
+        {
+            entry = new UserPlanObjectives { DirectoryUserId = userId, Year = year };
+            entries.Add(entry);
+        }
+        entry.Strategies = input.Strategies;
+        entry.Metrics = input.Metrics;
+        entry.Version++;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(); }
+        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        { return Results.Conflict(); }
+        return Results.Ok(new { entry.Version });
     }
 
     static async Task<IResult> List(AppDbContext db,HttpContext ctx)

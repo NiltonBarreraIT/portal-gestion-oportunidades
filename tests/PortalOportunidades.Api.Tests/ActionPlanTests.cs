@@ -9,6 +9,35 @@ namespace PortalOportunidades.Api.Tests;
 public class ActionPlanTests
 {
     [Fact]
+    public async Task Objectives_list_the_full_active_directory_and_save_text_by_user()
+    {
+        await using var factory = new ApiFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.DirectoryUsers.AddRange(
+            new DirectoryUser { ExternalId = 401, DisplayName = "Ana Objetivos", Email = "ana@example.test", Role = "Vendedor" },
+            new DirectoryUser { ExternalId = 402, DisplayName = "Soporte Objetivos", Email = "soporte@example.test", Role = "Soporte" });
+        await db.SaveChangesAsync();
+        using var manager = factory.CreateClient();
+        manager.DefaultRequestHeaders.Add("X-Demo-Role", "CommercialManager");
+        using var seller = factory.CreateClient();
+        seller.DefaultRequestHeaders.Add("X-Demo-Role", "Seller");
+        const string path = "/api/planes/objetivos/2027";
+        Assert.Equal(HttpStatusCode.Forbidden, (await seller.GetAsync(path)).StatusCode);
+        var rows = await manager.GetFromJsonAsync<JsonElement>(path);
+        var ana = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("displayName").GetString() == "Ana Objetivos");
+        Assert.Contains(rows.EnumerateArray(), row => row.GetProperty("displayName").GetString() == "Soporte Objetivos");
+        var input = new { strategies = "Desarrollar cuentas foco\nCompletar entrenamientos", metrics = "10 visitas", version = 0 };
+        var userPath = $"{path}/{ana.GetProperty("id").GetInt64()}";
+        (await manager.PutAsJsonAsync(userPath, input)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await manager.PutAsJsonAsync(userPath, input)).StatusCode);
+        rows = await manager.GetFromJsonAsync<JsonElement>(path);
+        var saved = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("displayName").GetString() == "Ana Objetivos");
+        Assert.Equal(input.strategies, saved.GetProperty("strategies").GetString());
+        Assert.Equal(input.metrics, saved.GetProperty("metrics").GetString());
+    }
+
+    [Fact]
     public async Task Client_must_belong_to_the_only_selected_seller()
     {
         await using var factory=new ApiFactory();

@@ -5,6 +5,26 @@ import {planApi} from "../src/api"
 
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 
+test("guarda estrategias y métricas de un usuario del directorio", async () => {
+  vi.spyOn(planApi, "list").mockResolvedValue([])
+  vi.spyOn(planApi, "sellers").mockResolvedValue([])
+  vi.spyOn(planApi, "objectives").mockResolvedValue([
+    { id: 7, displayName: "Ana", role: "Soporte", strategies: "", metrics: "", version: 0 },
+  ])
+  const save = vi.spyOn(planApi, "saveObjectives").mockResolvedValue({version: 1})
+  render(<ActionPlansPage personal={false}/>)
+  fireEvent.click(screen.getByRole("button", { name: "Estrategias y métricas" }))
+  fireEvent.change(await screen.findByLabelText("Estrategias claves y objetivos de Ana"), {
+    target: { value: "Desarrollar cuentas foco\nCompletar entrenamientos" },
+  })
+  fireEvent.change(screen.getByLabelText("Métricas 2027 de Ana"), { target: { value: "10 visitas" } })
+  fireEvent.click(screen.getByRole("button", {name: "Guardar", exact: true}))
+  await screen.findByText("Guardado.")
+  expect(save).toHaveBeenCalledWith(2027, expect.objectContaining({
+    id: 7, strategies: "Desarrollar cuentas foco\nCompletar entrenamientos", metrics: "10 visitas",
+  }))
+})
+
 test("editar un plan publicado muestra los datos generales", async () => {
   vi.spyOn(planApi, "list").mockResolvedValue([{
     id: 3, version: 2, name: "Zona Sur", zone: "Sur", objective: "Mapear",

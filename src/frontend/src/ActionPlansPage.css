@@ -13,6 +13,12 @@
 .commercial-plans .plan-action {background:#f4f8fb;border-left:3px solid #39849e;padding:16px;margin:12px 0}
 .commercial-plans summary {cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid #dce4ec}
 .commercial-plans .plan-card-actions {margin-bottom:12px}
+.plan-objectives-scroll {overflow-x:auto}
+.plan-objectives table {width:100%;min-width:650px;border-collapse:collapse}
+.plan-objectives th,.plan-objectives td {padding:12px 8px;vertical-align:top;text-align:left;border-bottom:1px solid var(--line)}
+.plan-objectives td:nth-child(2),.plan-objectives td:nth-child(3) {width:34%}
+.plan-objectives textarea {width:100%;resize:vertical;font:inherit;border:1px solid #b7c7d8;border-radius:8px;padding:8px}
+.plan-objectives small {display:block;margin-top:6px;color:var(--muted)}
 .commercial-plans [role=alert] {color:#a32821}
 .plan-editor {max-width:880px}
 .plan-editor-intro,.plan-field-note,.plan-form-field small {color:#50695f;line-height:1.5;font-size:.85rem}
