@@ -247,14 +247,14 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           <header><h3>{p.name}</h3><strong>{p.published?'Publicado':'Borrador'}</strong></header>
           <small>{p.zone} · {date(p.start)} – {date(p.end)}</small>
           <p>{p.objective}</p><p>Indicador · {p.indicator}</p>
-          {!personal&&p.published&&<div className="plan-switch">
+          {!personal&&p.published&&<div className="plan-switch plan-card-actions">
             <button type="button" onClick={()=>{setMonitoredPlan(p.id);setDashboard(true)}}>Seguimiento del plan</button>
             <button type="button" disabled={busy} onClick={()=>{setNotice('');setError('');edit(p)}}>Editar plan</button>
             <button type="button" disabled={busy} onClick={()=>{
               setNotice('')
               setExpanding(p)
               edit({...p,initiatives:p.expansion??[initiative()]})
-            }}>{p.expansion?'Continuar ampliación':'Ampliar plan'}</button>
+            }}>{p.expansion?'Continuar borrador de ideas':'Agregar ideas'}</button>
           </div>}
           {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
           {p.initiatives.map((i,k)=>{

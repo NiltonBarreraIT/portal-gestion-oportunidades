@@ -71,7 +71,7 @@ test("el gerente publica una acción nueva dentro de una iniciativa vigente", as
   vi.spyOn(planApi, "sellers").mockResolvedValue([{ id: 1, displayName: "Ana" }])
   const expand = vi.spyOn(planApi, "expand").mockResolvedValue({ id: 3 })
   render(<ActionPlansPage personal={false}/>)
-  fireEvent.click(await screen.findByRole("button", { name: "Ampliar plan" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar ideas" }))
   for (const [label, value] of Object.entries({
     "Destino de las acciones": "9", "Descripción": "Validar equipos",
     "Resultado esperado": "Informe", "Fecha límite": "2027-02-01", "Vendedor responsable": "1",

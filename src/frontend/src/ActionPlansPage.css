@@ -12,6 +12,7 @@
 .commercial-plans button:disabled {opacity:.55;cursor:default}
 .commercial-plans .plan-action {background:#f4f8fb;border-left:3px solid #39849e;padding:16px;margin:12px 0}
 .commercial-plans summary {cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid #dce4ec}
+.commercial-plans .plan-card-actions {margin-bottom:12px}
 .commercial-plans [role=alert] {color:#a32821}
 .plan-editor {max-width:880px}
 .plan-editor-intro,.plan-field-note,.plan-form-field small {color:#50695f;line-height:1.5;font-size:.85rem}
