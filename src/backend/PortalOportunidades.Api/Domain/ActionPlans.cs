@@ -1,5 +1,7 @@
 namespace PortalOportunidades.Api.Domain;
 
+public record PlanDeliverable(string Name, int? Days, DateOnly Due, string? Comment);
+
 public sealed class UserPlanObjectives
 {
     public long DirectoryUserId { get; set; }
@@ -12,6 +14,7 @@ public sealed class UserPlanObjectives
 
 public sealed class CommercialPlan
 {
+    public string DeliverablesJson { get; set; } = "[]";
     public string? ImportCode { get; set; }
     public string? ImportDigest { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]

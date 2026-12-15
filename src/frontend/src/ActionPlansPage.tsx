@@ -15,6 +15,12 @@ const initiative=()=>({name:'',actions:[activity()]})
 const blank=():CommercialPlan=>({version:0,name:'',zone:'',objective:'',indicator:'',start:'',end:'',published:false,initiatives:[initiative()]})
 const date=(value:string)=>value.split('-').reverse().join('/')
 const businessDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'})
+function addDays(start:string,days:number){
+  if(!start)return ''
+  const date=new Date(start+'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate()+days)
+  return date.toISOString().slice(0,10)
+}
 
 function PlanField({label,value,update,example,hint,required}:{
   label:string;value:string;update:(value:string)=>void;example:string;hint?:string;required:boolean
@@ -156,9 +162,43 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           {field('Zona comercial',draft.zone,v=>draft.zone=v,'Ej. Zona Sur')}
           {field('Objetivo',draft.objective,v=>draft.objective=v,'Ej. Identificar la base instalada ABB','Describe el resultado comercial que quieres lograr.')}
           {field('Indicador de cumplimiento',draft.indicator,v=>draft.indicator=v,'Ej. 10 plantas con inventario validado','Elige una medida que te permita comprobar el objetivo.')}
-          <label>Inicio<input type="date" required value={draft.start} onChange={e=>edit({...draft,start:e.target.value})}/></label>
+          <label>Inicio<input type="date" required value={draft.start} onChange={e=>change(()=>{
+            draft.start=e.target.value
+            draft.deliverables?.forEach(item=>{if(item.days)item.due=addDays(draft.start,item.days)})
+          })}/></label>
           <label>Término<input type="date" required min={draft.start} value={draft.end} onChange={e=>edit({...draft,end:e.target.value})}/></label>
           </div>
+        </article>}
+        {!expanding&&!editingInitiative&&<article>
+          <h3>Entregables e hitos</h3>
+          <p>Define qué debe entregar el equipo y en qué fecha. Puedes agregar hitos de 30, 60 o 90 días según la vigencia.</p>
+          <header>
+            {[30,60,90].filter(days=>draft.start&&draft.end&&addDays(draft.start,days)<=draft.end).map(days=>
+              <button type="button" key={days} disabled={draft.deliverables?.some(d=>d.days===days)}
+                onClick={()=>change(()=>{(draft.deliverables??=[]).push({name:'',days,due:addDays(draft.start,days),comment:''})})}>
+                Agregar hito de {days} días
+              </button>)}
+          </header>
+          {(draft.deliverables??[]).map((item,index)=><div className="plan-action" key={index}>
+            <div className="plan-editor-grid">
+              <label>Nombre del entregable<input required maxLength={300} placeholder="Ej. Inventario de plantas validado" value={item.name}
+                onChange={e=>change(()=>{item.name=e.target.value})}/></label>
+              <label>Plazo<select value={item.days??''} onChange={e=>change(()=>{
+                item.days=e.target.value?Number(e.target.value):null
+                if(item.days)item.due=addDays(draft.start,item.days)
+              })}>
+                <option value="">Personalizado</option>
+                {[...new Set([30,60,90,...(item.days?[item.days]:[])])].sort((a,b)=>a-b).map(days=>
+                  <option key={days} value={days}>{days} días</option>)}
+              </select></label>
+              <label>Fecha objetivo<input type="date" required min={draft.start} max={draft.end} value={item.due}
+                onChange={e=>change(()=>{item.due=e.target.value;item.days=null})}/></label>
+              <label>Comentarios<textarea maxLength={3000} value={item.comment??''} placeholder="Criterios de entrega"
+                onChange={e=>change(()=>{item.comment=e.target.value})}/></label>
+            </div>
+            <button type="button" onClick={()=>change(()=>draft.deliverables!.splice(index,1))}>Quitar entregable</button>
+          </div>)}
+          <button type="button" onClick={()=>change(()=>{(draft.deliverables??=[]).push({name:'',days:null,due:draft.end||'',comment:''})})}>Agregar entregable</button>
         </article>}
         {!editingDetails&&!editingInitiative&&!expanding&&draft.hasReferences&&draft.id&&<>
           <BusinessReferences id={draft.id}/>
@@ -284,6 +324,14 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             }}>{p.expansion?'Continuar borrador de ideas':'Agregar ideas'}</button>
           </div>}
           {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
+          {!!p.deliverables?.length&&<details>
+            <summary>Entregables e hitos</summary>
+            {p.deliverables.map((item,index)=><div className="plan-action" key={index}>
+              <strong>{item.name}</strong>
+              <small>{[item.days?item.days+' días':'Plazo personalizado','Fecha objetivo '+date(item.due)].join(' · ')}</small>
+              {item.comment&&<p>{item.comment}</p>}
+            </div>)}
+          </details>}
           {p.initiatives.map((i,k)=>{
             const today=businessDate.format(new Date())
             const pending=i.actions.filter(a=>a.assignments?.some(s=>s.state==='open'||s.state==='returned'))

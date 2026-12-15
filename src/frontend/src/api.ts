@@ -55,7 +55,9 @@ export type PlanActivity = {
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
 }
 export type PlanInitiative = {id?:number; name:string; actions:PlanActivity[]}
+export type PlanDeliverable = {name:string; days:number|null; due:string; comment:string}
 export type CommercialPlan = {
+  deliverables?:PlanDeliverable[]
   hasReferences?:boolean
   id?:number; version:number; name:string; zone:string; objective:string; indicator:string
   start:string; end:string; published:boolean; initiatives:PlanInitiative[]; expansion?:PlanInitiative[] | null
@@ -91,8 +93,8 @@ export const planApi = {
   sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),
   save:(p:CommercialPlan)=>request<{id:number}>(p.id ? '/planes/'+p.id : '/planes',
     {method:p.id?'PUT':'POST',body:JSON.stringify(p)}),
-  updateDetails:({id,version,name,zone,objective,indicator,start,end}:CommercialPlan)=>request<{id:number}>('/planes/'+id+'/datos',
-    {method:'PUT',body:JSON.stringify({version,name,zone,objective,indicator,start,end})}),
+  updateDetails:({id,version,name,zone,objective,indicator,start,end,deliverables}:CommercialPlan)=>request<{id:number}>('/planes/'+id+'/datos',
+    {method:'PUT',body:JSON.stringify({version,name,zone,objective,indicator,start,end,deliverables})}),
   updateInitiative:(plan:CommercialPlan,initiative:PlanInitiative)=>request<{id:number}>(
     `/planes/${plan.id}/iniciativas/${initiative.id}`, {
       method:'PUT',body:JSON.stringify({version:plan.version,name:initiative.name,

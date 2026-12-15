@@ -9,11 +9,11 @@ namespace PortalOportunidades.Api.Services;
 
 public static class ActionPlanEndpoints
 {
-    public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0);
+    public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0,PlanDeliverable[]? Deliverables=null);
     public record Initiative(string Name, Activity[] Actions, long? Id = null);
     public record Expansion(int Version, Initiative[] Initiatives);
     public record ObjectivesEdit(string Strategies, string Metrics, int Version);
-    public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End);
+    public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End, PlanDeliverable[]? Deliverables=null);
     public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
     public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand,
         long? SellerId = null, bool UpdateClient = false, long? ClientId = null);
@@ -120,6 +120,7 @@ public static class ActionPlanEndpoints
         bool Visible(PlanAction a)=>!personal || a.Assignments.Any(s=>s.SellerId==actor.Id);
         return Results.Ok(plans.Select(p=>new {
             p.Id,p.Version,p.Name,p.Zone,p.Objective,p.Indicator,p.Start,p.End,p.Published,
+            deliverables=JsonSerializer.Deserialize<PlanDeliverable[]>(p.DeliverablesJson) ?? [],
             hasReferences=!personal && p.BusinessReferences!=null,
             expansion = !personal && p.ExpansionDraft != null ? JsonSerializer.Deserialize<Initiative[]>(p.ExpansionDraft) : null,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
@@ -205,7 +206,7 @@ public static class ActionPlanEndpoints
         if (plan is null) return Results.NotFound();
         if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
         if (new[] { input.Name, input.Zone, input.Objective, input.Indicator }.Any(string.IsNullOrWhiteSpace)
-            || input.Start == default || input.End < input.Start)
+            || input.Start == default || input.End < input.Start || !ValidDeliverables(input.Deliverables,input.Start,input.End))
             return Results.BadRequest();
 
         var publishedActions = plan.Initiatives.SelectMany(i => i.Actions).Select(a => a.Due);
@@ -222,6 +223,7 @@ public static class ActionPlanEndpoints
         plan.Indicator = input.Indicator.Trim();
         plan.Start = input.Start;
         plan.End = input.End;
+        if(input.Deliverables is not null) plan.DeliverablesJson=JsonSerializer.Serialize(input.Deliverables);
         plan.Version++;
         var actor = ctx.Actor();
         db.AuditLogs.Add(new AuditLog {
@@ -239,7 +241,8 @@ public static class ActionPlanEndpoints
         if(p==null) return Results.NotFound();
         if(p.Published || p.Version!=input.Version) return Results.Conflict();
         if(new[]{input.Name,input.Zone,input.Objective,input.Indicator}.Any(string.IsNullOrWhiteSpace)
-            || input.Start==default || input.End<input.Start || input.Initiatives is not {Length:>0})
+            || input.Start==default || input.End<input.Start || input.Initiatives is not {Length:>0}
+            || !ValidDeliverables(input.Deliverables,input.Start,input.End))
             return Results.BadRequest();
         p.Name=input.Name.Trim();
         p.Zone=input.Zone.Trim();
@@ -247,6 +250,7 @@ public static class ActionPlanEndpoints
         p.Indicator=input.Indicator.Trim();
         p.Start=input.Start;
         p.End=input.End;
+        if(input.Deliverables is not null) p.DeliverablesJson=JsonSerializer.Serialize(input.Deliverables);
         var initiatives = BuildInitiatives(p, input.Initiatives);
         if (initiatives is null) return Results.BadRequest();
         p.Initiatives.Clear();
@@ -255,6 +259,12 @@ public static class ActionPlanEndpoints
         else p.Version++;
         return await Persist(p,db);
     }
+
+    static bool ValidDeliverables(PlanDeliverable[]? items, DateOnly start, DateOnly end) =>
+        items is null || items.Length <= 100 && items.All(item => item is not null &&
+            !string.IsNullOrWhiteSpace(item.Name) && item.Name.Length <= 300 &&
+            item.Due >= start && item.Due <= end && (item.Days is null or > 0) &&
+            (item.Comment?.Length ?? 0) <= 3000);
 
     static List<PlanInitiative>? BuildInitiatives(CommercialPlan p, Initiative[] input)
     {

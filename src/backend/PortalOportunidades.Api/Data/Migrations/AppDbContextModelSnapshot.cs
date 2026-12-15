@@ -233,6 +233,10 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<long>("CreatedById")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("DeliverablesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateOnly>("End")
                         .HasColumnType("date");
 
