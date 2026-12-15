@@ -48,6 +48,35 @@ public class VisitActionTests
         (await seller.PutAsJsonAsync($"{url}/{cancelled}",Draft(id))).EnsureSuccessStatusCode();
         (await db.Visits.FindAsync(cancelled))!.Status=VisitStatus.Cancelled;
         await db.SaveChangesAsync();
+
+        using var manager = factory.CreateClient();
+        manager.DefaultRequestHeaders.Add("X-Demo-Role", "CommercialManager");
+        var reviewedId = await Create();
+        var reviewedPath = $"{url}/{reviewedId}";
+        async Task<JsonElement> ReadReviewedVisit()
+        {
+            var detail = await manager.GetFromJsonAsync<JsonElement>(reviewedPath);
+            var link = Assert.Single(detail.GetProperty("planActions").EnumerateArray());
+            Assert.Equal(id, link.GetProperty("assignmentId").GetInt64());
+            Assert.Equal("Sur", link.GetProperty("planName").GetString());
+            return detail;
+        }
+        (await seller.PostAsync(reviewedPath + "/enviar", null)).EnsureSuccessStatusCode();
+        await ReadReviewedVisit();
+        (await manager.PostAsJsonAsync(reviewedPath + "/solicitar-correccion", new { reason = "Completa el objetivo" })).EnsureSuccessStatusCode();
+        await ReadReviewedVisit();
+        (await seller.PutAsJsonAsync(reviewedPath, Draft(id))).EnsureSuccessStatusCode();
+        (await seller.PostAsync(reviewedPath + "/enviar", null)).EnsureSuccessStatusCode();
+        (await manager.PostAsJsonAsync(reviewedPath + "/aprobar", new { additionalTasks = new[] { new { title = "Incluir comparativo" } } })).EnsureSuccessStatusCode();
+        var approved = await ReadReviewedVisit();
+        var additional = Assert.Single(approved.GetProperty("tasks").EnumerateArray());
+        Assert.Equal("Manager", additional.GetProperty("origin").GetString());
+        Assert.Equal("Incluir comparativo", additional.GetProperty("title").GetString());
+        var decisions = approved.GetProperty("history").EnumerateArray()
+            .Select(entry => entry.GetProperty("action").GetString())
+            .Where(name => name is "visit.submitted" or "visit.changes_requested" or "visit.approved");
+        Assert.Equal(new[] { "visit.submitted", "visit.changes_requested", "visit.submitted", "visit.approved" }, decisions);
+
         foreach(var progress in new[]{40,0,100})
         {
             var visitId=await Create();

@@ -152,13 +152,37 @@ test.each(["Seller", "CommercialManager"])("an approved visit opens read-only de
   expect(screen.queryByLabelText("Objetivo de la visita")).not.toBeInTheDocument();
 });
 
-test('a manager opening a pending calendar visit is routed to approvals',async()=>{
-  stubLists([visit(1)]);const user=userEvent.setup();render(<App/>);
-  await user.selectOptions(screen.getByRole('combobox'),'CommercialManager');
-  await user.click(screen.getByRole('button',{name:'Calendario'}));
+test("a manager reviews linked plan actions and approves only the additional actions they entered", async () => {
+  const pending = visit(1);
+  stubLists([pending]);
+  vi.mocked(visitApi.getDetail).mockResolvedValue({
+    ...detailFrom(pending),
+    planActions: [{
+      assignmentId: 13, planId: 3, planName: "Zona Sur", title: "Mapear base instalada",
+      progress: 25, deliverable: "Registrar hallazgos",
+    }],
+    tasks: [{ id: 9, title: "Preparar antecedentes", origin: "Seller", status: "Pending", version: 1, isRequired: false, comments: [] }],
+  });
+  const approve = vi.spyOn(visitApi, "approve").mockResolvedValue(visit(4));
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.selectOptions(screen.getByRole("combobox"), "CommercialManager");
+  await user.click(screen.getByRole("button", { name: "Calendario" }));
   await user.click(await screen.findByText(client.businessName));
-  expect(await screen.findByRole('heading',{name:'Aprobaciones'})).toBeVisible();
-  expect(screen.getByRole('button',{name:'Aprobar visita'})).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Acciones de la visita (2)" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Plan de acción · Zona Sur" })).toBeVisible();
+  expect(screen.getByText("Mapear base instalada")).toBeVisible();
+  expect(screen.getByText("Registrar hallazgos")).toBeVisible();
+  expect(screen.getByText("Avance actual · 25 %")).toBeVisible();
+  expect(screen.getByText("Preparar antecedentes")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Actividades planificadas" })).not.toBeInTheDocument();
+
+  await user.type(screen.getByRole("textbox", { name: "Nueva acción para el vendedor" }), "Incluir comparativo");
+  await user.click(screen.getByRole("button", { name: "Agregar", exact: true }));
+  expect(screen.getByRole("heading", { name: "Acciones de la visita (3)" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Aprobar visita" }));
+  expect(approve).toHaveBeenCalledWith(pending.id, [{ title: "Incluir comparativo", dueAt: pending.startsAt }]);
 });
 
 test("double-clicking a monthly event does not open a new visit", async () => {

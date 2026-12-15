@@ -202,10 +202,17 @@
 .manager-tasks h3 {
   margin-bottom: 7px;
 }
+.review-block h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
 .review-task {
   font-size: 13px;
   padding: 7px 0;
   color: #315e52;
+}
+.review-task p {
+  margin: 4px 0 0;
 }
 .manager-tasks {
   padding: 20px;

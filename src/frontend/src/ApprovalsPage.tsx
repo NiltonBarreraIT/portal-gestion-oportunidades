@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiErrorMessage, visitApi } from "./api";
-import type { Visit } from "./api";
+import type { Visit, VisitDetail } from "./api";
 
 export default function ApprovalsPage({
   initialVisitId,
@@ -15,6 +15,9 @@ export default function ApprovalsPage({
     [loading, setLoading] = useState(true);
   const [items, setItems] = useState<Visit[]>([]),
     [selected, setSelected] = useState<Visit | null>(null),
+    [detail, setDetail] = useState<VisitDetail | null>(null),
+    [detailError, setDetailError] = useState(""),
+    [detailRetry, setDetailRetry] = useState(0),
     [task, setTask] = useState(""),
     [managerTasks, setManagerTasks] = useState<string[]>([]),
     [decision, setDecision] = useState<"changes" | "reject" | null>(null),
@@ -53,10 +56,29 @@ export default function ApprovalsPage({
       current = false;
     };
   }, [initialVisitId, retry]);
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (selectedId === undefined) return;
+    const controller = new AbortController();
+    visitApi.getDetail(selectedId, controller.signal)
+      .then((visit) => {
+        if (!controller.signal.aborted) setDetail(visit);
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) setDetailError(apiErrorMessage(failure));
+      });
+    return () => controller.abort();
+  }, [selectedId, detailRetry]);
+  const review = detail?.id === selectedId ? detail : null;
+  const planActions = review?.planActions ?? [];
+  const sellerActions = review?.tasks.filter((item) => item.origin === "Seller" || item.origin === 0) ?? [];
+  const pending = review?.status === 1 || review?.status === "PendingApproval";
   const removeCurrent = (message: string) => {
     setItems((x) => x.filter((v) => v.id !== selected?.id));
     const next = items.find((v) => v.id !== selected?.id) || null;
     setSelected(next);
+    setDetail(null);
+    setDetailError("");
     setTask("");
     setManagerTasks([]);
     setDecision(null);
@@ -64,18 +86,18 @@ export default function ApprovalsPage({
     onDone(message);
   };
   const approve = async () => {
-    if (!selected) return;
+    if (!review || !pending || busy) return;
     setBusy(true);
     setError("");
     try {
       await visitApi.approve(
-        selected.id,
+        review.id,
         managerTasks.map((title) => ({
           title,
-          dueAt: selected.startsAt,
+          dueAt: review.startsAt,
         })),
       );
-      const approvedId = selected.id;
+      const approvedId = review.id;
       removeCurrent("Visita aprobada y agregada al calendario");
       onApproved?.(approvedId);
     } catch (e) {
@@ -85,7 +107,8 @@ export default function ApprovalsPage({
     }
   };
   const decide = async () => {
-    if (!selected || !decision || !reason.trim()) {
+    if (!review || !pending || busy || !decision) return;
+    if (!reason.trim()) {
       setError("Ingresa una observación para continuar.");
       return;
     }
@@ -93,8 +116,8 @@ export default function ApprovalsPage({
     setError("");
     try {
       if (decision === "changes")
-        await visitApi.requestChanges(selected.id, reason);
-      else await visitApi.reject(selected.id, reason);
+        await visitApi.requestChanges(review.id, reason);
+      else await visitApi.reject(review.id, reason);
       removeCurrent(
         decision === "changes"
           ? "Visita devuelta para corrección"
@@ -141,6 +164,10 @@ export default function ApprovalsPage({
                 aria-pressed={selected?.id === v.id}
                 className={`approval-item ${selected?.id === v.id ? "selected" : ""}`}
                 onClick={() => {
+                  if (selectedId !== v.id) {
+                    setDetail(null);
+                    setDetailError("");
+                  }
                   setSelected(v);
                   setTask("");
                   setReason("");
@@ -205,123 +232,156 @@ export default function ApprovalsPage({
                       · Lugar: {selected.location}
                     </p>
                   </div>
-                  <span className="status pending">Pendiente</span>
+                  {(!review || pending) && <span className="status pending">Pendiente</span>}
                 </div>
-                <div className="review-block">
-                  <h3>Objetivo</h3>
-                  <p>{selected.objective}</p>
-                </div>
-                <div className="review-block">
-                  <h3>Actividades planificadas</h3>
-                  <p>{selected.plannedActivities}</p>
-                </div>
-                <div className="review-block">
-                  <h3>Tareas propuestas por el vendedor</h3>
-                  {selected.tasks?.length ? (
-                    selected.tasks.map((t, index) => (
-                      <div className="review-task" key={`${t.title}-${index}`}>
-                        ✓ {t.title}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="muted">Sin tareas declaradas.</p>
-                  )}
-                </div>
-                <div className="manager-tasks">
-                  <div>
-                    <h3>Tareas adicionales del gerente</h3>
-                    <p>Quedarán como obligatorias para el vendedor.</p>
-                  </div>
-                  <div className="inline">
-                    <input
-                      aria-label="Nueva tarea para el vendedor"
-                      value={task}
-                      onChange={(e) => setTask(e.target.value)}
-                      placeholder="Ej. Incluir comparativo de costos"
-                    />
-                    <button
-                      onClick={() => {
-                        if (task.trim()) {
-                          setManagerTasks((x) => [...x, task.trim()]);
-                          setTask("");
-                        }
-                      }}
-                    >
-                      Agregar
-                    </button>
-                  </div>
-                  {managerTasks.map((x, i) => (
-                    <span className="manager-task" key={x}>
-                      {x}
-                      <button
-                        aria-label={"Quitar " + x}
-                        onClick={() =>
-                          setManagerTasks((a) => a.filter((_, n) => n !== i))
-                        }
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                {error && (
+                {detailError ? (
                   <div className="form-error" role="alert">
-                    {error}
+                    {detailError}{" "}
+                    <button className="secondary" onClick={() => {
+                      setDetailError("");
+                      setDetailRetry((value) => value + 1);
+                    }}>Reintentar</button>
                   </div>
-                )}
-                {decision && (
-                  <div className="decision-box">
-                    <label>
-                      {decision === "changes"
-                        ? "Observaciones para el vendedor"
-                        : "Motivo del rechazo"}
-                      <textarea
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        autoFocus
-                      />
-                    </label>
-                    <div>
-                      <button
-                        className="ghost"
-                        onClick={() => setDecision(null)}
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        className={
-                          decision === "reject" ? "danger-button" : "secondary"
-                        }
-                        onClick={decide}
-                        disabled={busy}
-                      >
-                        Confirmar
-                      </button>
+                ) : !review ? (
+                  <p role="status">Cargando detalle de la visita…</p>
+                ) : !pending ? (
+                  <p role="status">La visita seleccionada ya no está pendiente de aprobación.</p>
+                ) : (
+                  <>
+                    <div className="review-block">
+                      <h3>Objetivo</h3>
+                      <p>{review.objective}</p>
                     </div>
-                  </div>
-                )}
-                {!decision && (
-                  <div className="review-actions">
-                    <button
-                      className="danger-link"
-                      onClick={() => setDecision("reject")}
-                    >
-                      Rechazar
-                    </button>
-                    <button
-                      className="ghost-border"
-                      onClick={() => setDecision("changes")}
-                    >
-                      Solicitar correcciones
-                    </button>
-                    <button
-                      className="primary"
-                      onClick={approve}
-                      disabled={busy}
-                    >
-                      Aprobar visita
-                    </button>
-                  </div>
+                    {review.plannedActivities.trim() && (
+                      <div className="review-block">
+                        <h3>Actividades planificadas</h3>
+                        <p>{review.plannedActivities}</p>
+                      </div>
+                    )}
+                    <div className="review-block">
+                      <h3>Acciones de la visita ({planActions.length + sellerActions.length + managerTasks.length})</h3>
+                      {planActions.length ? (
+                        <>
+                          <h4>Plan de acción · {planActions[0].planName}</h4>
+                          {planActions.map((action) => (
+                            <div className="review-task" key={action.assignmentId}>
+                              <strong>{action.title}</strong>
+                              {action.deliverable && <p>{action.deliverable}</p>}
+                              <p>Avance actual · {action.progress} %</p>
+                            </div>
+                          ))}
+                        </>
+                      ) : (
+                        <p className="muted">Sin acciones de un plan vinculadas.</p>
+                      )}
+                      <h4>Acciones propuestas por el vendedor</h4>
+                      {sellerActions.length ? (
+                        sellerActions.map((action) => (
+                          <div className="review-task" key={action.id}>
+                            {action.title}
+                          </div>
+                        ))
+                      ) : (
+                        <p className="muted">Sin acciones propuestas.</p>
+                      )}
+                    </div>
+                    <div className="manager-tasks">
+                      <div>
+                        <h3>Acciones adicionales del gerente</h3>
+                        <p>Quedarán como obligatorias para el vendedor.</p>
+                      </div>
+                      <div className="inline">
+                        <input
+                          aria-label="Nueva acción para el vendedor"
+                          value={task}
+                          onChange={(e) => setTask(e.target.value)}
+                          placeholder="Ej. Incluir comparativo de costos"
+                        />
+                        <button
+                          onClick={() => {
+                            if (task.trim()) {
+                              setManagerTasks((x) => [...x, task.trim()]);
+                              setTask("");
+                            }
+                          }}
+                        >
+                          Agregar
+                        </button>
+                      </div>
+                      {managerTasks.map((x, i) => (
+                        <span className="manager-task" key={i}>
+                          {x}
+                          <button
+                            aria-label={"Quitar " + x}
+                            onClick={() =>
+                              setManagerTasks((a) => a.filter((_, n) => n !== i))
+                            }
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    {error && (
+                      <div className="form-error" role="alert">
+                        {error}
+                      </div>
+                    )}
+                    {decision && (
+                      <div className="decision-box">
+                        <label>
+                          {decision === "changes"
+                            ? "Observaciones para el vendedor"
+                            : "Motivo del rechazo"}
+                          <textarea
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            autoFocus
+                          />
+                        </label>
+                        <div>
+                          <button
+                            className="ghost"
+                            onClick={() => setDecision(null)}
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            className={
+                              decision === "reject" ? "danger-button" : "secondary"
+                            }
+                            onClick={decide}
+                            disabled={busy}
+                          >
+                            Confirmar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {!decision && (
+                      <div className="review-actions">
+                        <button
+                          className="danger-link"
+                          onClick={() => setDecision("reject")}
+                        >
+                          Rechazar
+                        </button>
+                        <button
+                          className="ghost-border"
+                          onClick={() => setDecision("changes")}
+                        >
+                          Solicitar correcciones
+                        </button>
+                        <button
+                          className="primary"
+                          onClick={approve}
+                          disabled={busy}
+                        >
+                          Aprobar visita
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             ) : (
