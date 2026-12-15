@@ -54,7 +54,7 @@ public sealed class VisitDetailQuery(AppDbContext db)
         var actions=await db.Set<VisitActionLink>().AsNoTracking().Where(l=>l.VisitId==id)
             .Select(l=>new PlanVisitItem(l.AssignmentId,l.Assignment.Action.Initiative.Plan.Id,
                 l.Assignment.Action.Initiative.Plan.Name,l.Assignment.Action.Title,l.Assignment.Action.Deliverable,
-                l.Assignment.Progress,l.Progress,l.Comment,l.AttachmentId,false)).ToListAsync(cancellationToken);
+                l.Assignment.Progress,l.Progress,l.Comment,l.AttachmentId,false,l.Assignment.State)).ToListAsync(cancellationToken);
         return new VisitDetailDto(
             visit.Id, visit.Status,
             new VisitClientDto(visit.Client.Id, visit.Client.BusinessName, visit.Client.TradeName),

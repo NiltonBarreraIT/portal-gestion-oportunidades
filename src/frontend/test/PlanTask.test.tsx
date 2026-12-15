@@ -6,13 +6,28 @@ import {taskApi} from '../src/api'
 
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 
+test('el gerente debe justificar la devolución de la versión revisada',async()=>{
+  vi.spyOn(taskApi,'detail').mockResolvedValue({title:'Contrato',planName:'Sur',initiative:'Base',
+    deliverable:'Informe',requiresVisit:false,progress:100,entries:[],canReview:true,state:'review',revision:7})
+  const decide=vi.spyOn(taskApi,'decide').mockResolvedValue(undefined)
+  const close=vi.fn()
+  render(<PlanTask personal={false} id={4} close={close}/>)
+  fireEvent.change(await screen.findByRole('combobox'),{target:{value:'return'}})
+  const button=screen.getByText('Confirmar devolución')
+  expect(button.hasAttribute('disabled')).toBe(true)
+  fireEvent.change(screen.getByLabelText('Motivo obligatorio'),{target:{value:'Falta fecha'}})
+  fireEvent.click(button)
+  await waitFor(()=>expect(close).toHaveBeenCalledWith(true))
+  expect(decide).toHaveBeenCalledWith(4,'return',7,'Falta fecha')
+})
+
 test('cerrar un trabajo de oficina exige resultado y actualiza la bandeja',async()=>{
   vi.spyOn(taskApi,'detail').mockResolvedValue({title:'Contrato',planName:'Sur',initiative:'Base',deliverable:'Informe',requiresVisit:false,progress:40,entries:[]})
   const save=vi.spyOn(taskApi,'update').mockResolvedValue(undefined)
   const close=vi.fn()
   render(<PlanTask personal id={6} close={close}/>)
   fireEvent.change(await screen.findByRole('spinbutton'),{target:{value:'100'}})
-  const button=screen.getByText('Completar acción')
+  const button=screen.getByText('Enviar a revisión')
   expect(button.hasAttribute('disabled')).toBe(true)
   fireEvent.change(screen.getByLabelText('Resultado obtenido'),{target:{value:'Revisado'}})
   fireEvent.click(button)

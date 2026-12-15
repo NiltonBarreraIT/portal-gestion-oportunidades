@@ -13,7 +13,7 @@ public static class VisitActions
         var client=await db.Clients.AsNoTracking().SingleOrDefaultAsync(c=>c.Id==clientId && c.IsActive);
         if(client==null) return [];
         var rows=await db.Set<PlanAssignment>().AsNoTracking()
-            .Where(s=>s.SellerId==sellerId && s.Progress<100 && s.Action.Initiative.Plan.Published)
+            .Where(s=>s.SellerId==sellerId && (s.State=="open" || s.State=="returned") && s.Action.Initiative.Plan.Published)
             .OrderBy(s=>s.Action.Due).ThenBy(s=>s.Id)
             .Select(s=>new {s.Id,s.Progress,s.Action.Title,s.Action.Client,s.Action.Deliverable,
                 planId=s.Action.Initiative.Plan.Id,planName=s.Action.Initiative.Plan.Name}).ToListAsync();
@@ -46,7 +46,7 @@ public static class VisitActions
         var links=await db.Set<VisitActionLink>().Include(l=>l.Assignment)
             .Where(l=>l.VisitId==visit.Id).ToListAsync(ct);
         // Una acción puede haberse cumplido en otra visita antes de cerrar esta.
-        var pending=links.Where(l=>l.Assignment.Progress<100).ToList();
+        var pending=links.Where(l=>l.Assignment.State is "open" or "returned").ToList();
         void Invalid()=>throw new ClosureRejectedException(ClosureError.Invalid,new Dictionary<string,string[]>{
             ["actionResults"]=["Revisa el avance, comentario y evidencia de cada acción pendiente del plan."]
         });
@@ -64,10 +64,8 @@ public static class VisitActions
             link.Progress=entry.Progress;
             link.Comment=entry.Comment.Trim();
             link.AttachmentId=entry.AttachmentId;
-            assignment.Progress=Math.Max(assignment.Progress,entry.Progress);
-            assignment.Revision++;
-            assignment.Entries.Add(new AssignmentEntry{VisitId=visit.Id,Progress=assignment.Progress,
-                Comment=entry.Progress==0?"Pendiente · "+link.Comment:link.Comment});
+            ActionReviewService.Record(assignment,visit.SellerId,Math.Max(assignment.Progress,entry.Progress),
+                entry.Progress==0?"Pendiente · "+link.Comment:link.Comment,visit.Id);
         }
     }
 }

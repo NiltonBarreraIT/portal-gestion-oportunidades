@@ -49,7 +49,7 @@ public static class ActionPlanEndpoints
                     a.Title,a.Priority,a.Due,a.Brand,a.Client,a.Plant,a.RequiresVisit,a.Deliverable,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
-                        .Select(s=>new {s.Id,s.SellerId,s.Progress})
+                        .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State})
                 })
             })
         }));

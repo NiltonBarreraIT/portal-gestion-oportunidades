@@ -71,6 +71,9 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("ActorId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Comment")
                         .IsRequired()
                         .HasColumnType("text");
@@ -78,11 +81,17 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<long>("PlanAssignmentId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("PreviousState")
+                        .HasColumnType("text");
+
                     b.Property<int>("Progress")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("RecordedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .HasColumnType("text");
 
                     b.Property<long?>("VisitId")
                         .HasColumnType("bigint");
@@ -820,6 +829,12 @@ namespace PortalOportunidades.Api.Data.Migrations
 
                     b.Property<long>("SellerId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("open");
 
                     b.HasKey("Id");
 

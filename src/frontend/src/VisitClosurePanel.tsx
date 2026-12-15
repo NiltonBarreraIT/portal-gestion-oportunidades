@@ -84,7 +84,7 @@ export default function VisitClosurePanel({
   onDirty,
 }: Props) {
   const [step, setStep] = useState(0);
-  const pending=(detail.planActions??[]).filter(a=>a.progress<100);
+  const pending=(detail.planActions??[]).filter(a=>a.progress<100 && a.state!=="cancelled");
   const [outcomes,setOutcomes]=useState(()=>Object.fromEntries(pending.map(a=>[a.assignmentId,{
     status:"",percent:String(Math.max(1,a.progress)),comment:"",attachment:""
   }])));
@@ -273,7 +273,7 @@ export default function VisitClosurePanel({
                   <option value="">Selecciona el resultado</option>
                   <option value="pending">Pendiente · conservar avance</option>
                   <option value="partial">Cumplimiento parcial</option>
-                  <option value="completed">Cumplida · 100 %</option>
+                  <option value="completed">Enviar a revisión · 100 %</option>
                 </select>
               </label>
               {item.status==="partial"&&<label>Avance acumulado (%)

@@ -40,4 +40,4 @@ public sealed record VisitDetailDto(
     IReadOnlyList<PlanVisitItem>? PlanActions=null);
 
 public sealed record PlanVisitItem(long AssignmentId,long PlanId,string PlanName,string Title,string Deliverable,
-    int Progress,int? ResultProgress=null,string? Comment=null,long? AttachmentId=null,bool ClientMatch=false);
+    int Progress,int? ResultProgress=null,string? Comment=null,long? AttachmentId=null,bool ClientMatch=false,string? State=null);

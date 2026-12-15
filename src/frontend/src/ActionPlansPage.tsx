@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react'
 import {apiErrorMessage,planApi,type CommercialPlan,type EligibleSeller,type PlanActivity} from './api'
 import './ActionPlansPage.css'
 import PlanTask from './PlanTask'
+import ActionPlanDashboard from './ActionPlanDashboard'
+import {reviewLabels} from './api'
 
 const activity=():PlanActivity=>({title:'',deliverable:'',priority:'Media',due:'',brand:'',client:'',plant:'',requiresVisit:false,sellerIds:[]})
 const initiative=()=>({name:'',actions:[activity()]})
@@ -11,6 +13,7 @@ const date=(value:string)=>value.split('-').reverse().join('/')
 export default function ActionPlansPage({personal}:{personal:boolean}){
   const [plans,setPlans]=useState<CommercialPlan[]>([])
   const [selected,select]=useState<number>()
+  const [dashboard,setDashboard]=useState(false)
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
   const draft=savedDraft && structuredClone(savedDraft)
@@ -48,11 +51,15 @@ export default function ActionPlansPage({personal}:{personal:boolean}){
       if(saved)reload(n=>n+1)
     }}/>}
     <header><h2>{draft?(draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
-      {!personal&&!draft&&<button disabled={busy} onClick={()=>edit(blank())}>Nuevo plan</button>}
+      {!personal&&!draft&&<div className="plan-switch">
+        <button aria-pressed={!dashboard} onClick={()=>setDashboard(false)}>Planes</button>
+        <button aria-pressed={dashboard} onClick={()=>setDashboard(true)}>Seguimiento</button>
+        <button disabled={busy} onClick={()=>{setDashboard(false);edit(blank())}}>Nuevo plan</button>
+      </div>}
     </header>
     {busy&&<p role="status">Procesando…</p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
-    {draft?<form onSubmit={e=>{e.preventDefault();void submit(draft)}}>
+    {dashboard&&!personal?<ActionPlanDashboard refresh={refresh} open={select}/>:draft?<form onSubmit={e=>{e.preventDefault();void submit(draft)}}>
       <fieldset disabled={busy}>
         <div className="plan-grid">
           {field('Nombre del plan',draft.name,v=>draft.name=v)}
@@ -117,7 +124,7 @@ export default function ActionPlansPage({personal}:{personal:boolean}){
               {p.published&&a.assignments?.map(s=><p key={s.id}>
                 <button onClick={()=>select(s.id)}>
                   {personal?'Mi avance':sellers.find(user=>user.id===s.sellerId)?.displayName??'Vendedor inactivo'}
-                  {' · '}{s.progress===100?'Cumplida':s.progress+' %'} · Ver historial
+                  {' · '}{reviewLabels[s.state]}{s.state!=='cancelled'&&' · '+s.progress+' %'} · Ver historial
                 </button>
               </p>)}
             </div>)}

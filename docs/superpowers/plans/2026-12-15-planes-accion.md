@@ -47,10 +47,12 @@ npm --prefix src/frontend run build
 
 ## 4 · Validar y supervisar
 
-- [ ] En `ActionReviewTests.cs` probar devolución con motivo, reenvío, aprobación, anulación y denominador vacío.
-- [ ] Crear `Services/ActionReviewService.cs` para registrar actor, fecha, estado anterior y nuevo. Reservar aprobación y devolución al gerente. Preservar cumplimientos históricos.
-- [ ] Crear `ActionPlanDashboard.tsx` con filtros por zona, vendedor, iniciativa y período. Separar pendientes, vencidas y en revisión. Contar visitas distintas.
-- [ ] Probar que una acción aprobada y una pendiente dan 50 % aunque existan tres visitas.
+- [x] En `ActionReviewTests.cs` probar devolución con motivo, reenvío, aprobación, anulación y permisos.
+- [x] Crear `Services/ActionReviewService.cs` para registrar actor, fecha, estado anterior y nuevo. Reservar aprobación y devolución al gerente. Preservar cumplimientos históricos.
+- [x] Crear `ActionPlanDashboard.tsx` con filtros por zona, plan, vendedor, iniciativa y período de vencimiento. Separar pendientes, vencidas y en revisión. Contar visitas distintas.
+- [x] En `ActionPlanDashboard.test.tsx` probar el denominador vacío y que una acción aprobada y una pendiente dan 50 % aunque existan tres visitas.
+
+En Planes de acción → Seguimiento, el gerente puede aprobar, devolver con motivo o anular con motivo. El directorio consulta resultados. Al devolver una asignación se recupera su último porcentaje inferior al 100 %. Si exige visita, el vendedor registra el nuevo resultado desde otra visita. La migración `ActionReview` conserva como aprobados los cierres anteriores sin atribuirlos a un gerente.
 
 ## 5 · Relacionar oportunidades
 

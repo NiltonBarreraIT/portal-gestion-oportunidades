@@ -1,12 +1,23 @@
 export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null; planName?:string|null; priority?:string|null }
 export type PendingTask = { id:number; visitId:number|null; title:string; original?:string|null; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean;planName?:string|null;priority?:string|null;progress?:number|null }
+export const reviewLabels={open:'Pendiente',review:'En revisión',returned:'Devuelta',approved:'Cumplida',cancelled:'Anulada'}
+export type ReviewState=keyof typeof reviewLabels
+export type Decision='approve'|'return'|'cancel'
+export type DashboardRow={
+  id:number;planId:number;plan:string;zone:string;initiativeId:number;initiative:string
+  sellerId:number;seller:string;title:string;due:string;progress:number;state:ReviewState;overdue:boolean;visits:number[]
+}
 export type AssignmentDetail = {
+  state?:ReviewState;revision?:number;canReview?:boolean
   title:string; planName:string; initiative:string; deliverable:string; requiresVisit:boolean; progress:number
   client?:string; plant?:string; brand?:string; due?:string; priority?:string; assignee?:string
-  entries:{progress:number;comment:string;recordedAt:string;visitId?:number|null}[]
+  entries:{progress:number;comment:string;recordedAt:string;visitId?:number|null;actor?:string;state?:ReviewState;previousState?:ReviewState}[]
 }
 export type TaskList = { total:number; page:number; size:number; rows:PendingTask[] }
 export const taskApi = {
+  decide:(id:number,decision:Decision,revision:number,comment:string)=>request<void>('/tareas/planes/'+id+'/revision',{
+    method:'POST',body:JSON.stringify({decision,revision,comment})
+  }),
   detail:(id:number)=>request<AssignmentDetail>('/tareas/planes/'+id),
   update:(id:number,progress:number,comment:string)=>request<void>('/tareas/planes/'+id,{method:'POST',body:JSON.stringify({progress,comment})}),
   list: (filter:'all'|'overdue'|'progress'|'followup'|'plans', page:number, signal:AbortSignal) =>
@@ -23,13 +34,14 @@ export type ClientInput = Omit<Client, 'id'|'isActive'|'contacts'> & { ownerSell
 export type VisitTaskInput = { title:string; dueAt?:string|null }
 export type DirectoryUser = { id:number; externalId:number; displayName:string; email:string; phone?:string|null; role?:string|null }
 export type PlanVisitItem = {
+  state?:ReviewState
   assignmentId:number;planId:number;planName:string;title:string;deliverable:string;progress:number
   resultProgress?:number|null;comment?:string|null;attachmentId?:number|null;clientMatch?:boolean
 }
 export type VisitInput = { assignmentIds?:number[]; sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[]; attendeeIds:number[] }
 export type Visit = Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
 export type PlanActivity = {
-  assignments?:{id:number;sellerId:number;progress:number}[]
+  assignments?:{id:number;sellerId:number;progress:number;state:ReviewState}[]
   title:string; deliverable:string; priority:string; due:string; requiresVisit:boolean
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
 }
@@ -38,6 +50,7 @@ export type CommercialPlan = {
   start:string; end:string; published:boolean; initiatives:{name:string;actions:PlanActivity[]}[]
 }
 export const planApi = {
+  dashboard:()=>request<DashboardRow[]>('/planes/seguimiento'),
   list:()=>request<CommercialPlan[]>('/planes'),
   sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),
   save:(p:CommercialPlan)=>request<{id:number}>(p.id ? '/planes/'+p.id : '/planes',

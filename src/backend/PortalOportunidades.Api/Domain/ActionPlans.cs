@@ -38,6 +38,7 @@ public sealed class PlanAction
 }
 public sealed class PlanAssignment
 {
+    public string State { get; set; } = "open";
     public PlanAction Action { get; set; } = null!;
     [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
     public int Revision { get; set; }
@@ -50,6 +51,9 @@ public sealed class PlanAssignment
 
 public sealed class AssignmentEntry
 {
+    public long? ActorId { get; set; }
+    public string? PreviousState { get; set; }
+    public string? State { get; set; }
     public long? VisitId { get; set; }
     public long Id { get; set; }
     public long PlanAssignmentId { get; set; }

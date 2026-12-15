@@ -48,7 +48,7 @@ public static class TaskListQuery
         IQueryable<PlanAssignment> assignments,string? filter,int? page,int size,DateTimeOffset now,CancellationToken ct)
     {
         var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now,Chile).Date);
-        assignments=assignments.Where(s=>s.Progress<100);
+        assignments=assignments.Where(s=>s.State=="open" || s.State=="returned");
         if(filter=="followup") assignments=assignments.Where(s=>false);
         if(filter=="plans") tasks=tasks.Where(t=>false);
         if(filter=="overdue"){

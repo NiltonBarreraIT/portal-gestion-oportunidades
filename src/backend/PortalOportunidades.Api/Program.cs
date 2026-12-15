@@ -225,6 +225,8 @@ app.MapPost("/api/auth/change-initial-password",async(InitialPasswordChange requ
 app.MapPost("/api/auth/logout",async(HttpContext http)=>{await http.SignOutAsync("PortalSession");return Results.NoContent();});
 var secured = app.MapGroup("/api").RequireActiveActor();
 secured.MapActionPlans();
+secured.MapGet("/planes/seguimiento",ActionReviewService.Dashboard).AllowRoles(CommercialManager,Board);
+secured.MapPost("/tareas/planes/{id:long}/revision",ActionReviewService.Decide).AllowRoles(CommercialManager);
 secured.MapGet("/inicio", HomeQuery.Get);
 secured.MapGet("/tareas", TaskListQuery.Get);
 secured.MapGet("/tareas/planes/{id:long}", AssignmentTasks.Detail).AllowRoles(Seller,CommercialManager,Board);

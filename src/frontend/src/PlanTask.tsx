@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {createPortal} from 'react-dom'
-import {apiErrorMessage,taskApi,type AssignmentDetail} from './api'
+import {apiErrorMessage,taskApi,reviewLabels,type AssignmentDetail,type Decision} from './api'
 import {useDialogFocus} from './useDialogFocus'
 import './PlanTask.css'
 
@@ -13,6 +13,16 @@ export default function PlanTask({id,personal,close}:Props){
   const [comment,setComment]=useState('')
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  const [decision,decide]=useState<Decision|''>('')
+  async function review(){
+    if(!decision||detail?.revision==null||busy)return
+    setBusy(true)
+    setError('')
+    try{
+      await taskApi.decide(id,decision,detail.revision,comment.trim())
+      close(true)
+    }catch(e){setError(apiErrorMessage(e));setBusy(false)}
+  }
   useEffect(()=>{
     let current=true
     taskApi.detail(id).then(data=>{
@@ -45,21 +55,48 @@ export default function PlanTask({id,personal,close}:Props){
         <strong>Resultado esperado</strong>
         <p>{detail.deliverable}</p>
         <label>Avance actual · {detail.progress} %<progress value={detail.progress} max={100}/></label>
-        {detail.progress===100?<p>Acción cumplida</p>:detail.requiresVisit&&
+        {detail.state&&<p><strong>{reviewLabels[detail.state]}</strong></p>}
+        {detail.state==='review'&&<p>El resultado espera la validación del gerente comercial.</p>}
+        {detail.state==='returned'&&<p>Motivo de devolución · {detail.entries.find(e=>e.state==='returned'&&e.previousState==='review')?.comment}</p>}
+        {detail.progress<100&&detail.state!=='cancelled'&&detail.requiresVisit&&
           <p>Esta acción requiere una visita. Puedes registrar avances de hasta 99 %.</p>}
-        {personal&&detail.progress<100&&<form onSubmit={e=>{e.preventDefault();void save()}}>
+        {personal&&detail.progress<100&&detail.state!=='cancelled'&&<form onSubmit={e=>{e.preventDefault();void save()}}>
           <label>Nuevo avance (%)<input type="number" required min={0} max={detail.requiresVisit?99:100}
             value={progress} onChange={e=>setProgress(e.target.value)}/></label>
           <label>{progress==='100'?'Resultado obtenido':'Comentario de avance'}
             <textarea required maxLength={3000} value={comment} onChange={e=>setComment(e.target.value)}/>
           </label>
           <button type="submit" disabled={!comment.trim()||busy}>
-            {busy?'Guardando…':progress==='100'?'Completar acción':'Guardar avance'}
+            {busy?'Guardando…':progress==='100'?'Enviar a revisión':'Guardar avance'}
           </button>
         </form>}
+        {detail.canReview&&detail.state!=='approved'&&detail.state!=='cancelled'&&<>
+          {detail.state==='review'&&<><strong>Resultado enviado</strong><p>{detail.entries[0]?.comment}</p></>}
+          <form onSubmit={e=>{e.preventDefault();void review()}}>
+            <label>Decisión del gerente
+              <select required value={decision} onChange={e=>decide(e.target.value as Decision|'')}>
+                <option value="">Selecciona una decisión</option>
+                {detail.state==='review'&&<option value="approve">Aprobar resultado</option>}
+                {detail.state==='review'&&<option value="return">Devolver al vendedor</option>}
+                <option value="cancel">Anular asignación</option>
+              </select>
+            </label>
+            {decision&&<>
+              {decision==='cancel'&&<p>Esta asignación dejará de contar en el cumplimiento y saldrá de las tareas del vendedor.</p>}
+              <label>{decision==='approve'?'Observación opcional':'Motivo obligatorio'}
+                <textarea required={decision!=='approve'} maxLength={3000} value={comment} onChange={e=>setComment(e.target.value)}/>
+              </label>
+              <button type="submit" disabled={busy||(decision!=='approve'&&!comment.trim())}>
+                {decision==='approve'?'Confirmar aprobación':decision==='return'?'Confirmar devolución':'Confirmar anulación'}
+              </button>
+            </>}
+          </form>
+        </>}
         <h3>Historial</h3>
         {!detail.entries.length&&<p>Sin avances registrados.</p>}
         {detail.entries.map((entry,index)=><article key={index}>
+          <strong>{entry.actor}</strong>
+          {entry.state&&<p>{entry.previousState&&entry.previousState!==entry.state&&reviewLabels[entry.previousState]+' → '}{reviewLabels[entry.state]}</p>}
           <small>{new Date(entry.recordedAt).toLocaleString('es-CL',{timeZone:'America/Santiago'})} · {entry.progress} %
             {entry.visitId && ' · Visita #'+entry.visitId}</small>
           <p>{entry.comment}</p>
