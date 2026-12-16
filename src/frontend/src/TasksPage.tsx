@@ -55,19 +55,19 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
         select(undefined);
         if(saved)setRetry(n=>n+1);
       }}/>}
-      {filter === "followup" ? (
-        <p>
-          Seguimientos registrados al cerrar una visita. Abre la visita para
-          consultar el acuerdo original y sus oportunidades.
-        </p>
-      ) : (
-        <p>
-          {personal
-            ? "Tus pendientes de visitas y planes de acción."
-            : "Pendientes del equipo en visitas y planes de acción."}{" "}
-          Las más urgentes aparecen primero.
-        </p>
-      )}
+      <div className="task-intro">
+        <div>
+          <p>{filter === "followup"
+            ? "Seguimientos acordados al cerrar una visita."
+            : personal
+              ? "Aquí tienes lo que requiere tu atención."
+              : "Aquí tienes lo que requiere atención del equipo."}</p>
+          <small>{filter === "followup"
+            ? "Abre la visita para revisar el acuerdo y continuar el seguimiento."
+            : "Ordenadas por fecha límite para ayudarte a decidir qué hacer primero."}</small>
+        </div>
+        {data && <span className="task-total">{data.total} {data.total === 1 ? "tarea" : "tareas"}</span>}
+      </div>
       <div role="group" aria-label="Filtrar tareas" className="task-filters">
         {filters.map(([value, label]) => (
           <button
@@ -101,44 +101,39 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
         </p>
       ) : (
         <>
-          <p role="status">
-            {data.total === 1 ? "1 tarea" : data.total + " tareas"}
-          </p>
           <ul>
             {data.rows.map((task) => (
               <li key={(task.visitId==null?"plan":"visit")+task.id}>
                 <div>
-                  <small>
+                  <small className="task-context">
                     {task.client}
                     {task.visitId==null ? (task.client?" · ":"")+"Plan de acción · "+task.planName+" · Prioridad "+task.priority : " · Visita #" + task.visitId}
                   </small>
                   <h2>{task.title}</h2>
-                  <span>
-                    {filter === "followup"
-                      ? "Seguimiento"
-                      : task.inProgress
-                        ? "En curso"
-                        : "Por hacer"}{" "}
-                    · {task.assignee || "Responsable no disponible"}
-                    {task.visitId==null && " · "+task.progress+" %"}
-                  </span>
+                  <div className="task-meta">
+                    <span className={`task-state ${task.inProgress ? "is-active" : ""}`}>
+                      {filter === "followup" ? "Seguimiento" : task.visitId == null ? "Pendiente de revisión" : task.inProgress ? "En curso" : "Por hacer"}
+                    </span>
+                    <span>{task.assignee || "Responsable no disponible"}</span>
+                    {task.visitId == null && <span>Avance informado: {task.progress ?? 0}%</span>}
+                  </div>
                   {task.original && (
                     <small>Tarea original: {task.original}</small>
                   )}
                 </div>
-                <div className={task.overdue ? "task-late" : ""}>
+                <div className={`task-due ${task.overdue ? "task-late" : ""}`}>
                   {task.dueAt ? (
                     <>
-                      <strong>{task.overdue ? "Vencida" : "Vence"}</strong>
+                      <strong>{task.overdue ? "Vencida" : "Fecha límite"}</strong>
                       <time dateTime={task.dueAt}>
                         {task.visitId==null?new Date(task.dueAt).toLocaleDateString("es-CL",{timeZone:"America/Santiago"}):date.format(new Date(task.dueAt))}
                       </time>
                     </>
                   ) : (
-                    "Sin vencimiento"
+                    <><strong>Fecha límite</strong><span>Sin fecha</span></>
                   )}
                 </div>
-                {task.visitId==null?<button onClick={()=>select(task.id)}>Ver acción</button>:<button
+                {task.visitId==null?<button className="task-open" onClick={()=>select(task.id)}>Registrar avance</button>:<button className="task-open"
                   aria-label={"Ver tarea en la visita: " + task.title}
                   onClick={() => onOpen(task.visitId!, task.id)}
                 >

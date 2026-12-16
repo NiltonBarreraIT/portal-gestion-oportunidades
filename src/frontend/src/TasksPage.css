@@ -1,103 +1,28 @@
-.task-work {
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.task-work p {
-  line-height: 1.6;
-  color: #425e56;
-  max-width: 72ch;
-}
-.task-filters,
-.task-pages {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 20px;
-}
-.task-work button {
-  min-height: 44px;
-  border: 1px solid #9dbbb3;
-  background: white;
-  color: var(--green);
-  border-radius: 8px;
-  font-weight: 600;
-  padding: 9px 14px;
-}
-.task-work button:hover {
-  background: var(--mint);
-}
-.task-work button[aria-pressed="true"] {
-  background: var(--green);
-  border-color: var(--green);
-  color: white;
-}
-.task-work button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.task-work ul {
-  list-style: none;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: white;
-}
-.task-work li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 180px auto;
-  align-items: center;
-  gap: 20px;
-  padding: 20px;
-}
-.task-work li + li {
-  border-top: 1px solid var(--line);
-}
-.task-work li div {
-  display: grid;
-  gap: 5px;
-  font-size: 14px;
-  color: #425e56;
-}
-.task-work small {
-  font-size: 14px;
-}
-.task-work h2 {
-  margin: 0;
-  color: var(--ink);
-  font-size: 18px;
-}
-.task-work li .task-late {
-  color: #973711;
-}
-.detail-task[tabindex="-1"] {
-  outline: 3px solid var(--green);
-  outline-offset: 2px;
-  scroll-margin: 24px;
-}
-@media (max-width: 1050px) {
-  .task-work li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .task-work li button {
-    grid-column: 1/-1;
-    justify-self: start;
-  }
-}
-@media (max-width: 600px) {
-  .task-work li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    padding: 16px;
-  }
-  .task-work li button {
-    width: 100%;
-  }
-  .task-work button {
-    padding: 9px 10px;
-    font-size: 14px;
-  }
-  .task-filters {
-    gap: 5px;
-  }
-}
+.task-work{color:var(--ink);overflow-wrap:anywhere}
+.task-work p{line-height:1.5;color:#425e56;max-width:72ch}
+.task-intro{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:4px 0 18px}
+.task-intro p{margin:0 0 3px}
+.task-intro small,.task-context{color:#58736b;font-size:13px}
+.task-total{flex:none;border-radius:999px;background:#e4f0ec;color:var(--green);font-weight:700;padding:7px 12px;font-size:13px}
+.task-filters,.task-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.task-work button{min-height:44px;border:1px solid #9dbbb3;background:white;color:var(--green);border-radius:8px;font-weight:600;padding:9px 14px;cursor:pointer}
+.task-work button:hover{background:var(--mint)}
+.task-work button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:white}
+.task-work button:disabled{opacity:.5;cursor:default}
+.task-work ul{list-style:none;padding:0;margin:0;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
+.task-work li{display:grid;grid-template-columns:minmax(0,1fr) 150px 158px;align-items:center;gap:22px;padding:20px 22px}
+.task-work li+li{border-top:1px solid var(--line)}
+.task-work li>div:first-child{display:grid;gap:7px;min-width:0}
+.task-context{font-size:13px}
+.task-work h2{margin:0;color:var(--ink);font-size:17px;line-height:1.35}
+.task-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#58736b;font-size:13px}
+.task-meta>span+span{border-left:1px solid var(--line);padding-left:9px}
+.task-state{display:inline-flex;background:#f0f3f2;color:#495f59;border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700}
+.task-state.is-active{background:#e6f2ed;color:#176b57}
+.task-work li .task-due{display:grid;gap:5px;font-size:13px;color:#425e56}
+.task-due strong{font-size:12px;color:#58736b}
+.task-work li .task-late,.task-late strong{color:#973711}
+.task-open{white-space:nowrap}
+.detail-task[tabindex="-1"]{outline:3px solid var(--green);outline-offset:2px;scroll-margin:24px}
+@media(max-width:1050px){.task-work li{grid-template-columns:minmax(0,1fr) auto;gap:14px}.task-work li .task-due{grid-column:2;grid-row:1}.task-work li button{grid-column:1/-1;justify-self:start}}
+@media(max-width:600px){.task-intro{align-items:flex-start}.task-work li{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px}.task-work li .task-due{grid-column:auto;grid-row:auto}.task-work li button{width:100%}.task-work button{padding:9px 10px;font-size:14px}.task-filters{gap:5px}}
