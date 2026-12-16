@@ -260,6 +260,9 @@ export default function VisitClosurePanel({
       )}
       {step === 1 && (
         <div className="closure-task-list">
+          <p className="closure-outcome-intro">
+            Registra aquí qué ocurrió con las acciones durante la visita. Indica el avance acumulado y deja un comentario para cada resultado.
+          </p>
           {pending.map(a=>{
             const item=outcomes[a.assignmentId];
             const updateResult=(patch:Partial<typeof item>)=>setOutcomes(current=>({
@@ -290,11 +293,7 @@ export default function VisitClosurePanel({
               </label>}
             </article>
           })}
-          <p>
-            {detail.tasks.length
-              ? "Indica qué pasó con cada tarea. Revisa las que ya figuran como completadas."
-              : pending.length?"Registra un resultado y comentario para cada acción.":"Esta visita no tiene tareas. Continúa para revisar el informe."}
-          </p>
+          {!detail.tasks.length&&!pending.length&&<p>Esta visita no tiene acciones pendientes. Continúa para revisar el informe.</p>}
           {detail.tasks.map((task) => {
             const item = drafts[task.id];
             return (

@@ -1476,9 +1476,13 @@ export default function VisitDetailModal({
                 {Object.entries(groups).map(([origin, tasks]) => (
                   <div className="task-group" key={origin}>
                     <h4>{originLabel[origin] || "Acciones internas"}</h4>
+                    {originLabel[origin] === "Acciones del vendedor" && !detail.capabilities.canUpdateTasks && (
+                      <p className="task-close-hint">El resultado y el avance de estas acciones se registran al cerrar la visita.</p>
+                    )}
                     {tasks.map((task) => {
                       const currentStatus =
                         taskStatus[String(task.status)] || String(task.status);
+                      const sellerAction = originLabel[String(task.origin)] === "Acciones del vendedor";
                       return (
                         <article className="detail-task" key={task.id}
                           ref={task.id === taskId ? selectedTask : undefined}
@@ -1538,7 +1542,7 @@ export default function VisitDetailModal({
                               ))}
                             </ul>
                           )}
-                          {detail.capabilities.canComment && (
+                          {detail.capabilities.canComment && (!sellerAction || detail.capabilities.canUpdateTasks) && (
                             <div className="task-comment">
                               <input
                                 aria-label={`Comentario para ${task.title}`}

@@ -1685,6 +1685,15 @@ legend {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.task-close-hint {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-left: 3px solid #3f9277;
+  background: #edf5f2;
+  color: #365e53;
+  font-size: 13px;
+  line-height: 1.45;
+}
 .detail-task {
   padding: 16px;
   margin-bottom: 12px;
@@ -2541,6 +2550,13 @@ legend {
 .closure-task-list > p {
   margin: 0;
   color: #5e756f;
+}
+.closure-task-list > .closure-outcome-intro {
+  padding: 12px 14px;
+  border-left: 3px solid #18745f;
+  background: #edf5f2;
+  color: #365e53;
+  line-height: 1.5;
 }
 .closure-fields label,
 .closure-task-list label {
