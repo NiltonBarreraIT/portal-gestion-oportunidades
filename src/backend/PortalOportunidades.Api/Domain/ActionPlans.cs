@@ -43,7 +43,11 @@ public sealed class PlanInitiative
 }
 public sealed class PlanAction
 {
+    public long? ZoneLeaderId { get; set; }
+    public AppUser? ZoneLeader { get; set; }
+    public string Comment { get; set; } = "";
     public string? SourceKey { get; set; }
+    public int HorizonDays { get; set; } = 30;
     public PlanInitiative Initiative { get; set; } = null!;
     public long Id { get; set; }
     public string Title { get; set; } = "";

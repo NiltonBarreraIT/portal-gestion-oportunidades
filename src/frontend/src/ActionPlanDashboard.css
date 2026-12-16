@@ -7,12 +7,12 @@
 .commercial-plans .plan-record-links button{padding:.3rem .5rem;font-size:.8rem}
 @media(max-width:580px){.initiative-summary strong{flex-basis:100%}}
 .commercial-plans .plan-switch [aria-pressed=true]{color:var(--green);background:var(--mint);border-color:var(--green)}
-.plan-metrics>div{flex:1 1 130px;padding:16px;background:white;border:1px solid #d9e2ed;border-radius:12px}
+.plan-metrics>div{flex:1 1 130px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-control)}
 .plan-metrics>div:first-child{background:var(--green);color:white;flex-grow:1.4}
 .plan-metrics strong{display:block;font-size:1.65rem;margin:5px 0}
 .plan-metrics>div:nth-child(4) strong,.plan-review-row [data-state=overdue]{color:#a12d20}
 .plan-monitor>p,.plan-monitor small{font-size:.86rem}
-.plan-breakdown,.plan-review-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,28%) minmax(130px,auto);align-items:center;gap:16px;border-top:1px solid #dce7e4;padding:14px 0}
+.plan-breakdown,.plan-review-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,28%) minmax(130px,auto);align-items:center;gap:16px;border-top:1px solid var(--line);padding:14px 0}
 .plan-breakdown progress{width:100%;accent-color:var(--green)}
 .plan-review-row strong{display:block;margin:4px 0}
 .plan-review-row [data-state=review]{color:#885507;font-weight:600}

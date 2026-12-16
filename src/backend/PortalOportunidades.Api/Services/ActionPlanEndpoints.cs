@@ -16,17 +16,28 @@ public static class ActionPlanEndpoints
     public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End, PlanDeliverable[]? Deliverables=null);
     public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
     public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand,
-        long? SellerId = null, bool UpdateClient = false, long? ClientId = null);
+        long? SellerId = null, bool UpdateClient = false, long? ClientId = null, int? HorizonDays = null, string? Comment = null, long? ZoneLeaderId = null);
     public record Activity(string Title,string Deliverable,string Priority,DateOnly Due,bool RequiresVisit,
-        string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null);
+        string? Brand,string? Client,string? Plant,long[] SellerIds,string? SourceKey=null,long? ClientId=null,int HorizonDays=30,string? Comment=null,long? ZoneLeaderId=null);
 
-    internal static IQueryable<AppUser> Sellers(AppDbContext db) =>
-        db.Users.Where(u => u.IsActive && u.Role == Seller && !u.Email.EndsWith("@local"));
+    internal static IQueryable<AppUser> Sellers(AppDbContext db, bool includeDemo = false) =>
+        db.Users.Where(u => u.IsActive && u.Role == Seller && (includeDemo || !u.Email.EndsWith("@local")));
+
+    static bool IsDemoRequest(HttpContext ctx) =>
+        ctx.User.Identity?.AuthenticationType == DevelopmentAuthHandler.AuthenticationScheme;
+
+    static async Task<bool> ValidZoneLeaders(AppDbContext db, Initiative[] initiatives, CancellationToken ct)
+    {
+        var ids=initiatives.SelectMany(i=>i.Actions).Where(a=>a.ZoneLeaderId.HasValue)
+            .Select(a=>a.ZoneLeaderId!.Value).Distinct().ToArray();
+        return ids.Length==0||await db.Users.CountAsync(u=>ids.Contains(u.Id)&&u.IsActive&&u.Role==CommercialManager,ct)==ids.Length;
+    }
 
     static IQueryable<CommercialPlan> Plans(AppDbContext db) =>
         db.Plans.Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Assignments)
             .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Assignments).ThenInclude(s=>s.Entries)
-            .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Account);
+            .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.Account)
+            .Include(p=>p.Initiatives).ThenInclude(i=>i.Actions).ThenInclude(a=>a.ZoneLeader);
 
     static IQueryable<ClientPortfolio> Portfolios(AppDbContext db) =>
         db.ClientPortfolios.AsNoTracking().Where(p=>p.Client!.IsActive &&
@@ -51,8 +62,12 @@ public static class ActionPlanEndpoints
                 .Select(p=>new {p.SellerId,id=p.ClientId,name=p.Client!.BusinessName,p.Client.TradeName,p.Client.TaxId})
                 .ToListAsync(ct)).AllowRoles(Board,Administrator,CommercialManager);
         group.MapGet("", List).AllowRoles(Board, Administrator, CommercialManager, Seller);
-        group.MapGet("/vendedores", async (AppDbContext db) =>
-            await Sellers(db).OrderBy(u=>u.DisplayName).Select(u=>new {u.Id,u.DisplayName}).ToListAsync())
+        group.MapGet("/vendedores", async (AppDbContext db, HttpContext ctx) =>
+            await Sellers(db, IsDemoRequest(ctx)).OrderBy(u=>u.DisplayName).Select(u=>new {u.Id,u.DisplayName}).ToListAsync())
+            .AllowRoles(Board, Administrator, CommercialManager);
+        group.MapGet("/lideres", async (AppDbContext db) =>
+            await db.Users.AsNoTracking().Where(u=>u.IsActive&&u.Role==CommercialManager)
+                .OrderBy(u=>u.DisplayName).Select(u=>new {u.Id,u.DisplayName}).ToListAsync())
             .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPost("", (Draft input,AppDbContext db,HttpContext ctx)=>Save(input,db,ctx,null))
             .AllowRoles(Board, Administrator, CommercialManager);
@@ -60,10 +75,10 @@ public static class ActionPlanEndpoints
             .AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}/datos", UpdateDetails).AllowRoles(Board, Administrator, CommercialManager);
         group.MapPut("/{id:long}/iniciativas/{initiativeId:long}", UpdateInitiative).AllowRoles(Board, Administrator, CommercialManager);
-        group.MapPost("/{id:long}/publicar", Publish).AllowRoles(Board, Administrator, CommercialManager);
-        group.MapPut("/{id:long}/ampliacion", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), false))
+        group.MapPost("/{id:long}/publicar", (long id,AppDbContext db,HttpContext ctx)=>Publish(id,db,ctx)).AllowRoles(Board, Administrator, CommercialManager);
+        group.MapPut("/{id:long}/ampliacion", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), ctx, false))
             .AllowRoles(Board, Administrator, CommercialManager);
-        group.MapPost("/{id:long}/ampliacion/publicar", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), true))
+        group.MapPost("/{id:long}/ampliacion/publicar", (long id, Expansion input, AppDbContext db, HttpContext ctx) => Expand(id, input, db, ctx.Actor(), ctx, true))
             .AllowRoles(Board, Administrator, CommercialManager);
     }
 
@@ -126,10 +141,11 @@ public static class ActionPlanEndpoints
             expansion = !personal && p.ExpansionDraft != null ? JsonSerializer.Deserialize<Initiative[]>(p.ExpansionDraft) : null,
             initiatives=p.Initiatives.Where(i=>!personal || i.Actions.Any(Visible)).OrderBy(i=>i.Id).Select(i=>new {
                 i.Id,i.Name,actions=i.Actions.Where(Visible).OrderBy(a=>a.Id).Select(a=>new {
-                    a.Id,a.Title,a.Priority,a.Due,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.SourceKey,
+                    a.Id,a.Title,a.Priority,a.Due,a.HorizonDays,a.Brand,a.ClientId,client=a.Account?.BusinessName??a.Client,a.Plant,a.RequiresVisit,a.Deliverable,a.Comment,a.ZoneLeaderId,zoneLeaderName=a.ZoneLeader!=null?a.ZoneLeader.DisplayName:null,a.SourceKey,
                     sellerIds=a.Assignments.Where(s=>!personal || s.SellerId==actor.Id).Select(s=>s.SellerId),
                     assignments=a.Assignments.Where(s=>p.Published && (!personal || s.SellerId==actor.Id))
                         .Select(s=>new {s.Id,s.SellerId,s.Progress,s.State,
+                            sellerName=db.Users.Where(user=>user.Id==s.SellerId).Select(user=>user.DisplayName).FirstOrDefault(),
                             lastComment=s.Entries.OrderByDescending(entry=>entry.RecordedAt).Select(entry=>entry.Comment).FirstOrDefault(),
                             lastUpdated=s.Entries.OrderByDescending(entry=>entry.RecordedAt).Select(entry=>(DateTimeOffset?)entry.RecordedAt).FirstOrDefault()})
                 })
@@ -145,9 +161,14 @@ public static class ActionPlanEndpoints
         if (plan is null || initiative is null) return Results.NotFound();
         if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
         var actions = initiative.Actions.ToDictionary(a => a.Id);
+        var requestedLeaders=input.Actions?.Where(a=>a.ZoneLeaderId.HasValue).Select(a=>a.ZoneLeaderId!.Value).Distinct().ToArray()??[];
+        if(requestedLeaders.Length>0&&await db.Users.CountAsync(u=>requestedLeaders.Contains(u.Id)&&u.IsActive&&u.Role==CommercialManager,ctx.RequestAborted)!=requestedLeaders.Length)
+            return Results.ValidationProblem(new Dictionary<string,string[]>{{"zoneLeaderId",["Selecciona un líder comercial activo."]}});
         if (string.IsNullOrWhiteSpace(input.Name) || input.Actions is null ||
             input.Actions.Any(a => a is null || string.IsNullOrWhiteSpace(a.Title) ||
                 string.IsNullOrWhiteSpace(a.Deliverable) || a.Priority is not ("Alta" or "Media" or "Baja") ||
+                (a.Comment?.Length ?? 0) > 3000 ||
+                a.HorizonDays is not null and not (30 or 60 or 90) ||
                 a.Due < plan.Start || a.Due > plan.End) ||
             !input.Actions.Select(a => a.Id).Order().SequenceEqual(actions.Keys.Order()))
             return Results.ValidationProblem(new Dictionary<string, string[]> {
@@ -162,8 +183,11 @@ public static class ActionPlanEndpoints
             var action = actions[edit.Id];
             action.Title = edit.Title.Trim();
             action.Deliverable = edit.Deliverable.Trim();
+            action.Comment = edit.Comment?.Trim() ?? "";
+            action.ZoneLeaderId=edit.ZoneLeaderId;
             action.Priority = edit.Priority;
             action.Due = edit.Due;
+            if (edit.HorizonDays is int horizonDays) action.HorizonDays = horizonDays;
             action.Plant = edit.Plant?.Trim();
             action.Brand = edit.Brand?.Trim();
             var changeSeller = edit.SellerId.HasValue && action.Assignments.All(a => a.SellerId != edit.SellerId);
@@ -199,7 +223,7 @@ public static class ActionPlanEndpoints
             EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
             Details = $"Se actualizó la iniciativa «{initiative.Name}»."
         });
-        return await Persist(plan, db, reassigned.ToArray());
+        return await Persist(plan, db, reassigned.ToArray(), includeDemo: IsDemoRequest(ctx));
     }
 
     static async Task<IResult> UpdateDetails(long id, PlanDetails input, AppDbContext db, HttpContext ctx)
@@ -235,7 +259,7 @@ public static class ActionPlanEndpoints
             EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
             Details = $"Se actualizaron los datos generales de «{plan.Name}»."
         });
-        return await Persist(plan, db, []);
+        return await Persist(plan, db, [], includeDemo: IsDemoRequest(ctx));
     }
 
     static async Task<IResult> Save(Draft input,AppDbContext db,HttpContext ctx,long? id)
@@ -248,6 +272,7 @@ public static class ActionPlanEndpoints
             || input.Start==default || input.End<input.Start || input.Initiatives is not {Length:>0}
             || !ValidDeliverables(input.Deliverables,input.Start,input.End))
             return Results.BadRequest();
+        if(!await ValidZoneLeaders(db,input.Initiatives,ctx.RequestAborted))return Results.BadRequest();
         p.Name=input.Name.Trim();
         p.Zone=input.Zone.Trim();
         p.Objective=input.Objective.Trim();
@@ -261,7 +286,7 @@ public static class ActionPlanEndpoints
         p.Initiatives.AddRange(initiatives);
         if(id==null) db.Plans.Add(p);
         else p.Version++;
-        return await Persist(p,db);
+        return await Persist(p,db,includeDemo:IsDemoRequest(ctx));
     }
 
     static bool ValidDeliverables(PlanDeliverable[]? items, DateOnly start, DateOnly end) =>
@@ -289,10 +314,11 @@ public static class ActionPlanEndpoints
             foreach(var a in item.Actions)
             {
                 if(string.IsNullOrWhiteSpace(a?.Title) || string.IsNullOrWhiteSpace(a.Deliverable)
-                    || a.Priority is not ("Alta" or "Media" or "Baja") || a.Due<p.Start || a.Due>p.End
-                    || a.SellerIds==null || a.SellerIds.Length>1) return null;
+                    || a.Priority is not ("Alta" or "Media" or "Baja") || (a.Comment?.Length ?? 0)>3000 || a.Due<p.Start || a.Due>p.End
+                    || a.SellerIds==null || a.SellerIds.Length>1 || a.HorizonDays is not (30 or 60 or 90)) return null;
                 initiative.Actions.Add(new PlanAction {
-                    Title=a.Title.Trim(),Deliverable=a.Deliverable.Trim(),Priority=a.Priority,Due=a.Due,
+                    Title=a.Title.Trim(),Deliverable=a.Deliverable.Trim(),Comment=a.Comment?.Trim()??"",Priority=a.Priority,Due=a.Due,HorizonDays=a.HorizonDays,
+                    ZoneLeaderId=a.ZoneLeaderId,
                     Client=a.Client,ClientId=a.ClientId,Plant=a.Plant,Brand=a.Brand,RequiresVisit=a.RequiresVisit,SourceKey=a.SourceKey,
                     Assignments=a.SellerIds.Distinct().Select(s=>new PlanAssignment{SellerId=s}).ToList()
                 });
@@ -301,12 +327,13 @@ public static class ActionPlanEndpoints
         return initiatives;
     }
 
-    static async Task<IResult> Expand(long id, Expansion input, AppDbContext db, CurrentActor actor, bool publish)
+    static async Task<IResult> Expand(long id, Expansion input, AppDbContext db, CurrentActor actor, HttpContext ctx, bool publish)
     {
         var plan = await Plans(db).SingleOrDefaultAsync(p => p.Id == id);
         if (plan is null) return Results.NotFound();
         if (!plan.Published || plan.Version != input.Version) return Results.Conflict();
         if (input.Initiatives is not { Length: > 0 }) return Results.BadRequest();
+        if(!await ValidZoneLeaders(db,input.Initiatives,ctx.RequestAborted))return Results.BadRequest();
         var additions = BuildInitiatives(plan, input.Initiatives);
         if (additions is null) return Results.BadRequest();
         var targets = plan.Initiatives.ToDictionary(item => item.Id);
@@ -316,7 +343,7 @@ public static class ActionPlanEndpoints
         if (!publish)
         {
             plan.ExpansionDraft = JsonSerializer.Serialize(input.Initiatives);
-            return await Persist(plan, db, [], false);
+            return await Persist(plan, db, [], false, IsDemoRequest(ctx));
         }
         var actions = additions.SelectMany(item => item.Actions).ToArray();
         if (actions.Any(action => action.Assignments.Count != 1)) return Results.BadRequest();
@@ -334,10 +361,10 @@ public static class ActionPlanEndpoints
             EntityType = "CommercialPlan", EntityId = plan.Id.ToString(),
             Details = string.Join(", ", actions.Select(action => action.Title))
         });
-        return await Persist(plan, db, actions);
+        return await Persist(plan, db, actions, includeDemo: IsDemoRequest(ctx));
     }
 
-    static async Task<IResult> Publish(long id,AppDbContext db)
+    static async Task<IResult> Publish(long id,AppDbContext db,HttpContext ctx)
     {
         var p=await Plans(db).SingleOrDefaultAsync(x=>x.Id==id);
         if(p==null) return Results.NotFound();
@@ -347,10 +374,10 @@ public static class ActionPlanEndpoints
         var publishedAt = DateTimeOffset.UtcNow;
         foreach (var action in p.Initiatives.SelectMany(i => i.Actions)) action.PublishedAt = publishedAt;
         p.Version++;
-        return await Persist(p,db);
+        return await Persist(p,db,includeDemo:IsDemoRequest(ctx));
     }
 
-    static async Task<IResult> Persist(CommercialPlan p,AppDbContext db, PlanAction[]? additions = null, bool? publishing = null)
+    static async Task<IResult> Persist(CommercialPlan p,AppDbContext db, PlanAction[]? additions = null, bool? publishing = null, bool includeDemo = false)
     {
         var actions=additions ?? p.Initiatives.SelectMany(i=>i.Actions).ToArray();
         var linked=actions.Where(a=>a.ClientId!=null || (a.Assignments.Count>0&&!string.IsNullOrWhiteSpace(a.Client))).ToArray();
@@ -376,7 +403,7 @@ public static class ActionPlanEndpoints
                 ["clientId"]=["Cada acción que requiere visita debe tener un cliente de la cartera del vendedor."]});
         var ids=p.Initiatives.SelectMany(i=>i.Actions).SelectMany(a=>a.Assignments)
             .Select(s=>s.SellerId).Distinct().ToArray();
-        if(ids.Length>0 && await Sellers(db).CountAsync(u=>ids.Contains(u.Id))!=ids.Length)
+        if(ids.Length>0 && await Sellers(db,includeDemo).CountAsync(u=>ids.Contains(u.Id))!=ids.Length)
             return Results.BadRequest();
         try { await db.SaveChangesAsync(); }
         catch(DbUpdateConcurrencyException) { return Results.Conflict(); }

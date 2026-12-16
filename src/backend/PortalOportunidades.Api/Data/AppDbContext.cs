@@ -10,7 +10,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entry.HasKey(x => new { x.DirectoryUserId, x.Year });
             entry.HasOne<DirectoryUser>().WithMany().HasForeignKey(x => x.DirectoryUserId).OnDelete(DeleteBehavior.Restrict);
         });
-        m.Entity<PlanAction>().HasOne(a=>a.Account).WithMany().HasForeignKey(a=>a.ClientId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<PlanAction>(entry => {
+            entry.Property(action => action.HorizonDays).HasDefaultValue(30);
+            entry.Property(action => action.Comment).HasDefaultValue("");
+            entry.ToTable("PlanAction", "commercial", table => table.HasCheckConstraint("CK_PlanAction_HorizonDays", "\"HorizonDays\" IN (30, 60, 90)"));
+            entry.HasOne(action=>action.Account).WithMany().HasForeignKey(action=>action.ClientId).OnDelete(DeleteBehavior.Restrict);
+            entry.HasOne(action=>action.ZoneLeader).WithMany().HasForeignKey(action=>action.ZoneLeaderId).OnDelete(DeleteBehavior.SetNull);
+        });
         m.Entity<CommercialPlan>().HasIndex(p=>p.ImportCode).IsUnique();
         m.Entity<OpportunityActionLink>(link=>{
             link.HasKey(l=>new {l.OpportunityId,l.AssignmentId});

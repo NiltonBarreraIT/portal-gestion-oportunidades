@@ -10,16 +10,15 @@ import BusinessReferences from './BusinessReferences'
 import {reviewLabels} from './api'
 import type {PortfolioClient} from './api'
 
-const activity=():PlanActivity=>({title:'',deliverable:'',priority:'Media',due:'',brand:'',client:'',plant:'',requiresVisit:false,sellerIds:[]})
+const activity=():PlanActivity=>({horizonDays:30,zoneLeaderId:null,title:'',deliverable:'',comment:'',priority:'Media',due:'',brand:'',client:'',plant:'',requiresVisit:false,sellerIds:[]})
 const initiative=()=>({name:'',actions:[activity()]})
 const blank=():CommercialPlan=>({version:0,name:'',zone:'',objective:'',indicator:'',start:'',end:'',published:false,initiatives:[initiative()]})
 const date=(value:string)=>value.split('-').reverse().join('/')
 const businessDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'})
-function addDays(start:string,days:number){
+const actionDue=(start:string,days:number)=>{
   if(!start)return ''
-  const date=new Date(start+'T00:00:00Z')
-  date.setUTCDate(date.getUTCDate()+days)
-  return date.toISOString().slice(0,10)
+  const [year,month,day]=start.split('-').map(Number)
+  return new Date(Date.UTC(year,month-1,day+days)).toISOString().slice(0,10)
 }
 
 function PlanField({label,value,update,example,hint,required}:{
@@ -34,6 +33,47 @@ function PlanField({label,value,update,example,hint,required}:{
   </div>
 }
 
+function SellerPlanTable({plans,busy}:{plans:CommercialPlan[];busy:boolean}){
+  const groups=plans.map(plan=>({plan,rows:plan.initiatives.flatMap(initiative=>initiative.actions.flatMap(action=>
+    (action.assignments??[]).map(assignment=>({initiative,action,assignment}))))})).filter(group=>group.rows.length)
+  return <section className="seller-plan-actions" aria-labelledby="seller-plan-actions-title">
+    <h3 id="seller-plan-actions-title">Entregables del plan</h3>
+    {busy?<p role="status">Cargando tus acciones…</p>:groups.length?<>
+      {groups.map(({plan,rows})=><article className="seller-plan-group" key={plan.id}>
+        <div className="plan-objectives-scroll"><table><colgroup><col className="seller-deliverable-col"/><col className="seller-responsible-col"/><col className="seller-time-col"/><col className="seller-status-col"/><col className="seller-comments-col"/></colgroup>
+          <thead><tr><th>Entregables</th><th>Responsable</th><th>Tiempo</th><th>Estado</th><th>Comentarios</th></tr></thead>
+          <tbody>{rows.map(({action,assignment})=><tr key={assignment.id}>
+            <td><strong>{action.deliverable}</strong></td>
+            <td>{assignment.sellerName??'Vendedor asignado'}</td>
+            <td>{action.horizonDays??30} días</td>
+            <td><span className={'seller-plan-state state-'+assignment.state}>{reviewLabels[assignment.state]}</span>
+              <span className="seller-plan-progress">{assignment.state==='cancelled'?'—':`${assignment.progress} %`}</span></td>
+            <td>{action.comment||assignment.lastComment||'—'}<small>Vence {date(action.due)}</small></td>
+          </tr>)}</tbody>
+        </table></div>
+      </article>)}
+      <section className="seller-initiative-group" aria-labelledby="seller-initiative-title">
+        <h3 id="seller-initiative-title">Acciones por iniciativa</h3>
+        {groups.map(({plan})=><article className="seller-plan-group" key={plan.id}>
+          <header><strong>{plan.name}</strong><small>{plan.zone} · {date(plan.start)} – {date(plan.end)}</small></header>
+          <div className="plan-objectives-scroll"><table className="seller-initiative-table">
+        <colgroup><col className="seller-detail-action-col"/><col className="seller-detail-leader-col"/><col className="seller-detail-time-col"/><col className="seller-detail-status-col"/><col className="seller-detail-comments-col"/></colgroup>
+        <thead><tr><th>Acciones</th><th>Líderes</th><th>Tiempo</th><th>Estado</th><th>Comentarios</th></tr></thead>
+        <tbody>{plan.initiatives.flatMap(initiative=>[
+          <tr className="seller-initiative-band" key={`initiative-${initiative.id??initiative.name}`}><th colSpan={5}>{initiative.name}</th></tr>,
+          ...initiative.actions.flatMap(action=>(action.assignments??[]).map(assignment=><tr key={`action-${assignment.id}`}>
+            <td>{action.title}</td><td>{action.zoneLeaderName||'Sin asignar'}</td><td>{action.horizonDays??30} días<small className="seller-action-due">Vence {date(action.due)}</small></td>
+            <td><span className={'seller-plan-state state-'+assignment.state}>{reviewLabels[assignment.state]}</span></td>
+            <td>{action.comment||assignment.lastComment||'—'}</td>
+          </tr>))
+        ])}</tbody>
+          </table></div>
+        </article>)}
+      </section>
+    </>:<p>Aún no tienes acciones publicadas asignadas.</p>}
+  </section>
+}
+
 export default function ActionPlansPage({personal,opportunityVersion=0,openOpportunity,openVisit}:{
   personal:boolean;opportunityVersion?:number;openOpportunity?:(id:number)=>void;openVisit?:(id:number)=>void
 }){
@@ -45,6 +85,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [importing,setImporting]=useState(false)
   const [notice,setNotice]=useState('')
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
+  const [leaders,setLeaders]=useState<EligibleSeller[]>([])
   const [objectives,setObjectives]=useState<UserPlanObjectives[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
   const [expanding,setExpanding]=useState<CommercialPlan|null>(null)
@@ -73,8 +114,8 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [refresh,reload]=useState(0)
   useEffect(()=>{
     let current=true
-    Promise.all([planApi.list(),personal?Promise.resolve([]):planApi.sellers()])
-      .then(([rows,users])=>{if(current){setPlans(rows);setSellers(users)}})
+    Promise.all([planApi.list(),personal?Promise.resolve([]):planApi.sellers(),personal?Promise.resolve([]):planApi.leaders()])
+      .then(([rows,users,zoneLeaders])=>{if(current){setPlans(rows);setSellers(users);setLeaders(zoneLeaders)}})
       .catch(e=>{if(current)setError(apiErrorMessage(e))})
       .finally(()=>{if(current)setBusy(false)})
     return ()=>{current=false}
@@ -91,20 +132,24 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     setBusy(true)
     setError('')
     try{
+      const normalized=structuredClone(p)
+      normalized.initiatives.forEach(item=>item.actions.forEach(action=>{
+        action.due=actionDue(normalized.start,action.horizonDays??30)
+      }))
       if(expanding) {
-        await planApi.expand(p,publish)
+        await planApi.expand(normalized,publish)
         setNotice(publish?'Acciones nuevas publicadas.':'Borrador de ampliación guardado.')
         setExpanding(null)
       } else if(publish && p.id) await planApi.publish(p.id)
       else if(editingInitiative) {
-        await planApi.updateInitiative(p,p.initiatives[0])
+        await planApi.updateInitiative(normalized,normalized.initiatives[0])
         setNotice('Iniciativa actualizada.')
         setEditingInitiative(false)
       } else if(p.published) {
         await planApi.updateDetails(p)
         setNotice('Datos del plan actualizados.')
       }
-      else await planApi.save(p)
+      else await planApi.save(normalized)
       edit(null)
       reload(n=>n+1)
     }catch(e){setError(apiErrorMessage(e));setBusy(false)}
@@ -113,6 +158,22 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
     if(!draft)return
     update()
     edit(draft)
+  }
+  function publishIssues(plan:CommercialPlan){
+    const issues:string[]=[]
+    plan.initiatives.forEach((item,index)=>{
+      if(!item.name.trim())issues.push(`Iniciativa ${index+1}: falta el nombre.`)
+      item.actions.forEach((action,j)=>{
+        const label=`Iniciativa ${index+1}, acción ${j+1}`
+        if(!action.title.trim())issues.push(`${label}: falta la descripción.`)
+        if(!action.deliverable.trim())issues.push(`${label}: falta el resultado esperado.`)
+        if(action.sellerIds.length!==1||!sellers.some(seller=>seller.id===action.sellerIds[0]))issues.push(`${label}: asigna un vendedor activo.`)
+        if(action.requiresVisit&&!action.client)issues.push(`${label}: selecciona un cliente para la visita.`)
+        const due=actionDue(plan.start,action.horizonDays??30)
+        if(due>plan.end)issues.push(`${label}: vence ${date(due)}, después del término del plan.`)
+      })
+    })
+    return issues
   }
   const field=(label:string,value:string|null,onChange:(v:string)=>void,example:string,hint?:string,required=true)=>
     <PlanField label={label} value={value??''} update={value=>change(()=>onChange(value))}
@@ -127,11 +188,12 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   }}/>
   return <section className="commercial-plans">
     {personal&&<PersonalObjectives/>}
+    {personal&&<SellerPlanTable plans={plans} busy={busy}/>}
     {selected&&<PlanTask id={selected} personal={personal} close={saved=>{
       select(undefined)
       if(saved)reload(n=>n+1)
     }}/>}
-    <header><h2>{draft?(expanding?'Ampliar '+draft.name:editingInitiative?'Editar iniciativa':editingDetails?'Editar plan':draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
+    {!personal&&<header><h2>{draft?(expanding?'Ampliar '+draft.name:editingInitiative?'Editar iniciativa':editingDetails?'Editar plan':draft.id?'Editar borrador':'Nuevo plan'):'Planes de acción'}</h2>
       {!personal&&!draft&&<div className="plan-switch">
         <button aria-pressed={showObjectives} onClick={()=>{setShowObjectives(true);setDashboard(false)}}>Estrategias y métricas</button>
         <button aria-pressed={!dashboard&&!showObjectives} onClick={()=>{setShowObjectives(false);setDashboard(false)}}>Planes</button>
@@ -139,7 +201,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
         <button disabled={busy} onClick={()=>{setNotice('');setImporting(true)}}>Importar Excel</button>
         <button disabled={busy} onClick={()=>{setShowObjectives(false);setDashboard(false);edit(blank())}}>Nuevo plan</button>
       </div>}
-    </header>
+    </header>}
     {busy&&<p role="status">Procesando…</p>}
     {notice&&!busy&&!draft&&!dashboard&&<p role="status">{notice} <button onClick={()=>setNotice('')}>Cerrar</button></p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}
@@ -164,54 +226,12 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           {field('Indicador de cumplimiento',draft.indicator,v=>draft.indicator=v,'Ej. 10 plantas con inventario validado','Elige una medida que te permita comprobar el objetivo.')}
           <label>Inicio<input type="date" required value={draft.start} onChange={e=>change(()=>{
             draft.start=e.target.value
-            draft.deliverables?.forEach(item=>{if(item.days)item.due=addDays(draft.start,item.days)})
+            draft.initiatives.forEach(item=>item.actions.forEach(action=>{
+              action.due=actionDue(draft.start,action.horizonDays??30)
+            }))
           })}/></label>
           <label>Término<input type="date" required min={draft.start} value={draft.end} onChange={e=>edit({...draft,end:e.target.value})}/></label>
           </div>
-        </article>}
-        {!expanding&&!editingInitiative&&<article>
-          <h3>Entregables e hitos</h3>
-          <p>Define qué debe entregar el equipo y en qué fecha. Puedes agregar hitos de 30, 60 o 90 días según la vigencia.</p>
-          <header>
-            {[30,60,90].filter(days=>draft.start&&draft.end&&addDays(draft.start,days)<=draft.end).map(days=>
-              <button type="button" key={days} disabled={draft.deliverables?.some(d=>d.days===days)}
-                onClick={()=>change(()=>{(draft.deliverables??=[]).push({name:'',days,due:addDays(draft.start,days),comment:''})})}>
-                Agregar hito de {days} días
-              </button>)}
-          </header>
-          {(draft.deliverables??[]).map((item,index)=><div className="plan-action" key={index}>
-            <div className="plan-editor-grid">
-              <label>Nombre del entregable<input required maxLength={300} placeholder="Ej. Inventario de plantas validado" value={item.name}
-                onChange={e=>change(()=>{item.name=e.target.value})}/></label>
-              <label>Plazo<select value={item.days??''} onChange={e=>change(()=>{
-                item.days=e.target.value?Number(e.target.value):null
-                if(item.days)item.due=addDays(draft.start,item.days)
-              })}>
-                <option value="">Personalizado</option>
-                {[...new Set([30,60,90,...(item.days?[item.days]:[])])].sort((a,b)=>a-b).map(days=>
-                  <option key={days} value={days}>{days} días</option>)}
-              </select></label>
-              <label>Fecha objetivo<input type="date" required min={draft.start} max={draft.end} value={item.due}
-                onChange={e=>change(()=>{item.due=e.target.value;item.days=null})}/></label>
-              <fieldset className="deliverable-action-links">
-                <legend>Acciones asociadas</legend>
-                {draft.initiatives.flatMap((initiative,initiativeIndex)=>initiative.actions.map((action,actionIndex)=>({
-                  action, initiative, initiativeIndex, actionIndex
-                }))).filter(({action})=>action.id).map(({action,initiative,initiativeIndex,actionIndex})=>{
-                  const actionId=action.id!
-                  const selected=(item.actionIds??[]).includes(actionId)
-                  return <label key={actionId}><input type="checkbox" checked={selected} onChange={()=>change(()=>{
-                    const ids=item.actionIds??=[]
-                    item.actionIds=selected?ids.filter(id=>id!==actionId):[...ids,actionId]
-                  })}/>{initiative.name||'Iniciativa '+(initiativeIndex+1)} · {action.title||'Acción '+(actionIndex+1)}</label>
-                })}
-              </fieldset>
-              <label>Comentarios<textarea maxLength={3000} value={item.comment??''} placeholder="Criterios de entrega"
-                onChange={e=>change(()=>{item.comment=e.target.value})}/></label>
-            </div>
-            <button type="button" onClick={()=>change(()=>draft.deliverables!.splice(index,1))}>Quitar entregable</button>
-          </div>)}
-          <button type="button" onClick={()=>change(()=>{(draft.deliverables??=[]).push({name:'',days:null,due:draft.end||'',comment:''})})}>Agregar entregable</button>
         </article>}
         {!editingDetails&&!editingInitiative&&!expanding&&draft.hasReferences&&draft.id&&<>
           <BusinessReferences id={draft.id}/>
@@ -250,12 +270,23 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             const chosen=matches.length===1?matches[0]:undefined
             return <div className="plan-action" key={j}>
             <header><strong>Acción {j+1}</strong>
-              {!editingInitiative&&i.actions.length>1&&<button type="button" onClick={()=>change(()=>i.actions.splice(j,1))}>Quitar acción</button>}
+              {!editingInitiative&&<div className="plan-action-tools">
+                <button type="button" onClick={()=>change(()=>i.actions.splice(j+1,0,{...structuredClone(a),id:undefined,assignments:undefined,sellerIds:[...a.sellerIds]}))}>Duplicar acción</button>
+                {i.actions.length>1&&<button type="button" onClick={()=>change(()=>i.actions.splice(j,1))}>Quitar acción</button>}
+              </div>}
             </header>
             <div className="plan-editor-grid">
               {field('Descripción',a.title,v=>a.title=v,'Ej. Identificar equipos ABB en El Abra','Empieza con un verbo y especifica el trabajo.')}
               {field('Resultado esperado',a.deliverable,v=>a.deliverable=v,'Ej. Listado de equipos, modelos y estado','Indica qué entregará el vendedor para demostrar el avance.')}
-              <label>Fecha límite<input required type="date" min={draft.start} max={draft.end} value={a.due} onChange={e=>change(()=>a.due=e.target.value)}/></label>
+              <label className="plan-action-comment">Comentarios<input maxLength={3000} value={a.comment??''} placeholder="Ej. Plantas prioritarias y marcas instaladas"
+                onChange={e=>change(()=>a.comment=e.target.value)}/></label>
+              <label>Etapa del plan<select value={a.horizonDays??30} onChange={e=>change(()=>{
+                a.horizonDays=Number(e.target.value) as 30|60|90
+                a.due=actionDue(draft.start,a.horizonDays)
+              })}><option value={30}>Primeros 30 días</option><option value={60}>Hasta 60 días</option><option value={90}>Hasta 90 días</option></select></label>
+              <label>Fecha límite (calculada)<input required type="date" min={draft.start} max={draft.end}
+                value={actionDue(draft.start,a.horizonDays??30)} readOnly aria-describedby={`action-due-${index}-${j}`}/>
+                <small id={`action-due-${index}-${j}`}>Se calcula desde el inicio del plan según la etapa elegida.</small></label>
               <label>Prioridad<select value={a.priority} onChange={e=>change(()=>a.priority=e.target.value)}>
                 {['Alta','Media','Baja'].map(v=><option key={v}>{v}</option>)}
               </select></label>
@@ -281,6 +312,13 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
                   <option value="" disabled={editingInitiative}>Selecciona un vendedor</option>
                   {!!owner&&!sellers.some(s=>s.id===owner)&&<option value={owner}>Vendedor actual (inactivo)</option>}
                   {sellers.map(s=><option key={s.id} value={s.id}>{s.displayName}</option>)}
+                </select>
+              </label>
+              <label>Líder responsable de zona
+                <select value={a.zoneLeaderId??''} onChange={e=>change(()=>{a.zoneLeaderId=Number(e.target.value)||null})}>
+                  <option value="">Selecciona un líder</option>
+                  {a.zoneLeaderId&&!leaders.some(leader=>leader.id===a.zoneLeaderId)&&<option value={a.zoneLeaderId}>Líder actual</option>}
+                  {leaders.map(leader=><option key={leader.id} value={leader.id}>{leader.displayName}</option>)}
                 </select>
               </label>
               <label>Cliente
@@ -314,15 +352,22 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
           {!editingInitiative&&<button type="button" onClick={()=>change(()=>i.actions.push(activity()))}>Añadir acción</button>}
         </article>)}
         {!editingDetails&&!editingInitiative&&<p className="plan-field-note">Guardar borrador te permite seguir editando antes de publicar.</p>}
+        {draft&&!draft.published&&!editingInitiative&&!editingDetails&&(()=>{
+          const issues=publishIssues(draft)
+          return <aside className={issues.length?'plan-publish-review has-issues':'plan-publish-review'} aria-live="polite">
+            <strong>{issues.length?`${issues.length} puntos por corregir antes de publicar`:'Plan listo para revisar'}</strong>
+            {issues.length>0?<ul>{issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>:<p>Las acciones tienen descripción, resultado, responsable y fecha dentro de la vigencia.</p>}
+          </aside>
+        })()}
         <header>{!editingDetails&&!editingInitiative&&<button type="button" onClick={()=>change(()=>draft.initiatives.push(initiative()))}>Añadir iniciativa</button>}
           <button type="button" onClick={()=>{edit(null);setExpanding(null);setEditingInitiative(false);setError('')}}>Cancelar</button>
           <button type="submit">{editingDetails||editingInitiative?'Guardar cambios':'Guardar borrador'}</button>
           {expanding&&<button type="submit" value="publish">Publicar acciones nuevas</button>}</header>
       </fieldset>
     </form>:<>
-      {!busy&&!plans.length&&!error&&<p>{personal?'Aún no tienes planes asignados.':'Crea un plan para organizar las acciones de tu equipo.'}</p>}
-      {plans.map(p=>{
-        const ready=p.initiatives.every(i=>i.actions.every(a=>a.sellerIds.length===1&&(!a.requiresVisit||a.client)&&a.sellerIds.every(id=>sellers.some(s=>s.id===id))))
+      {!personal&&!busy&&!plans.length&&!error&&<p>Crea un plan para organizar las acciones de tu equipo.</p>}
+      {!personal&&plans.map(p=>{
+        const ready=publishIssues(p).length===0
         return <article key={p.id}>
           <header><h3>{p.name}</h3><strong>{p.published?'Publicado':'Borrador'}</strong></header>
           <small>{p.zone} · {date(p.start)} – {date(p.end)}</small>
@@ -337,27 +382,24 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             }}>{p.expansion?'Continuar borrador de ideas':'Agregar ideas'}</button>
           </div>}
           {!personal&&p.hasReferences&&p.id&&<BusinessReferences id={p.id}/>}
-          {!!p.deliverables?.length&&<details>
-            <summary>Entregables e hitos</summary>
-            {p.deliverables.map((item,index)=>{
-              const actions=p.initiatives.flatMap(initiative=>initiative.actions)
-                .filter(action=>action.id&&item.actionIds?.includes(action.id))
-              const assignments=actions.flatMap(action=>action.assignments??[]).filter(assignment=>assignment.state!=='cancelled')
-              const progress=assignments.length?Math.round(assignments.reduce((total,assignment)=>total+assignment.progress,0)/assignments.length):null
-              const complete=assignments.length>0&&assignments.every(assignment=>assignment.state==='approved')
-              const overdue=item.due<businessDate.format(new Date())&&!complete
-              const latest=assignments.flatMap(assignment=>assignment.lastComment&&assignment.lastUpdated?
-                [{comment:assignment.lastComment,updated:assignment.lastUpdated}]:[]).sort((a,b)=>b.updated.localeCompare(a.updated))[0]
-              return <div className="plan-action" key={index}>
-                <strong>{item.name}</strong>
-                <small>{[item.days?item.days+' días':'Plazo personalizado','Fecha objetivo '+date(item.due),
-                  assignments.length?(overdue?'Atrasado':complete?'Terminado':assignments.some(a=>a.state==='review')?'En revisión':progress?'En curso':'Sin iniciar'):'Sin acciones vinculadas',
-                  progress===null?null:'Avance '+progress+'%'].filter(Boolean).join(' · ')}</small>
-                {progress!==null&&<progress max={100} value={progress} aria-label={'Avance de '+item.name}/>}
-                {item.comment&&<p>{item.comment}</p>}
-                {!!actions.length&&<ul>{actions.map(action=><li key={action.id}>{action.title}</li>)}</ul>}
-                {latest&&<p><small>Último comentario · {latest.comment}</small></p>}
-              </div>
+          {p.initiatives.some(initiative=>initiative.actions.length>0)&&<details>
+            <summary>Acciones por etapa</summary>
+            {[30,60,90].map(days=>{
+              const actions=p.initiatives.flatMap(initiative=>initiative.actions
+                .filter(action=>(action.horizonDays??30)===days)
+                .map(action=>({initiative:initiative.name,initiativeItem:initiative,action})))
+              return <section className="plan-horizon" key={days}>
+                <h4>{days===30?'Primeros 30 días':`Hasta ${days} días`}</h4>
+                {!actions.length&&<p>Sin acciones en esta etapa.</p>}
+                {actions.map(({initiative,initiativeItem,action})=><div className="plan-horizon-row" key={action.id}>
+                  <strong>{action.title}</strong><small>{initiative} · Vence {date(action.due)}</small>
+                  <small>{action.assignments?.map(assignment=>reviewLabels[assignment.state]).join(', ')||'Sin asignar'}</small>
+                  {!personal&&<button type="button" onClick={()=>{
+                    if(p.published){setEditingInitiative(true);edit({...p,initiatives:[initiativeItem]})}
+                    else edit(structuredClone(p))
+                  }}>Editar</button>}
+                </div>)}
+              </section>
             })}
           </details>}
           {p.initiatives.map((i,k)=>{
@@ -366,7 +408,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             const overdue=pending.filter(a=>a.due<today).length
             const nextDue=pending.filter(a=>a.due>=today).map(a=>a.due).sort()[0]
             const inReview=i.actions.filter(a=>a.assignments?.some(s=>s.state==='review')).length
-            return <details key={i.id??k} open={!p.published}>
+            return <details key={i.id??k}>
             <summary><span className="initiative-summary">
               <strong>{i.name}</strong><span>{i.actions.length} acciones</span>
               {!!overdue&&<span className="initiative-overdue">{overdue} vencidas</span>}
@@ -397,7 +439,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
             </div>)}
           </details>})}
           {!personal&&!p.published&&<>
-            <p>{ready?'Al publicar, los vendedores verán sus acciones. Podrás editar los datos generales y ampliar el plan.':'Elige un vendedor por acción y un cliente de su cartera para cada visita.'}</p>
+            <p>{ready?'Al publicar, los vendedores verán sus acciones. Podrás editar los datos generales y ampliar el plan.':`${publishIssues(p).length} puntos requieren atención antes de publicar. Edita el borrador para ver el detalle.`}</p>
             <header><button disabled={busy} onClick={()=>edit(structuredClone(p))}>Editar borrador</button>
               <button disabled={!ready||busy} onClick={()=>submit(p,true)}>Publicar plan</button></header>
           </>}

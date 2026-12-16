@@ -9,7 +9,7 @@ export type PlanOpportunity={
 export type DashboardRow={
   client?:string|null; clientId?:number|null; publishedAt?:string|null; relatedVisits?:number[]
   opportunities?:PlanOpportunity[]
-  id:number;planId:number;plan:string;zone:string;initiativeId:number;initiative:string
+  id:number;planId:number;plan:string;zone:string;initiativeId:number;initiative:string;horizonDays?:30|60|90
   sellerId:number;seller:string;title:string;due:string;progress:number;state:ReviewState;overdue:boolean;visits:number[]
 }
 export type AssignmentDetail = {
@@ -47,16 +47,19 @@ export type VisitInput = { assignmentIds?:number[]; sellerId?:number; clientId:n
 export type Visit = Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
 export type PortfolioClient={sellerId:number;id:number;name:string;tradeName?:string|null;taxId:string}
 export type PlanActivity = {
+  horizonDays?:30|60|90
+  zoneLeaderId?:number|null
+  zoneLeaderName?:string|null
   updateClient?:boolean
   id?:number
   clientId?:number|null
   assignments?:PlanAssignmentSummary[]
-  title:string; deliverable:string; priority:string; due:string; requiresVisit:boolean
+  title:string; deliverable:string; comment?:string; priority:string; due:string; requiresVisit:boolean
   brand:string|null; client:string|null; plant:string|null; sellerIds:number[]
 }
 export type PlanInitiative = {id?:number; name:string; actions:PlanActivity[]}
 export type PlanDeliverable = {name:string; days:number|null; due:string; comment:string; actionIds?:number[]}
-export type PlanAssignmentSummary = {id:number;sellerId:number;progress:number;state:ReviewState;lastComment:string|null;lastUpdated:string|null}
+export type PlanAssignmentSummary = {id:number;sellerId:number;sellerName?:string;progress:number;state:ReviewState;lastComment:string|null;lastUpdated:string|null}
 export type CommercialPlan = {
   deliverables?:PlanDeliverable[]
   hasReferences?:boolean
@@ -92,6 +95,7 @@ export const planApi = {
   dashboard:()=>request<DashboardRow[]>('/planes/seguimiento'),
   list:()=>request<CommercialPlan[]>('/planes'),
   sellers:()=>request<EligibleSeller[]>('/planes/vendedores'),
+  leaders:()=>request<EligibleSeller[]>('/planes/lideres'),
   save:(p:CommercialPlan)=>request<{id:number}>(p.id ? '/planes/'+p.id : '/planes',
     {method:p.id?'PUT':'POST',body:JSON.stringify(p)}),
   updateDetails:({id,version,name,zone,objective,indicator,start,end,deliverables}:CommercialPlan)=>request<{id:number}>('/planes/'+id+'/datos',
@@ -99,8 +103,8 @@ export const planApi = {
   updateInitiative:(plan:CommercialPlan,initiative:PlanInitiative)=>request<{id:number}>(
     `/planes/${plan.id}/iniciativas/${initiative.id}`, {
       method:'PUT',body:JSON.stringify({version:plan.version,name:initiative.name,
-        actions:initiative.actions.map(({id,title,deliverable,priority,due,plant,brand,sellerIds,updateClient,clientId})=>
-          ({id,title,deliverable,priority,due,plant,brand,sellerId:sellerIds.length===1?sellerIds[0]:undefined,updateClient,clientId}))})
+        actions:initiative.actions.map(({id,title,deliverable,comment,priority,due,horizonDays,zoneLeaderId,plant,brand,sellerIds,updateClient,clientId})=>
+          ({id,title,deliverable,comment,priority,due,horizonDays,zoneLeaderId,plant,brand,sellerId:sellerIds.length===1?sellerIds[0]:undefined,updateClient,clientId}))})
     }),
   expand:(p:CommercialPlan,publish:boolean)=>request<{id:number}>(`/planes/${p.id}/ampliacion${publish?'/publicar':''}`,
     {method:publish?'POST':'PUT',body:JSON.stringify({version:p.version,initiatives:p.initiatives})}),

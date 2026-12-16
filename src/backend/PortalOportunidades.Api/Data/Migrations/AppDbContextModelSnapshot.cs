@@ -826,12 +826,23 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<long?>("ClientId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Deliverable")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<DateOnly>("Due")
                         .HasColumnType("date");
+
+                    b.Property<int>("HorizonDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
 
                     b.Property<long>("InitiativeId")
                         .HasColumnType("bigint");
@@ -856,13 +867,21 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("ZoneLeaderId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ClientId");
 
                     b.HasIndex("InitiativeId");
 
-                    b.ToTable("PlanAction", "commercial");
+                    b.HasIndex("ZoneLeaderId");
+
+                    b.ToTable("PlanAction", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlanAction_HorizonDays", "\"HorizonDays\" IN (30, 60, 90)");
+                        });
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.PlanAssignment", b =>
@@ -1587,9 +1606,16 @@ namespace PortalOportunidades.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("PortalOportunidades.Api.Domain.AppUser", "ZoneLeader")
+                        .WithMany()
+                        .HasForeignKey("ZoneLeaderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Account");
 
                     b.Navigation("Initiative");
+
+                    b.Navigation("ZoneLeader");
                 });
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.PlanAssignment", b =>

@@ -3,7 +3,14 @@
   --muted: #687b77;
   --line: #dbe3df;
   --green: #176c5a;
+  --green-hover: #125848;
   --mint: #dcebe5;
+  --surface: #ffffff;
+  --surface-muted: #f3f6f3;
+  --focus-ring: #80b7aa;
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --space-control: 10px;
   --navy: #193a4a;
 }
 .login-page {

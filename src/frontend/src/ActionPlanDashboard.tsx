@@ -90,6 +90,20 @@ export default function ActionPlanDashboard({refresh,open,openOpportunity,openVi
       <div><span>Visitas realizadas</span><strong>{summary.visits}</strong></div>
     </div>
     <article>
+      <header><h3>Avance por etapa</h3></header>
+      <div className="plan-horizon-progress">
+        {[30,60,90].map(days=>{
+          const stage=rows.filter(row=>(row.horizonDays??30)===days)
+          const stats=summarize(stage)
+          return <div key={days}>
+            <strong>{days===30?'Primeros 30 días':`Hasta ${days} días`}</strong>
+            <progress max={100} value={stats.percent??0} aria-label={`Avance de acciones de ${days} días`}/>
+            <span>{stats.approved} de {stats.total} cumplidas · {percentage(stats.percent)}</span>
+          </div>
+        })}
+      </div>
+    </article>
+    <article>
       <h3>Acciones publicadas</h3>
       <div className="plan-grid">
         <label>Publicadas desde<input type="date" value={publication.from} onChange={e=>setPublication({...publication,from:e.target.value})}/></label>

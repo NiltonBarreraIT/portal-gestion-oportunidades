@@ -55,7 +55,7 @@ public static class ActionReviewService
         var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow,"America/Santiago").Date);
         var rows=await AssignmentTasks.Visible(db,http.Actor()).AsNoTracking().OrderBy(s=>s.Action.Due).ThenBy(s=>s.Id)
             .Select(s=>new {
-                s.Id,s.SellerId,s.State,s.Progress,s.Action.Title,s.Action.Due,
+                s.Id,s.SellerId,s.State,s.Progress,s.Action.Title,s.Action.Due,s.Action.HorizonDays,
                 client=s.Action.Account != null ? s.Action.Account.BusinessName : s.Action.Client,
                 s.Action.ClientId,s.Action.PublishedAt,
                 planId=s.Action.Initiative.Plan.Id,plan=s.Action.Initiative.Plan.Name,s.Action.Initiative.Plan.Zone,
