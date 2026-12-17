@@ -15,10 +15,39 @@ function SessionProvider({children}:{children:React.ReactNode}){
   const [expired,setExpired]=useState(false)
   const expire=useCallback(()=>setExpired(true),[])
   const setActor=useCallback((value:Actor|null)=>{storeActor(value);setExpired(false)},[])
-  useEffect(()=>{if(!entraConfigured)return;let active=true;actorApi.me().then(value=>{if(active)setActor(value)}).catch(()=>undefined).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[])
+  const {accounts} = useMsal()
+  const hasAccount = Boolean(accounts[0])
+  const [attempt, setAttempt] = useState(0)
+  const [failure, setFailure] = useState('')
+  useEffect(() => {
+    if (!entraConfigured || hasAccount) {
+      setLoading(false)
+      return
+    }
+    let active = true
+    setLoading(true)
+    setFailure('')
+    actorApi.me().then(value => {
+      if (!Number.isSafeInteger(value?.id) || typeof value.name !== 'string' || !Array.isArray(value.roles))
+        throw new Error('Invalid actor response')
+      if (active) setActor(value)
+    }).catch(error => {
+      if (!active) return
+      setActor(null)
+      if (!(error instanceof ApiError && error.status === 401)) setFailure(apiErrorMessage(error))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [attempt, hasAccount, setActor])
+  if (!hasAccount && failure) return <main role="alert">
+    No se pudo comprobar tu sesión. {failure} <button onClick={() => {
+      setFailure('')
+      setLoading(true)
+      setAttempt(value => value + 1)
+    }}>Reintentar</button>
+  </main>
   return <SessionContext.Provider value={{actor,loading,setActor,expired,expire}}>{children}</SessionContext.Provider>
 }
-export function AuthenticationProvider({children}:{children:React.ReactNode}){const content=<SessionProvider>{children}</SessionProvider>;return msal?<MsalProvider instance={msal}>{content}</MsalProvider>:content}
+export function AuthenticationProvider({children}:{children:React.ReactNode}){if(!entraConfigured)return children;const content=<SessionProvider>{children}</SessionProvider>;return msal?<MsalProvider instance={msal}>{content}</MsalProvider>:content}
 
 function LoginScreen() {
   const {instance,accounts,inProgress}=useMsal(),{setActor,expired}=useContext(SessionContext)
@@ -50,7 +79,7 @@ function LoginScreen() {
 export function AuthenticationGate({children}:{children:React.ReactNode}){if(!entraConfigured)return children;return <Gate>{children}</Gate>}
 function Gate({children}:{children:React.ReactNode}){
   const {accounts}=useMsal(),{actor,loading,expired}=useContext(SessionContext)
-  if(loading)return null
+  if(loading)return <p role="status">Comprobando tu sesión…</p>
   if(!accounts[0]&&!actor)return <LoginScreen/>
   const reauthenticate=expired&&!accounts[0]
   return <>
@@ -63,6 +92,8 @@ export function AccountBoundary({children}:{children:React.ReactNode}){return en
 
 function EntraStatus({onRole}:{onRole:(role:string)=>void}) {
   const {instance,accounts}=useMsal(),{actor,setActor,expire}=useContext(SessionContext),account=accounts[0]
+  const [roleError, setRoleError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(()=>{
     if(!account){
       configureApiAuth(null,actor?()=>expire():null)
@@ -70,14 +101,39 @@ function EntraStatus({onRole}:{onRole:(role:string)=>void}) {
       return ()=>configureApiAuth(null)
     }
     onRole('')
-    let lookup:Promise<string>|null=null
-    const refresh=async()=>{if(lookup)return;const pending=actorApi.me().then(value=>value.roles[0]??'').catch(()=>'');lookup=pending;const role=await pending;if(lookup!==pending)return;lookup=null;onRole(role)}
-    configureApiAuth(async()=>{const result=await instance.acquireTokenSilent({account,scopes:[apiScope!]});return result.accessToken},()=>{lookup=null;onRole('')},refresh)
+    let current = true
+    let revision = 0
+    let busy = false
+    setRoleError('')
+    const refresh = async () => {
+      if (busy) return
+      busy = true
+      const requested = ++revision
+      try {
+        const value = await actorApi.me()
+        if (!Array.isArray(value?.roles) || typeof value.roles[0] !== 'string') throw new Error('Invalid role')
+        if (current && requested === revision) {
+          onRole(value.roles[0])
+          setRoleError('')
+        }
+      } catch (error) {
+        if (current && requested === revision) {
+          onRole('')
+          setRoleError(apiErrorMessage(error))
+        }
+      } finally { busy = false }
+    }
+    configureApiAuth(async()=>{const result=await instance.acquireTokenSilent({account,scopes:[apiScope!]});return result.accessToken},()=>{
+      revision++
+      onRole('')
+      setRoleError('Tu sesión ha expirado. Vuelve a ingresar.')
+    },refresh)
     void refresh()
-    return()=>{lookup=null;configureApiAuth(null)}
-  },[account,actor,expire,instance,onRole])
+    return()=>{current=false;configureApiAuth(null)}
+  },[account,actor,expire,instance,onRole,attempt])
   if(!account&&actor){const initials=actor.name.split(' ').map(x=>x[0]).slice(0,2).join('');return <button className="profile sign-in" onClick={async()=>{await authApi.logout();setActor(null);onRole('')}}><b>{initials}</b><div><strong>{actor.name}</strong><small>Cerrar sesión</small></div></button>}
-  return <button className="profile sign-in" onClick={()=>instance.logoutRedirect()}><b>{account?.name?.split(' ').map(x=>x[0]).slice(0,2).join('')}</b><div><strong>{account?.name}</strong><small>Cerrar sesión</small></div></button>
+  return <>{roleError && <span role="alert">{roleError} <button onClick={() => setAttempt(n => n + 1)}>Reintentar</button></span>}
+    <button className="profile sign-in" onClick={()=>instance.logoutRedirect()}><b>{account?.name?.split(' ').map(x=>x[0]).slice(0,2).join('')}</b><div><strong>{account?.name}</strong><small>Cerrar sesión</small></div></button></>
 }
 function DemoStatus({role,onRole}:{role:string;onRole:(role:string)=>void}){return <div className="profile demo-profile"><b>DM</b><div><strong>Modo demostración</strong><select value={role} onChange={e=>{setDemoRole(e.target.value);onRole(e.target.value)}}><option value="Seller">Vendedor</option><option value="CommercialManager">Gerente comercial</option><option value="Board">Directorio</option><option value="Administrator">Administrador</option></select></div></div>}
 export function AuthStatus({role,onRole}:{role:string;onRole:(role:string)=>void}){return entraConfigured?<EntraStatus onRole={onRole}/>:<DemoStatus role={role} onRole={onRole}/>}

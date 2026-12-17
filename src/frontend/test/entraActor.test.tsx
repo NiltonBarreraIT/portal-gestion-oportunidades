@@ -162,3 +162,14 @@ test.each([
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/me')).toHaveLength(2)
   expect(fetcher.mock.calls.filter(([url]) => url === decisionUrl)).toHaveLength(1)
 })
+
+test.each(['network', 'invalid actor'])('recovers from a failed initial session lookup (%s)', async failure => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(new Response(null, {status:401}))
+  if (failure === 'network') fetcher.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(new Response(null, {status:401}))
+  vi.stubGlobal('fetch', fetcher)
+  render(<AuthenticationProvider><App/></AuthenticationProvider>)
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo comprobar')
+  await userEvent.click(screen.getByRole('button', {name:'Reintentar'}))
+  expect(await screen.findByRole('heading', {name:'Ingresa al portal'})).toBeVisible()
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})

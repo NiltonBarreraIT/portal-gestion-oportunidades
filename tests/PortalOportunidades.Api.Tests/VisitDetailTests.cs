@@ -77,7 +77,7 @@ public sealed class VisitDetailTests
         Assert.Equal("Avance de tarea", json.GetProperty("tasks")[0].GetProperty("comments")[0].GetProperty("text").GetString());
         Assert.Equal("Comentario general", json.GetProperty("comments")[0].GetProperty("text").GetString());
         Assert.Equal(["primero", "segundo"], json.GetProperty("history").EnumerateArray().Select(x => x.GetProperty("action").GetString()));
-        Assert.True(json.GetProperty("capabilities").GetProperty("canUpdateTasks").GetBoolean());
+        Assert.False(json.GetProperty("capabilities").GetProperty("canUpdateTasks").GetBoolean());
         Assert.True(json.GetProperty("capabilities").GetProperty("canComment").GetBoolean());
         Assert.False(json.GetProperty("capabilities").GetProperty("canAddBoardTask").GetBoolean());
         Assert.False(json.GetProperty("capabilities").GetProperty("canClose").GetBoolean());

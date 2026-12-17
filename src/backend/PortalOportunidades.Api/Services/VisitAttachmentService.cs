@@ -33,10 +33,11 @@ public sealed class VisitAttachmentService(AppDbContext db, AuditRecorder audit,
         if (file.Length <= 0) return new(AttachmentError.Empty);
         if (file.Length > options.MaxFileBytes) return new(AttachmentError.TooLarge);
 
-        Directory.CreateDirectory(RootPath);
+        string? uncommittedPath = null;
         var temporaryPath = Path.Combine(RootPath, $".{Guid.NewGuid():N}.upload");
         try
         {
+            Directory.CreateDirectory(RootPath);
             await using (var target = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.WriteThrough))
                 await file.CopyToAsync(target, cancellationToken);
             var info = new FileInfo(temporaryPath);
@@ -50,6 +51,7 @@ public sealed class VisitAttachmentService(AppDbContext db, AuditRecorder audit,
             var storedName = $"{Guid.NewGuid():N}{detected.Value.Extension}";
             var finalPath = Path.Combine(RootPath, storedName);
             File.Move(temporaryPath, finalPath);
+            uncommittedPath = finalPath;
             var hash = await HashAsync(finalPath, cancellationToken);
             var originalName = Path.GetFileName(file.FileName).Trim();
             if (string.IsNullOrWhiteSpace(originalName)) originalName = $"archivo{detected.Value.Extension}";
@@ -58,8 +60,8 @@ public sealed class VisitAttachmentService(AppDbContext db, AuditRecorder audit,
             var attachment = new VisitAttachment { VisitId=visitId, UploadedById=actor.Id, StoredName=storedName, OriginalName=originalName, ContentType=detected.Value.ContentType, SizeBytes=info.Length, Sha256=hash, Description=description };
             db.VisitAttachments.Add(attachment);
             audit.Record(actor,"visit.attachment_uploaded","VisitAttachment",storedName,visitId,new{attachment.OriginalName,attachment.ContentType,attachment.SizeBytes,attachment.Sha256});
-            try { await db.SaveChangesAsync(cancellationToken); }
-            catch { File.Delete(finalPath); throw; }
+            await db.SaveChangesAsync(cancellationToken);
+            uncommittedPath = null;
             return new(AttachmentError.None, attachment, finalPath);
         }
         catch (OperationCanceledException) { throw; }
@@ -68,7 +70,19 @@ public sealed class VisitAttachmentService(AppDbContext db, AuditRecorder audit,
             logger.LogError(exception,"Could not persist attachment for visit {VisitId}",visitId);
             return new(AttachmentError.StorageFailure);
         }
-        finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        finally
+        {
+            CleanUp(uncommittedPath ?? temporaryPath, visitId);
+        }
+    }
+
+    private void CleanUp(string path, long visitId)
+    {
+        try { File.Delete(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(error, "No fue posible limpiar un archivo de la visita {VisitId}", visitId);
+        }
     }
 
     public async Task<AttachmentResult> OpenAsync(long visitId, long attachmentId, CurrentActor actor, CancellationToken cancellationToken)

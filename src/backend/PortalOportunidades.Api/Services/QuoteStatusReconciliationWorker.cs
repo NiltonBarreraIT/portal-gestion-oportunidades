@@ -29,9 +29,9 @@ public sealed class QuoteStatusReconciliationProcessor(
                 var result=await synchronizer.ApplyAsync(request,QuoteStatusSource.Reconciliation,cancellationToken);
                 if(result.Applied)applied++;
             }
-            catch(Exception exception) when(exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or QuotePortalRequestException or ArgumentException or KeyNotFoundException)
+            catch(Exception exception) when(!cancellationToken.IsCancellationRequested && exception is (HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or QuotePortalRequestException or ArgumentException or KeyNotFoundException))
             {
-                logger.LogWarning("No fue posible reconciliar la oportunidad {OpportunityId}: {ErrorType}",opportunity.Id,exception.GetType().Name);
+                logger.LogWarning("Falló la conciliación de la oportunidad {OpportunityId}, solicitud {RequestId}. Causa {ErrorType}, estado HTTP {Status}.", opportunity.Id, opportunity.QuoteRequestId, exception.GetType().Name, (exception as HttpRequestException)?.StatusCode);
             }
         }
         return applied;

@@ -84,7 +84,7 @@ docker compose config --quiet
 docker compose build
 ```
 
-Las suites locales incluyen decisiones concurrentes en SQLite relacional y pruebas de permisos con EF InMemory. El frontend usa jsdom con respuestas simuladas. Los resultados y sus límites constan en el [plan de Fase 2](docs/superpowers/plans/2026-12-09-fase-2-seguridad-aprobacion-calendario.md). Docker no está instalado en esta estación. La ejecución del workflow y la validación del stack real siguen pendientes.
+Para ejecutar solo las pruebas, usa el SDK de .NET 9 y Node 24 con npm. Desde la raíz, ejecuta los primeros cuatro comandos del bloque anterior. Vitest usa dos procesos para limitar la competencia por CPU entre entornos jsdom. Las suites locales incluyen decisiones concurrentes en SQLite relacional y pruebas de permisos con EF InMemory. El frontend usa jsdom con respuestas simuladas. Los resultados y sus límites constan en el [plan de Fase 2](docs/superpowers/plans/2026-12-09-fase-2-seguridad-aprobacion-calendario.md). Docker no está instalado en esta estación. La ejecución del workflow y la validación del stack real siguen pendientes.
 
 ## Validación manual de Fase 2
 

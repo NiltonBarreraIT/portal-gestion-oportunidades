@@ -1,7 +1,13 @@
 import {cleanup,render,screen,fireEvent,waitFor} from "@testing-library/react"
-import {afterEach,expect,test,vi} from "vitest"
+import {beforeEach,afterEach,expect,test,vi} from "vitest"
 import ActionPlansPage from "../src/ActionPlansPage"
 import {planApi} from "../src/api"
+
+beforeEach(()=>{
+  vi.spyOn(planApi,"leaders").mockResolvedValue([])
+  vi.spyOn(planApi,"objectives").mockResolvedValue([])
+  vi.spyOn(planApi,"portfolios").mockResolvedValue([])
+})
 
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 
@@ -56,7 +62,7 @@ test("al cambiar de vendedor se limpia el cliente y solo aparece su cartera",asy
   for(const [label,value] of Object.entries({
     "Nombre del plan":"Sur","Zona comercial":"Sur","Objetivo":"Mapear",
     "Indicador de cumplimiento":"Cantidad","Inicio":"2027-01-01","Término":"2027-03-31",
-    "Nombre de la iniciativa":"Base","Descripción":"Laja","Resultado esperado":"Informe","Fecha límite":"2027-01-31"
+    "Nombre de la iniciativa":"Base","Descripción":"Laja","Resultado esperado":"Informe"
   })) fireEvent.change(screen.getByLabelText(label),{target:{value}})
   const clients=screen.getByLabelText("Cliente") as HTMLSelectElement
   expect(clients.disabled).toBe(true)
@@ -77,7 +83,7 @@ test("al cambiar de vendedor se limpia el cliente y solo aparece su cartera",asy
 test("el vendedor solo consulta sus acciones", async()=>{
   vi.spyOn(planApi,"list").mockResolvedValue([])
   render(<ActionPlansPage personal />)
-  expect(await screen.findByText("Aún no tienes planes asignados.")).toBeTruthy()
+  expect(await screen.findByText("Aún no tienes acciones publicadas asignadas.")).toBeTruthy()
   expect(screen.queryByText("Nuevo plan")).toBeNull()
 })
 
@@ -94,7 +100,7 @@ test("el gerente publica una acción nueva dentro de una iniciativa vigente", as
   fireEvent.click(await screen.findByRole("button", { name: "Agregar ideas" }))
   for (const [label, value] of Object.entries({
     "Destino de las acciones": "9", "Descripción": "Validar equipos",
-    "Resultado esperado": "Informe", "Fecha límite": "2027-02-01", "Vendedor responsable": "1",
+    "Resultado esperado": "Informe", "Vendedor responsable": "1",
   })) fireEvent.change(screen.getByLabelText(label), { target: { value } })
   fireEvent.click(screen.getByRole("button", { name: "Publicar acciones nuevas" }))
   await waitFor(() => expect(expand).toHaveBeenCalledWith(expect.objectContaining({

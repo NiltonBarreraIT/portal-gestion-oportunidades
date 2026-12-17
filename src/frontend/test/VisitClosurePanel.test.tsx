@@ -144,7 +144,7 @@ test("sin tareas explica cómo continuar y exige confirmar de nuevo después de 
   const next = () =>
     user.click(screen.getByRole("button", { name: "Continuar" }));
   await next();
-  expect(screen.getByText(/Esta visita no tiene tareas/)).toBeVisible();
+  expect(screen.getByText(/Esta visita no tiene acciones pendientes/)).toBeVisible();
   await next();
   expect(screen.getByText("Resumen existente")).toBeVisible();
   await user.click(screen.getByRole("checkbox"));

@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using PortalOportunidades.Api.Data;
 
@@ -19,8 +18,7 @@ public sealed class DirectorySyncWorker(
             {
                 using var scope = scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (await db.Database.CanConnectAsync(stoppingToken))
-                    await scope.ServiceProvider.GetRequiredService<QuotesPortalCatalog>().SynchronizeSnapshotAsync(db, stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<QuotesPortalCatalog>().SynchronizeSnapshotAsync(db, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -28,7 +26,7 @@ public sealed class DirectorySyncWorker(
             }
             catch (Exception exception)
             {
-                logger.LogWarning("No fue posible actualizar el directorio en segundo plano: {ErrorType}", exception.GetType().Name);
+                logger.LogWarning(exception, "Falló la actualización del directorio. Próximo ciclo en {Interval}.", interval);
             }
 
             await Task.Delay(interval, stoppingToken);

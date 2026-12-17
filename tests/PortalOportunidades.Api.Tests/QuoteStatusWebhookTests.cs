@@ -63,13 +63,31 @@ public sealed class QuoteStatusWebhookTests
         Assert.Empty(await db.QuoteStatusSyncEvents.ToListAsync());
     }
 
-    private static async Task<HttpResponseMessage> Send(HttpClient client, string body, string secret)
+    [Theory]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MinValue)]
+    public async Task Rejects_timestamp_outside_calendar(long timestamp)
+    {
+        using var factory = new ApiFactory();
+        using var response = await Send(factory.CreateClient(), "{}", "webhook-secret", timestamp.ToString());
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Rejects_oversized_event()
+    {
+        using var factory = new ApiFactory();
+        using var response = await Send(factory.CreateClient(), new string(' ', 65537), "webhook-secret");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> Send(HttpClient client, string body, string secret, string? timestamp = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/integration/v1/quote-status-events")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
-        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        timestamp ??= DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         request.Headers.Add("X-Webhook-Timestamp", timestamp);
         request.Headers.Add("X-Webhook-Signature", Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(body))));
         return await client.SendAsync(request);

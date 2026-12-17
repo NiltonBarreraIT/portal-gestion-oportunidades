@@ -86,6 +86,8 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   const [notice,setNotice]=useState('')
   const [sellers,setSellers]=useState<EligibleSeller[]>([])
   const [leaders,setLeaders]=useState<EligibleSeller[]>([])
+  const [objectivesFailed, setObjectivesFailed] = useState(false)
+  const [objectiveAttempt, retryObjectives] = useState(0)
   const [objectives,setObjectives]=useState<UserPlanObjectives[]>([])
   const [savedDraft,edit]=useState<CommercialPlan|null>(null)
   const [expanding,setExpanding]=useState<CommercialPlan|null>(null)
@@ -123,9 +125,10 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
   useEffect(()=>{
     if(personal)return
     let current=true
-    planApi.objectives(2027).then(rows=>{if(current)setObjectives(rows)}).catch(()=>{if(current)setObjectives([])})
+    setObjectivesFailed(false)
+    planApi.objectives(2027).then(rows=>{if(current)setObjectives(rows)}).catch(()=>{if(current){setObjectives([]);setObjectivesFailed(true)}})
     return ()=>{current=false}
-  },[personal,refresh])
+  },[personal,refresh,objectiveAttempt])
   const objectiveBySeller=new Map<number,UserPlanObjectives>()
   for(const item of objectives)if(item.appUserId)objectiveBySeller.set(item.appUserId,item)
   async function submit(p:CommercialPlan,publish=false){
@@ -202,6 +205,7 @@ export default function ActionPlansPage({personal,opportunityVersion=0,openOppor
         <button disabled={busy} onClick={()=>{setShowObjectives(false);setDashboard(false);edit(blank())}}>Nuevo plan</button>
       </div>}
     </header>}
+    {objectivesFailed && !personal && !dashboard && !showObjectives && !draft && <p role="alert">No se pudieron cargar las estrategias y métricas de los vendedores. <button onClick={() => retryObjectives(n => n + 1)}>Reintentar</button></p>}
     {busy&&<p role="status">Procesando…</p>}
     {notice&&!busy&&!draft&&!dashboard&&<p role="status">{notice} <button onClick={()=>setNotice('')}>Cerrar</button></p>}
     {error&&<p role="alert">{error} {!draft&&<button onClick={()=>{setError('');setBusy(true);reload(n=>n+1)}}>Actualizar</button>}</p>}

@@ -26,25 +26,22 @@ public sealed class VisitTaskStateTests
     }
 
     [Fact]
-    public async Task Seller_activity_before_start_updates_task_and_starts_preparation()
+    public async Task Seller_cannot_change_task_before_visit_closure()
     {
         await using var factory = new ApiFactory();
         var (visitId, taskId) = await Seed(factory, DateTimeOffset.UtcNow.AddDays(1));
 
         var response = await As(factory, "Seller").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=0 });
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = (await response.Content.ReadFromJsonAsync<TaskResult>())!;
-        Assert.Equal("InProgress", result.Status);
-        Assert.Equal(1, result.Version);
-        Assert.Equal("InPreparation", result.VisitStatus);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Single(db.AuditLogs.Where(x => x.Action == "visit.preparation_started"));
+        Assert.Equal(0, (await db.VisitTasks.SingleAsync(x => x.Id == taskId)).Version);
+        Assert.Equal(VisitStatus.Approved, (await db.Visits.SingleAsync(x => x.Id == visitId)).Status);
     }
 
     [Fact]
-    public async Task Seller_activity_after_start_enters_execution_but_board_activity_does_not()
+    public async Task Board_can_update_after_start_and_seller_must_use_closure()
     {
         await using var factory = new ApiFactory();
         var (visitId, taskId) = await Seed(factory, DateTimeOffset.UtcNow.AddHours(-1));
@@ -53,8 +50,7 @@ public sealed class VisitTaskStateTests
         Assert.Equal("Approved", (await board.Content.ReadFromJsonAsync<TaskResult>())!.VisitStatus);
         var seller = await As(factory, "Seller").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=1 });
 
-        Assert.Equal(HttpStatusCode.OK, seller.StatusCode);
-        Assert.Equal("InExecution", (await seller.Content.ReadFromJsonAsync<TaskResult>())!.VisitStatus);
+        Assert.Equal(HttpStatusCode.Forbidden, seller.StatusCode);
     }
 
     [Fact]
@@ -65,24 +61,24 @@ public sealed class VisitTaskStateTests
 
         Assert.Equal(HttpStatusCode.Forbidden, (await As(factory, "CommercialManager").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=0 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await As(factory, "Seller").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Cancelled", version=0 })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await As(factory, "Seller").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=9 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await As(factory, "Board").PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=9 })).StatusCode);
     }
 
     [Fact]
-    public async Task Seller_can_reopen_completed_task_as_in_progress_or_pending()
+    public async Task Board_can_reopen_completed_task_as_in_progress_or_pending()
     {
         await using var factory = new ApiFactory();
         var (visitId, taskId) = await Seed(factory, DateTimeOffset.UtcNow.AddHours(-1));
-        var seller = As(factory, "Seller");
+        var board = As(factory, "Board");
 
-        var completed = await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=0 });
+        var completed = await board.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=0 });
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
 
-        var inProgress = await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=1 });
+        var inProgress = await board.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="InProgress", version=1 });
         Assert.Equal(HttpStatusCode.OK, inProgress.StatusCode);
 
-        await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=2 });
-        var pending = await seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Pending", version=3 });
+        await board.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Completed", version=2 });
+        var pending = await board.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{taskId}/estado", new { status="Pending", version=3 });
 
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         Assert.Equal("Pending", (await pending.Content.ReadFromJsonAsync<TaskResult>())!.Status);
@@ -98,7 +94,7 @@ public sealed class VisitTaskStateTests
     }
 
     [Fact]
-    public async Task Concurrent_updates_to_different_tasks_are_both_preserved_and_start_once()
+    public async Task Concurrent_updates_to_different_tasks_are_both_preserved_without_starting_visit()
     {
         await using var factory = new ApiFactory(interceptor: new TaskBarrier());
         var starts = DateTimeOffset.UtcNow.AddDays(1);
@@ -111,17 +107,17 @@ public sealed class VisitTaskStateTests
             db.Add(visit); await db.SaveChangesAsync();
             visitId=visit.Id; firstId=visit.Tasks[0].Id; secondId=visit.Tasks[1].Id;
         }
-        var seller = As(factory, "Seller");
+        var board = As(factory, "Board");
 
         var responses = await Task.WhenAll(
-            seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{firstId}/estado", new { status="InProgress", version=0 }),
-            seller.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{secondId}/estado", new { status="InProgress", version=0 }));
+            board.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{firstId}/estado", new { status="InProgress", version=0 }),
+            board.PatchAsJsonAsync($"/api/visitas/{visitId}/tareas/{secondId}/estado", new { status="InProgress", version=0 }));
 
         Assert.All(responses, x => Assert.Equal(HttpStatusCode.OK, x.StatusCode));
         using var verifyScope = factory.Services.CreateScope();
         var verify = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(2, await verify.VisitTasks.CountAsync(x => x.Status == PortalOportunidades.Api.Domain.TaskStatus.InProgress));
-        Assert.Equal(1, await verify.AuditLogs.CountAsync(x => x.Action == "visit.preparation_started"));
+        Assert.Equal(0, await verify.AuditLogs.CountAsync(x => x.Action == "visit.preparation_started"));
     }
 
     private static HttpClient As(ApiFactory factory, string role)

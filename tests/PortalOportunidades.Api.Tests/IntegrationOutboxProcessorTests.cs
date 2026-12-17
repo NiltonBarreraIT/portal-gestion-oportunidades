@@ -63,6 +63,31 @@ public sealed class IntegrationOutboxProcessorTests
         Assert.Equal("Cotizaciones no respondió. El envío se reintentará automáticamente.",opportunity.QuoteLastError);
     }
 
+    [Theory]
+    [InlineData(403, IntegrationDeliveryStatus.PermanentError)]
+    [InlineData(422, IntegrationDeliveryStatus.PermanentError)]
+    [InlineData(429, IntegrationDeliveryStatus.TemporaryError)]
+    [InlineData(503, IntegrationDeliveryStatus.TemporaryError)]
+    public async Task Remote_status_controls_retry(int status, IntegrationDeliveryStatus expected)
+    {
+        await using var db = Database("outbox-http");
+        var opportunity = Opportunity();
+        db.Opportunities.Add(opportunity);
+        db.IntegrationOutbox.Add(Outbox(opportunity));
+        await db.SaveChangesAsync();
+        using var http = new HttpClient(new Handler(_ => new HttpResponseMessage((HttpStatusCode)status)
+        {
+            Content = new StringContent("Upstream error")
+        }));
+        var processor = Processor(db, http);
+        Assert.True(await processor.ProcessNextAsync(CancellationToken.None));
+        var item = await db.IntegrationOutbox.SingleAsync();
+        Assert.Equal(expected, item.Status);
+        if (expected == IntegrationDeliveryStatus.TemporaryError)
+            Assert.True(item.NextAttemptAt > DateTimeOffset.UtcNow);
+        Assert.False(await processor.ProcessNextAsync(CancellationToken.None));
+    }
+
     private static AppDbContext Database(string prefix)=>new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"{prefix}-{Guid.NewGuid()}").Options);
     private static IntegrationOutboxProcessor Processor(AppDbContext db,HttpClient http)=>new(db,new QuotesPortalCatalog(http,Options.Create(new QuotesPortalOptions { BaseUrl="https://cotizaciones.test/api/integration",ApiToken="shared-token" }),NullLogger<QuotesPortalCatalog>.Instance,new QuotesPortalSyncGate()),new StubFiles(),NullLogger<IntegrationOutboxProcessor>.Instance);
     private static Opportunity Opportunity()=>new() { Id=9,VisitId=5,ClientId=4,SellerId=3,CreatedById=3,Title="Sensores",Description="Cotizar sensores",Needs="Sensores de presión",NextAction="Enviar cotización",FollowUpAt=DateTimeOffset.UtcNow.AddDays(1),Stage=OpportunityStage.ReadyToQuote };

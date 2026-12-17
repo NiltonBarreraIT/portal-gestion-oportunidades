@@ -129,12 +129,19 @@ app.MapPost("/api/integration/v1/quote-status-events", async (
     var options = configuration.Value;
     if (string.IsNullOrWhiteSpace(options.Secret))
         return ApiProblem.Create(503,"webhook_not_configured","La recepción de estados no está configurada.");
-    if (!long.TryParse(httpRequest.Headers["X-Webhook-Timestamp"],out var unixTime))
+    if (!long.TryParse(httpRequest.Headers["X-Webhook-Timestamp"],out var unixTime) ||
+        unixTime < DateTimeOffset.MinValue.ToUnixTimeSeconds() || unixTime > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
         return ApiProblem.Create(401,"invalid_webhook_timestamp","La marca temporal del webhook no es válida.");
     var sentAt = DateTimeOffset.FromUnixTimeSeconds(unixTime);
     if (Math.Abs((DateTimeOffset.UtcNow-sentAt).TotalMinutes)>options.MaxAgeMinutes)
         return ApiProblem.Create(401,"expired_webhook","El webhook está fuera de la ventana temporal permitida.");
-    using var reader = new StreamReader(httpRequest.Body,Encoding.UTF8);
+    const int maxBodyBytes = 64 * 1024;
+    IResult TooLarge() => ApiProblem.Create(413, "webhook_payload_too_large", "El evento supera el máximo de 64 KiB.");
+    if (httpRequest.ContentLength > maxBodyBytes) return TooLarge();
+    var bytes = new byte[maxBodyBytes + 1];
+    var count = await httpRequest.Body.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, cancellationToken);
+    if (count > maxBodyBytes) return TooLarge();
+    using var reader = new StreamReader(new MemoryStream(bytes, 0, count), Encoding.UTF8);
     var body = await reader.ReadToEndAsync(cancellationToken);
     var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.Secret),Encoding.UTF8.GetBytes(body));
     byte[] supplied;
@@ -428,23 +435,31 @@ visits.MapDelete("/{visitId:long}/asistentes/{directoryUserId:long}",async(long 
     var item=await db.VisitAttendees.SingleOrDefaultAsync(x=>x.VisitId==visitId&&x.DirectoryUserId==directoryUserId); if(item is null)return Results.NoContent();
     db.VisitAttendees.Remove(item); await db.SaveChangesAsync(); return Results.NoContent();
 });
-visits.MapPost("/{visitId:long}/adjuntos", async (long visitId, HttpContext http, VisitAttachmentService service) => {
-    if (!http.Request.HasFormContentType) return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
-    var form=await http.Request.ReadFormAsync(http.RequestAborted); var file=form.Files.GetFile("file");
-    if(file is null)return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
-    var result=await service.UploadAsync(visitId,file,form["description"].FirstOrDefault(),http.Actor(),http.RequestAborted);
-    return result.Error switch {
-        AttachmentError.NotFound=>Results.NotFound(), AttachmentError.Forbidden=>Results.Forbid(),
-        AttachmentError.TooEarly=>ApiProblem.Create(409,"visit_not_started","Podrás adjuntar evidencias cuando comience la visita."),
-        AttachmentError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita no permite adjuntar archivos en su estado actual."),
-        AttachmentError.Empty=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo está vacío."] }),
-        AttachmentError.TooLarge=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo supera el máximo de 10 MB."] }),
-        AttachmentError.UnsupportedType=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Solo se permiten imágenes JPEG, PNG y documentos PDF."] }),
-        AttachmentError.PhotoLimitReached=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["La visita admite un máximo de 10 fotografías."] }),
-        AttachmentError.InvalidDescription=>Results.ValidationProblem(new Dictionary<string,string[]> { ["description"]=["La descripción no puede superar 500 caracteres."] }),
-        AttachmentError.StorageFailure=>ApiProblem.Create(503,"attachment_storage_unavailable","No fue posible guardar el archivo. Inténtalo nuevamente."),
-        _=>Results.Created($"/api/visitas/{visitId}/adjuntos/{result.Attachment!.Id}",new VisitAttachmentDto(result.Attachment.Id,result.Attachment.OriginalName,result.Attachment.ContentType,result.Attachment.SizeBytes,result.Attachment.Description,new VisitActorDto(http.Actor().Id,http.Actor().DisplayName),result.Attachment.CreatedAt))
-    };
+visits.MapPost("/{visitId:long}/adjuntos", async (long visitId, HttpContext http, VisitAttachmentService service, IHostApplicationLifetime lifetime) => {
+    using var upload = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, lifetime.ApplicationStopping);
+    try
+    {
+        if (!http.Request.HasFormContentType) return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
+        var form=await http.Request.ReadFormAsync(upload.Token); var file=form.Files.GetFile("file");
+        if(file is null)return Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Selecciona un archivo para adjuntar."] });
+        var result=await service.UploadAsync(visitId,file,form["description"].FirstOrDefault(),http.Actor(),upload.Token);
+        return result.Error switch {
+            AttachmentError.NotFound=>Results.NotFound(), AttachmentError.Forbidden=>Results.Forbid(),
+            AttachmentError.TooEarly=>ApiProblem.Create(409,"visit_not_started","Podrás adjuntar evidencias cuando comience la visita."),
+            AttachmentError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita no permite adjuntar archivos en su estado actual."),
+            AttachmentError.Empty=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo está vacío."] }),
+            AttachmentError.TooLarge=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["El archivo supera el máximo de 10 MB."] }),
+            AttachmentError.UnsupportedType=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["Solo se permiten imágenes JPEG, PNG y documentos PDF."] }),
+            AttachmentError.PhotoLimitReached=>Results.ValidationProblem(new Dictionary<string,string[]> { ["file"]=["La visita admite un máximo de 10 fotografías."] }),
+            AttachmentError.InvalidDescription=>Results.ValidationProblem(new Dictionary<string,string[]> { ["description"]=["La descripción no puede superar 500 caracteres."] }),
+            AttachmentError.StorageFailure=>ApiProblem.Create(503,"attachment_storage_unavailable","No fue posible guardar el archivo. Inténtalo nuevamente."),
+            _=>Results.Created($"/api/visitas/{visitId}/adjuntos/{result.Attachment!.Id}",new VisitAttachmentDto(result.Attachment.Id,result.Attachment.OriginalName,result.Attachment.ContentType,result.Attachment.SizeBytes,result.Attachment.Description,new VisitActorDto(http.Actor().Id,http.Actor().DisplayName),result.Attachment.CreatedAt))
+        };
+    }
+    catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested && !http.RequestAborted.IsCancellationRequested)
+    {
+        return ApiProblem.Create(503, "service_stopping", "El servicio se está reiniciando. Inténtalo nuevamente.");
+    }
 }).DisableAntiforgery();
 visits.MapGet("/{visitId:long}/adjuntos/{attachmentId:long}",async(long visitId,long attachmentId,HttpContext http,VisitAttachmentService service)=>{
     var result=await service.OpenAsync(visitId,attachmentId,http.Actor(),http.RequestAborted);

@@ -1,4 +1,8 @@
 using System.Net;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using PortalOportunidades.Api.Security;
+using PortalOportunidades.Api.Services;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +66,38 @@ public sealed class VisitAttachmentTests
         var response=await As(factory,"Seller").PostAsync($"/api/visitas/{visitId}/adjuntos",form);
 
         Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cancellation_during_copy_removes_partial_upload()
+    {
+        await using var factory = new ApiFactory();
+        var visitId = SeedStartedVisit(factory);
+        using var scope = factory.Services.CreateScope();
+        using var cancellation = new CancellationTokenSource();
+        using var stream = new CancellingStream(cancellation);
+        var file = new FormFile(stream, 0, 10, "file", "foto.png");
+        var service = scope.ServiceProvider.GetRequiredService<VisitAttachmentService>();
+        var actor = new CurrentActor(1, "seller", "Seller", UserRole.Seller);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.UploadAsync(visitId, file, null, actor, cancellation.Token));
+        var storage = scope.ServiceProvider.GetRequiredService<IOptions<AttachmentStorageOptions>>();
+        Assert.Empty(Directory.GetFiles(storage.Value.RootPath));
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<AppDbContext>().VisitAttachments);
+    }
+
+    private sealed class CancellingStream(CancellationTokenSource source) : MemoryStream(new byte[10])
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            source.Cancel();
+            return ValueTask.FromCanceled<int>(source.Token);
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            source.Cancel();
+            return Task.FromCanceled<int>(source.Token);
+        }
     }
 
     private static MultipartFormDataContent Form(byte[] bytes,string name){var form=new MultipartFormDataContent();form.Add(new ByteArrayContent(bytes),"file",name);return form;}

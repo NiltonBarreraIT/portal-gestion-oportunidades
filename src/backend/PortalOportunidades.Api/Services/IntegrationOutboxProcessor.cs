@@ -29,16 +29,17 @@ public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatal
                 db.AuditLogs.Add(new AuditLog { ActorId="integration",ActorName="Integración Cotizaciones",Action="opportunity.quote_received",EntityType="Opportunity",EntityId=item.OpportunityId.ToString(),VisitId=item.Opportunity.VisitId,Details=$"Solicitud {response.Number} recibida por Cotizaciones." });
             }
         }
-        catch(QuotePortalRequestException exception) when(exception.StatusCode is 400 or 409 or 422)
+        catch(QuotePortalRequestException exception) when(exception.StatusCode is >= 400 and < 500 and not (408 or 429))
         {
+            logger.LogError("Cotizaciones rechazó el envío {OutboxId} para la oportunidad {OpportunityId} con HTTP {Status}. Requiere revisión.", item.Id, item.OpportunityId, exception.StatusCode);
             item.Status=IntegrationDeliveryStatus.PermanentError;item.LastErrorCode=exception.Code??"quotes_request_rejected";item.LastError=SafeError(exception.Message);item.UpdatedAt=DateTimeOffset.UtcNow;
             if(item.Opportunity is not null){item.Opportunity.QuoteStatus="validation_error";item.Opportunity.QuoteLastError=item.LastError;}
         }
-        catch(Exception exception) when(exception is QuotePortalRequestException or HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        catch(Exception exception) when(!cancellationToken.IsCancellationRequested && exception is (QuotePortalRequestException or HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException))
         {
             item.Status=IntegrationDeliveryStatus.TemporaryError;item.LastErrorCode="quotes_portal_unavailable";item.LastError="Cotizaciones no respondió. El envío se reintentará automáticamente.";item.NextAttemptAt=DateTimeOffset.UtcNow+RetryDelay(item.Attempts);item.UpdatedAt=DateTimeOffset.UtcNow;
             if(item.Opportunity is not null){item.Opportunity.QuoteStatus="temporary_error";item.Opportunity.QuoteLastError=item.LastError;}
-            logger.LogWarning("Falló el envío de outbox {OutboxId}: {ErrorType}",item.Id,exception.GetType().Name);
+            logger.LogWarning("Intento {Attempt} del envio {OutboxId}, oportunidad {OpportunityId}. Causa {ErrorType}, HTTP {Status}. Proximo intento {NextAttempt}.", item.Attempts, item.Id, item.OpportunityId, exception.GetType().Name, (exception as QuotePortalRequestException)?.StatusCode, item.NextAttemptAt);
         }
         await db.SaveChangesAsync(cancellationToken);
         return true;

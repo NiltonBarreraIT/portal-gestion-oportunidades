@@ -78,11 +78,7 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         message.Headers.Add("X-Correlation-Id",correlationId);
         message.Content=JsonContent.Create(payload);
         using var response=await http.SendAsync(message,cancellationToken);
-        if(!response.IsSuccessStatusCode)
-        {
-            var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);
-            throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);
-        }
+        await CheckDeliveryResponseAsync(response, cancellationToken);
         var received=await response.Content.ReadFromJsonAsync<QuotePortalWireResponse>(cancellationToken)
             ?? throw new System.Text.Json.JsonException("Empty quote request response.");
         if(!DateTimeOffset.TryParse(received.ReceivedAt,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out var receivedAt))
@@ -98,8 +94,17 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         content.Add(new StringContent(file.SourceId),"sourceId");content.Add(new StringContent(file.Sha256),"sha256");
         var bytes=new ByteArrayContent(file.Content);bytes.Headers.ContentType=new MediaTypeHeaderValue(file.ContentType);content.Add(bytes,"file",file.FileName);message.Content=content;
         using var response=await http.SendAsync(message,cancellationToken);
-        if(!response.IsSuccessStatusCode){var detail=await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken);throw new QuotePortalRequestException((int)response.StatusCode,detail?.Code,detail?.Detail);}
+        await CheckDeliveryResponseAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<QuotePortalAttachmentResponse>(cancellationToken)??throw new System.Text.Json.JsonException("Empty attachment response.");
+    }
+
+    private static async Task CheckDeliveryResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode) return;
+        QuotePortalProblem? detail = null;
+        try { detail = await response.Content.ReadFromJsonAsync<QuotePortalProblem>(cancellationToken); }
+        catch (System.Text.Json.JsonException) { /* A proxy may return an empty or plain text error. */ }
+        throw new QuotePortalRequestException((int)response.StatusCode, detail?.Code, detail?.Detail);
     }
 
     public async Task<QuotePortalStatusResponse> GetQuoteStatusAsync(long quoteId,CancellationToken cancellationToken)
@@ -149,9 +154,9 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             gate.MarkFresh(cacheKey);
             return true;
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is (HttpRequestException or TaskCanceledException or System.Text.Json.JsonException))
         {
-            logger.LogWarning("No fue posible sincronizar el snapshot maestro de Cotizaciones: {ErrorType}", exception.GetType().Name);
+            logger.LogWarning(exception, "No fue posible sincronizar el snapshot maestro de Cotizaciones.");
             return false;
         }
         finally { syncLock.Release(); }
@@ -214,9 +219,9 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             gate.MarkFresh(cacheKey);
             return true;
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is (HttpRequestException or TaskCanceledException or System.Text.Json.JsonException))
         {
-            logger.LogWarning("No fue posible sincronizar el catálogo maestro de Cotizaciones: {ErrorType}", exception.GetType().Name);
+            logger.LogWarning(exception, "No fue posible sincronizar el catálogo maestro de Cotizaciones.");
             return false;
         }
         finally { syncLock.Release(); }
@@ -249,9 +254,9 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             gate.MarkFresh(cacheKey);
             return true;
         }
-        catch(Exception exception) when(exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        catch(Exception exception) when (!cancellationToken.IsCancellationRequested && exception is (HttpRequestException or TaskCanceledException or System.Text.Json.JsonException))
         {
-            logger.LogWarning("No fue posible sincronizar el directorio de usuarios de Cotizaciones: {ErrorType}",exception.GetType().Name);
+            logger.LogWarning(exception, "No fue posible sincronizar el directorio de usuarios de Cotizaciones.");
             return false;
         }
         finally { syncLock.Release(); }
