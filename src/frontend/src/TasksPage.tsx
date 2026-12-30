@@ -180,7 +180,7 @@ export default function TasksPage({
       ) : (
         <div className="task-groups">
           {groupTasks(data.rows).map(({ source, overdue, tasks }, index) => {
-            const { dueAt, assignee, contactName, contactPosition, quotes } =
+            const { dueAt, assignee, quotes } =
               tasks[0];
             const sharedState =
               tasks[0].visitId != null &&
@@ -202,12 +202,6 @@ export default function TasksPage({
                   )}
                   {!personal && (
                     <span>{assignee || "Responsable no disponible"}</span>
-                  )}
-                  {contactName && (
-                    <span>
-                      {contactName}
-                      {contactPosition && " · " + contactPosition}
-                    </span>
                   )}
                   {onOpenQuote &&
                     quotes?.map((quote) => (

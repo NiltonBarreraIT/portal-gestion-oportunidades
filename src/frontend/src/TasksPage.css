@@ -29,6 +29,7 @@
 }
 .task-work button:disabled { opacity: .5; cursor: default; }
 .task-groups {
+  isolation: isolate;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: white;

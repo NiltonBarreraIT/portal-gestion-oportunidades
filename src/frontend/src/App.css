@@ -699,6 +699,7 @@ h3 {
 }
 .backdrop {
   position: fixed;
+  z-index: 100;
   inset: 0;
   background: rgba(14, 35, 31, 0.55);
   display: grid;
@@ -1800,6 +1801,16 @@ legend {
   gap: 8px;
   margin-top: 14px;
 }
+.task-comment button {
+  background: white;
+  border: 1px solid #a7c2d4;
+  color: var(--green);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-weight: 600;
+}
+.task-comment button:hover:not(:disabled) { background: var(--mint); }
+.task-comment button:disabled { opacity: .55; }
 .task-comment input,
 .board-task-form input {
   min-width: 0;

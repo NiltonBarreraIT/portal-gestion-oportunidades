@@ -78,9 +78,10 @@ test("el vendedor accede a la cotización y registra el siguiente contacto", asy
   render(<TasksPage personal refresh={0} onOpen={vi.fn()} onOpenQuote={quote} />);
   fireEvent.click(await screen.findByRole("button", { name: "Cotización 2345" }));
   expect(quote).toHaveBeenCalledWith(34);
-  expect(screen.getByText("Cristian")).toBeVisible();
+  expect(screen.queryByText(/Cristian/)).toBeNull();
   expect(screen.queryByText("Ariel")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Registrar seguimiento/ }));
+  expect(screen.getByText(/Contacto de la visita: Cristian/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Resultado del contacto"), { target: { value: "Confirmó requisitos" } });
   fireEvent.change(screen.getByLabelText("Próxima acción"), { target: { value: "Enviar oferta" } });
   fireEvent.change(screen.getByLabelText(/Próximo seguimiento/), { target: { value: "2099-01-12" } });

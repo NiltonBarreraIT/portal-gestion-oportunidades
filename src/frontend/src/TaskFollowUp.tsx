@@ -60,7 +60,8 @@ export default function TaskFollowUp({ task, close }: Props) {
           <div>
             <span>
               {task.client}
-              {task.contactName && " · " + task.contactName}
+              {task.contactName && " · Contacto de la visita: " + task.contactName}
+              {task.contactName && task.contactPosition && " · " + task.contactPosition}
             </span>
             <strong>{task.title}</strong>
           </div>
