@@ -1,55 +1,224 @@
-import type { VisitDetail } from './api'
-import { groupPlanActions } from './visitPlanActions'
+import type { VisitAttachment, VisitDetail } from "./api";
+import { groupPlanActions } from "./visitPlanActions";
 
-const resolutionLabel:Record<string,string>={Completed:'Completada',Rescheduled:'Reprogramada',Replaced:'Reemplazada',ClosedUnfulfilled:'Cerrada sin cumplir',2:'Completada',3:'Reprogramada',4:'Reemplazada',5:'Cerrada sin cumplir'}
-const chileDate=new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeStyle:'short',hourCycle:'h23',timeZone:'America/Santiago'})
+const colors = {
+  navy: "#07334d",
+  blue: "#0079ad",
+  paper: "#edf3f6",
+  muted: "#52697a",
+  rule: "#d4e1ea",
+};
+const resolutionLabel: Record<string, string> = {
+  Completed: "Completada", Rescheduled: "Reprogramada", Replaced: "Reemplazada",
+  ClosedUnfulfilled: "Cerrada sin cumplir", 2: "Completada", 3: "Reprogramada",
+  4: "Reemplazada", 5: "Cerrada sin cumplir",
+};
+const chileDate = new Intl.DateTimeFormat("es-CL", {
+  dateStyle: "medium", timeStyle: "short", hourCycle: "h23", timeZone: "America/Santiago",
+});
+const stamp = (value: string) => chileDate.format(new Date(value));
+const isPhoto = (file: VisitAttachment) => /^image\/(jpeg|png)$/i.test(file.contentType);
 
-const dataUrl=(blob:Blob)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})
-
-export async function buildVisitReportPdf(detail:VisitDetail,loadAttachment?:(id:number)=>Promise<Blob>):Promise<Blob>{
- const { jsPDF }=await import('jspdf')
- const doc=new jsPDF({unit:'mm',format:'a4',compress:true}),left=15,right=195,bottom=277,line=5
- let y=18
- const ensure=(height=8)=>{if(y+height>bottom){doc.addPage();y=18}}
- const write=(text:string,size=10,bold=false,indent=0)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);const lines=doc.splitTextToSize(text||'Sin información.',right-left-indent);ensure(lines.length*line+2);doc.text(lines,left+indent,y);y+=lines.length*line+2}
- const section=(title:string)=>{ensure(13);y+=3;doc.setDrawColor(28,112,91);doc.line(left,y-2,right,y-2);write(title,12,true)}
- doc.setTextColor(17,54,47);write('IT SOLUTIONS',9,true);write('INFORME DE VISITA',18,true);write(detail.client.tradeName||detail.client.businessName,15,true);doc.setTextColor(40,55,51)
- write(`Visita #${detail.id} · ${chileDate.format(new Date(detail.startsAt))} – ${chileDate.format(new Date(detail.endsAt))}`)
- write(`Lugar: ${detail.location}`);write(`Contacto cliente: ${detail.contact?.fullName||'Sin contacto específico'}`);write(`Vendedor asignado: ${detail.seller.displayName}`)
- write(`Asistentes: ${detail.attendees.length?detail.attendees.map(item=>item.displayName).join(', '):'Sin asistentes registrados'}`)
- section('Planificación');write(`Objetivo: ${detail.objective}`);write(`Actividades planificadas: ${detail.plannedActivities||'Sin actividades adicionales.'}`)
- section('Informe de visita');write(`Resumen: ${detail.report?.summary||'Sin información.'}`);write(`Actividades realizadas: ${detail.report?.activitiesPerformed||'Sin información.'}`);write(`Necesidades detectadas: ${detail.report?.needs||'Sin información.'}`);write(`Acuerdos: ${detail.report?.agreements||'Sin información.'}`);write(`Próximos pasos: ${detail.report?.nextSteps||'Sin información.'}`);write(`Observaciones: ${detail.report?.observations||'Sin información.'}`)
- for(const plan of groupPlanActions(detail.planActions).values()){
-   section('Plan de acción · '+plan.name)
-   for(const action of plan.actions){
-     write(action.title,11,true)
-     write(action.resultProgress==null?'Sin resultado en esta visita':action.resultProgress===0?'Pendiente':action.resultProgress+' % de avance acumulado')
-     if(action.comment)write(action.comment)
-     const evidence=detail.attachments.find(file=>file.id===action.attachmentId)
-     if(evidence)write('Evidencia · '+evidence.originalName)
-   }
- }
- section('Resolución de tareas');
- if(!detail.tasks.length)write('No se registraron tareas.');
- for(const task of detail.tasks){ensure(18);write(task.title,11,true);write(`Resultado: ${resolutionLabel[String(task.status)]||String(task.status)}`,10,false,3);if(task.resolutionNote)write(`Nota del resultado: ${task.resolutionNote}`,10,false,3);if(task.evidenceNotApplicable)write("Evidencia: no aplica",10,false,3);const evidence=detail.attachments.find(file=>file.id===task.evidenceId);if(evidence)write("Evidencia: "+evidence.originalName,10,false,3);if(task.followUpTask)write(`Seguimiento: ${task.followUpTask.title}${task.followUpTask.dueAt?` · ${chileDate.format(new Date(task.followUpTask.dueAt))}`:''}`,10,false,3)}
- section('Evidencias y documentos');
- if(!detail.attachments.length)write('No se adjuntaron evidencias.');
- for(const item of detail.attachments)write(`${item.originalName} · ${item.contentType} · ${item.uploadedBy.displayName}${item.description?` · ${item.description}`:''}`)
- const photos=detail.attachments.filter(item=>item.contentType.startsWith('image/')).slice(0,10)
- if(loadAttachment&&photos.length){
-  for(let index=0;index<photos.length;index++){
-   const item=photos[index]
-   try{
-    const source=await dataUrl(await loadAttachment(item.id)),properties=doc.getImageProperties(source)
-    doc.addPage();y=18;doc.setTextColor(17,54,47);write(`ANEXO FOTOGRÁFICO ${index+1} DE ${photos.length}`,12,true);doc.setTextColor(40,55,51);write(item.description||item.originalName,10)
-    const maxWidth=right-left,maxHeight=235,ratio=Math.min(maxWidth/properties.width,maxHeight/properties.height),width=properties.width*ratio,height=properties.height*ratio
-    doc.addImage(source,item.contentType==='image/png'?'PNG':'JPEG',left,y,width,height,undefined,'FAST');y+=height+6
-    write(`Archivo: ${item.originalName} · Cargada por ${item.uploadedBy.displayName}`,8)
-   }catch{/* A damaged or unavailable image remains listed without breaking the final report. */}
-  }
- }
- const pages=doc.getNumberOfPages();for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text(`Informe de visita #${detail.id}`,left,288);doc.text(`Página ${page} de ${pages}`,right,288,{align:'right'})}
- return doc.output('blob')
+function dataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
-export function downloadVisitReport(blob:Blob,visitId:number){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`informe-visita-${visitId}.pdf`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function loadLogo() {
+  try {
+    const response = await fetch("/its-solutions-logo.png");
+    return response.ok ? await dataUrl(await response.blob()) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function buildVisitReportPdf(
+  detail: VisitDetail, loadAttachment?: (id: number) => Promise<Blob>,
+): Promise<Blob> {
+  const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), loadLogo()]);
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  const left = 17, right = 193, width = right - left, bottom = 275;
+  const client = detail.client.tradeName || detail.client.businessName;
+  const files = new Map(detail.attachments.map(file => [file.id, file]));
+  const linked = new Set<number>();
+  const images = new Map<number, Promise<string | undefined>>();
+  doc.setProperties({ title: "Informe de visita #" + detail.id, author: "IT Solutions" });
+  let y = 0;
+
+  function header() {
+    doc.setFillColor(colors.navy);
+    doc.rect(0, 0, 210, 16, "F");
+    let textX = left;
+    if (logo) {
+      try {
+        const size = doc.getImageProperties(logo);
+        const scale = Math.min(22 / size.width, 10 / size.height);
+        doc.setFillColor("#ffffff");
+        doc.roundedRect(left, 2, 25, 12, 1, 1, "F");
+        doc.addImage(logo, "PNG", left + (25 - size.width * scale) / 2,
+          2 + (12 - size.height * scale) / 2, size.width * scale, size.height * scale, "its-logo");
+        textX += 29;
+      } catch { /* The company name remains available if the logo cannot be decoded. */ }
+    }
+    doc.setTextColor("#ffffff").setFont("helvetica", "bold").setFontSize(10);
+    doc.text("IT Solutions", textX, 10);
+    doc.setFont("helvetica", "normal");
+    doc.text("Visita #" + detail.id, right, 10, { align: "right" });
+    y = 25;
+  }
+
+  function ensure(height: number) {
+    if (y + height > bottom) {
+      doc.addPage();
+      header();
+    }
+  }
+
+  function write(text: string, { size = 10, bold = false, color = colors.navy } = {}) {
+    doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size);
+    const lines: string[] = doc.splitTextToSize(text, width);
+    const lineHeight = size * 0.43;
+    for (const line of lines) {
+      ensure(lineHeight);
+      doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(color);
+      doc.text(line, left, y + lineHeight * 0.74);
+      y += lineHeight;
+    }
+    y += 2;
+  }
+
+  function section(title: string) {
+    ensure(20);
+    y += 3;
+    doc.setFillColor(colors.paper);
+    doc.rect(left, y, width, 9, "F");
+    doc.setFillColor(colors.blue);
+    doc.rect(left, y, 1, 9, "F");
+    y += 2;
+    write(title, { size: 12, bold: true });
+    y += 4;
+  }
+
+  function field(label: string, value?: string | null) {
+    if (!value?.trim()) return;
+    ensure(13);
+    write(label, { size: 9, bold: true, color: colors.muted });
+    write(value);
+  }
+
+  async function evidence(file: VisitAttachment, context?: string) {
+    if (!isPhoto(file)) {
+      field("Documento adjunto", file.originalName);
+      return;
+    }
+    if (!images.has(file.id)) {
+      images.set(file.id, loadAttachment
+        ? loadAttachment(file.id).then(dataUrl).catch(() => undefined)
+        : Promise.resolve(undefined));
+    }
+    const source = await images.get(file.id);
+    if (source) {
+      try {
+        const size = doc.getImageProperties(source);
+        const scale = Math.min(width / size.width, 105 / size.height);
+        const imageWidth = size.width * scale, imageHeight = size.height * scale;
+        ensure(imageHeight + 18);
+        if (context) write("Evidencia de " + context, { size: 9, bold: true, color: colors.blue });
+        ensure(imageHeight + 9);
+        doc.addImage(source, size.fileType, left + (width - imageWidth) / 2,
+          y, imageWidth, imageHeight, "evidence-" + file.id, "FAST");
+        y += imageHeight + 3;
+        write(file.description || file.originalName, { size: 9, color: colors.muted });
+        return;
+      } catch { /* Record the missing image in the exported document. */ }
+    }
+    write("Foto no disponible: " + file.originalName, { size: 9, color: colors.muted });
+  }
+
+  async function linkedEvidence(id?: number | null, title?: string) {
+    const file = id != null ? files.get(id) : undefined;
+    if (!file) return;
+    linked.add(file.id);
+    await evidence(file, title);
+  }
+
+  header();
+  write("Informe de visita", { size: 25, bold: true });
+  write(client, { size: 17, bold: true, color: colors.blue });
+  write(stamp(detail.startsAt) + " a " + stamp(detail.endsAt), { color: colors.muted });
+  field("Lugar", detail.location);
+  field("Contacto del cliente", detail.contact?.fullName);
+  field("Vendedor responsable", detail.seller.displayName);
+  field("Asistentes", detail.attendees.map(item => item.displayName).join(", "));
+
+  section("Resultado de la visita");
+  field("Resumen", detail.report?.summary);
+  field("Actividades realizadas", detail.report?.activitiesPerformed);
+  field("Necesidades detectadas", detail.report?.needs);
+  field("Acuerdos", detail.report?.agreements);
+  field("Próximos pasos", detail.report?.nextSteps);
+  field("Observaciones", detail.report?.observations);
+
+  section("Resolución de tareas");
+  if (!detail.tasks.length) write("No se registraron tareas.");
+  for (const task of detail.tasks) {
+    ensure(21);
+    write(task.title, { size: 11, bold: true });
+    write(resolutionLabel[String(task.status)] || String(task.status), { size: 9, bold: true, color: colors.blue });
+    if (task.resolutionNote) write(task.resolutionNote);
+    if (task.followUpTask) field("Seguimiento", task.followUpTask.title +
+      (task.followUpTask.dueAt ? " · " + stamp(task.followUpTask.dueAt) : ""));
+    if (task.evidenceNotApplicable) write("Evidencia: no aplica", { size: 9, color: colors.muted });
+    await linkedEvidence(task.evidenceId, task.title);
+    y += 2;
+  }
+
+  for (const plan of groupPlanActions(detail.planActions).values()) {
+    section("Plan de acción");
+    write(plan.name, { size: 11, bold: true });
+    for (const action of plan.actions) {
+      ensure(18);
+      write(action.title, { size: 11, bold: true });
+      write(action.resultProgress == null ? "Sin resultado en esta visita" :
+        action.resultProgress === 0 ? "Pendiente" : action.resultProgress + " % de avance acumulado");
+      if (action.comment) write(action.comment);
+      await linkedEvidence(action.attachmentId, action.title);
+    }
+  }
+
+  section("Planificación");
+  field("Objetivo", detail.objective);
+  field("Actividades planificadas", detail.plannedActivities);
+
+  if (detail.attachments.length) {
+    section("Evidencias y documentos");
+    for (const file of detail.attachments) {
+      field(file.originalName, [file.description, file.uploadedBy.displayName].filter(Boolean).join(" · "));
+      if (isPhoto(file) && !linked.has(file.id)) await evidence(file);
+    }
+  }
+
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page);
+    doc.setDrawColor(colors.rule).line(left, 282, right, 282);
+    doc.setTextColor(colors.muted).setFont("helvetica", "normal").setFontSize(8);
+    doc.text("IT Solutions  |  Informe de visita #" + detail.id, left, 288);
+    doc.text("Página " + page + " de " + pages, right, 288, { align: "right" });
+  }
+  return doc.output("blob");
+}
+
+export function downloadVisitReport(blob: Blob, visitId: number) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "informe-visita-" + visitId + ".pdf";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
