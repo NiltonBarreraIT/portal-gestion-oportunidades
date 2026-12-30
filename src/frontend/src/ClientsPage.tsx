@@ -388,7 +388,7 @@ export default function ClientsPage({
                                 nextAction || "Por definir"}</dd>
                             </div>
                             <div>
-                              <dt>Seguimiento</dt>
+                              <dt>{stale ? "Última fecha programada" : "Seguimiento"}</dt>
                               <dd>{hasDate
                                 ? <time className={overdue ? "client-follow-up-overdue" : undefined} dateTime={item.followUpAt}>
                                     {overdue && "Vencido · "}{followUpDate.format(followUp)}

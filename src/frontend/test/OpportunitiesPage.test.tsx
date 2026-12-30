@@ -112,6 +112,9 @@ test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora
   expect(screen.getAllByText("Evaluación")).toHaveLength(2);
   expect(screen.getByText("Cotización emitida")).toBeVisible();
   expect(screen.getByText("Seguimiento por actualizar")).toBeVisible();
+  expect(screen.getByText("Última fecha programada").nextElementSibling?.querySelector("time"))
+    .toHaveAttribute("datetime", "2000-01-01T13:00:00Z");
+  expect(screen.getAllByText("Seguimiento", { exact: true })).toHaveLength(2);
   expect(screen.queryByText("Preparar solicitud de cotización")).toBeNull();
   expect(screen.getByText(/^Vencido/)).toHaveAttribute("datetime", "2000-01-02T13:00:00Z");
   expect(screen.getByText(/15 ene 2027.*10:00/)).toHaveAttribute("datetime", "2027-01-15T13:00:00Z");
