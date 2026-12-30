@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import OpportunitiesPage from "../src/OpportunitiesPage";
@@ -106,6 +106,10 @@ test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora
       quoteStatus: "issued", nextAction: "Preparar solicitud de cotización", followUpAt: "2000-01-01T13:00:00Z" },
     { ...opportunity, id: 9, title: "Contacto pendiente", followUpAt: "2000-01-02T13:00:00Z" },
   ]);
+  const save = vi.spyOn(opportunityApi, "updateTracking").mockResolvedValue({
+    ...opportunity, id: 8, title: "Oferta emitida", stage: "ReadyToQuote", quoteStatus: "issued",
+    nextAction: "Confirmar recepción", followUpAt: "2099-01-15T13:00:00Z", version: 2,
+  });
   const onOpen = vi.fn();
   render(<ClientsPage onOpenOpportunity={onOpen} />);
   expect((await screen.findAllByText("Confirmar alcance con operaciones"))[0]).toBeVisible();
@@ -120,4 +124,15 @@ test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora
   expect(screen.getByText(/15 ene 2027.*10:00/)).toHaveAttribute("datetime", "2027-01-15T13:00:00Z");
   await userEvent.click(screen.getByRole("button", { name: /Modernización de bombeo/ }));
   expect(onOpen).toHaveBeenCalledWith(7);
+  await userEvent.click(screen.getByRole("button", { name: "Seguimiento por actualizar" }));
+  fireEvent.change(screen.getByLabelText("Próxima acción"), { target: { value: "Confirmar recepción" } });
+  fireEvent.change(screen.getByLabelText("Fecha de seguimiento (Santiago)"), { target: { value: "2099-01-15" } });
+  await userEvent.type(screen.getByLabelText("Hora (24 h)"), "1000");
+  await userEvent.click(screen.getByRole("button", { name: "Guardar seguimiento" }));
+  expect(await screen.findByText("Confirmar recepción")).toBeVisible();
+  expect(screen.getByText("Seguimiento guardado.")).toBeVisible();
+  expect(save).toHaveBeenCalledWith(8, {
+    stage: 4, nextAction: "Confirmar recepción", followUpAt: "2099-01-15T13:00:00.000Z", version: 1,
+  });
+
 });

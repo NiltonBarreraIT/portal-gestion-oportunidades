@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
@@ -113,6 +114,23 @@ public sealed class OpportunityTests
         var response=await As(factory,"Seller","closed-tracking-update").PatchAsJsonAsync($"/api/oportunidades/{opportunity.Id}/seguimiento",new { stage=3,nextAction="Insistir al cliente",followUpAt=DateTimeOffset.UtcNow.AddDays(2),reason=(string?)null,version=opportunity.Version });
 
         Assert.Equal(HttpStatusCode.Conflict,response.StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var item = (await db.Opportunities.FindAsync(opportunity.Id))!;
+            item.QuoteStatus = "issued";
+            await db.SaveChangesAsync();
+        }
+        var url = $"/api/oportunidades/{opportunity.Id}/seguimiento";
+        var next = new { stage = 0, nextAction = "Confirmar recepción de la oferta",
+            followUpAt = DateTimeOffset.UtcNow.AddDays(2), version = opportunity.Version };
+        Assert.Equal(HttpStatusCode.Conflict, (await seller.PatchAsJsonAsync(url, next with { stage = 3 })).StatusCode);
+        var saved = await seller.PatchAsJsonAsync(url, next);
+        saved.EnsureSuccessStatusCode();
+        using var payload = JsonDocument.Parse(await saved.Content.ReadAsStringAsync());
+        Assert.Equal("issued", payload.RootElement.GetProperty("quoteStatus").GetString());
+        Assert.Equal(next.nextAction, payload.RootElement.GetProperty("nextAction").GetString());
+
     }
 
     private static async Task<(long VisitId,long AttachmentId)> Seed(ApiFactory factory,VisitStatus status)

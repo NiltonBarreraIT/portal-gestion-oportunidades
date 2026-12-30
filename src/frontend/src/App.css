@@ -3284,7 +3284,7 @@ legend {
 .client-opportunities li + li {
   border-top: 1px solid #e1e9e6;
 }
-.client-opportunities li button {
+.client-opportunities li > button {
   display: grid;
   gap: 4px;
   width: 100%;
@@ -3294,7 +3294,7 @@ legend {
   text-align: left;
   cursor: pointer;
 }
-.client-opportunities li button:hover strong {
+.client-opportunities li > button:hover strong {
   color: #0079ad;
 }
 .client-opportunities li span {
@@ -3422,3 +3422,26 @@ legend {
 .client-opportunity-facts .client-quote-issued { color: #14754f; }
 .client-opportunity-facts .client-follow-up-stale { color: #80500f; }
 .client-opportunity-facts .client-follow-up-overdue { color: #b4232d; font-weight: 600; }
+
+.client-opportunity-facts .client-follow-up-trigger {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.client-follow-up-form { padding: 0 12px 12px; }
+.client-follow-up-form fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.client-follow-up-form :is(label, .date-time-24) { min-width: 0; }
+.client-follow-up-form label input { width: 100%; }
+.client-follow-up-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

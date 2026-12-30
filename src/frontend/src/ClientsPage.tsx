@@ -2,8 +2,10 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { apiErrorMessage, clientApi, opportunityApi } from "./api";
-import type { Client, ClientInput, Contact } from "./api";
-import { opportunityStageLabel, quoteLabel, quoteState, stageNumber } from "./commercialFlow";
+import type { Client, ClientInput, Contact, Opportunity } from "./api";
+import { opportunityStageLabel, quoteLabel, quoteState, stageNumber, followUpUtc } from "./commercialFlow";
+
+import { DateTime24 } from "./Time24";
 
 const followUpDate = new Intl.DateTimeFormat("es-CL", {
   day: "numeric", month: "short", year: "numeric",
@@ -18,6 +20,57 @@ const blank: ClientInput = {
   address: "",
 };
 const blankContact = { fullName: "", position: "", email: "", phone: "" };
+
+function ClientFollowUpForm({ item, onSaved, onCancel }: {
+  item: Opportunity;
+  onSaved: (item: Opportunity) => void;
+  onCancel: () => void;
+}) {
+  const [action, setAction] = useState("");
+  const [date, setDate] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const followUpAt = followUpUtc(date);
+    const nextAction = action.trim();
+    if (!nextAction || /^preparar (?:la )?solicitud\b/i.test(nextAction)) {
+      setError("Describe el próximo paso tras la emisión de la cotización.");
+      return;
+    }
+    if (!followUpAt || Date.parse(followUpAt) <= Date.now()) {
+      setError("Elige una fecha y hora futuras en horario de Santiago.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      onSaved(await opportunityApi.updateTracking(item.id, {
+        stage: stageNumber(item.stage), nextAction, followUpAt, version: item.version,
+      }));
+    } catch (failure) {
+      setError(apiErrorMessage(failure));
+      setBusy(false);
+    }
+  }
+
+  return <form className="client-follow-up-form" aria-label="Actualizar seguimiento" onSubmit={save}>
+    <fieldset disabled={busy}>
+      <label>Próxima acción
+        <input required maxLength={500} value={action} onChange={event => setAction(event.target.value)}
+          placeholder="Ej. Confirmar recepción de la cotización"/>
+      </label>
+      <DateTime24 label="Fecha de seguimiento (Santiago)" value={date} onValue={setDate}/>
+      {error && <p role="alert">{error}</p>}
+      <div className="client-follow-up-actions">
+        <button className="secondary" type="button" onClick={onCancel}>Cancelar</button>
+        <button className="primary" type="submit">{busy ? "Guardando…" : "Guardar seguimiento"}</button>
+      </div>
+    </fieldset>
+  </form>;
+}
 
 export default function ClientsPage({
   onProgramVisit,
@@ -46,6 +99,8 @@ export default function ClientsPage({
     [retry, setRetry] = useState(0),
     [linkRetry, setLinkRetry] = useState(0),
     [loadFailed, setLoadFailed] = useState(false);
+  const [editingFollowUp, setEditingFollowUp] = useState<number>();
+  const [savedFollowUp, setSavedFollowUp] = useState<number>();
   const linked = links && links.id === selected?.id ? links : undefined;
   const opportunities = linked?.items ?? [];
   const clientDialog = useDialogFocus(clientModal);
@@ -365,6 +420,8 @@ export default function ClientsPage({
                       const overdue = hasDate && followUp < Date.now() && Boolean(nextAction) &&
                         !stale && stageNumber(item.stage) !== 6 && (!quote || issued);
                       const stage = opportunityStageLabel(item.stage);
+                      const editable = stale && !readOnly && stageNumber(item.stage) !== 6;
+                      const editing = editingFollowUp === item.id;
                       return (
                         <li key={item.id}>
                           <button
@@ -384,7 +441,12 @@ export default function ClientsPage({
                             </div>
                             <div>
                               <dt>Próxima acción</dt>
-                              <dd>{stale ? <strong className="client-follow-up-stale">Seguimiento por actualizar</strong> :
+                              <dd>{stale ? (editable
+                                ? <button type="button" className="client-follow-up-stale client-follow-up-trigger"
+                                    aria-expanded={editing} onClick={() => setEditingFollowUp(editing ? undefined : item.id)}>
+                                    Seguimiento por actualizar
+                                  </button>
+                                : <strong className="client-follow-up-stale">Seguimiento por actualizar</strong>) :
                                 nextAction || "Por definir"}</dd>
                             </div>
                             <div>
@@ -396,6 +458,17 @@ export default function ClientsPage({
                                 : "Sin fecha programada"}</dd>
                             </div>
                           </dl>
+                          {editable && editing && <ClientFollowUpForm item={item}
+                            onCancel={() => setEditingFollowUp(undefined)}
+                            onSaved={updated => {
+                              setLinks(current => current?.id === item.clientId ? {
+                                ...current,
+                                items: current.items.map(row => row.id === updated.id ? updated : row),
+                              } : current);
+                              setEditingFollowUp(undefined);
+                              setSavedFollowUp(updated.id);
+                            }}/>}
+                          {savedFollowUp === item.id && <p role="status">Seguimiento guardado.</p>}
                         </li>
                       );
                     })}
