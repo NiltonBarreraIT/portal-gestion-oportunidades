@@ -109,7 +109,7 @@ public static class ActionPlanEndpoints
     }
 
     static ObjectiveExpectation[] ReadExpectations(string? json) =>
-        json is null ? [] : JsonSerializer.Deserialize<ObjectiveExpectation[]>(json) ?? [];
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<ObjectiveExpectation[]>(json) ?? [];
 
     static async Task<IResult> SaveObjectives(int year, long userId, ObjectivesEdit input, AppDbContext db, CancellationToken ct)
     {

@@ -31,6 +31,14 @@ public class ActionPlanTests
         var userPath = $"{path}/{ana.GetProperty("id").GetInt64()}";
         (await manager.PutAsJsonAsync(userPath, input)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await manager.PutAsJsonAsync(userPath, input)).StatusCode);
+        var migrated = db.Set<UserPlanObjectives>().Single(entry => entry.DirectoryUserId == ana.GetProperty("id").GetInt64());
+        migrated.ExpectationsJson = "";
+        await db.SaveChangesAsync();
+        var legacy = await seller.GetFromJsonAsync<JsonElement>("/api/planes/mis-objetivos/2027");
+        Assert.Equal(input.strategies, legacy.GetProperty("strategies").GetString());
+        Assert.Equal(input.metrics, legacy.GetProperty("metrics").GetString());
+        Assert.Empty(legacy.GetProperty("expectations").EnumerateArray());
+
         rows = await manager.GetFromJsonAsync<JsonElement>(path);
         var saved = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("displayName").GetString() == "Ana Objetivos");
         Assert.Equal(input.strategies, saved.GetProperty("strategies").GetString());
