@@ -3401,3 +3401,20 @@ legend {
 .opportunity-history li small {
   color: #63786f;
 }
+
+.client-opportunity-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.1fr);
+  gap: 10px 16px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+.client-opportunity-facts dt { color: var(--muted); font-size: 13px; }
+.client-opportunity-facts dd { margin: 3px 0 0; color: var(--ink); font-size: 14px; }
+.client-opportunity-facts small { display: block; margin-top: 3px; color: var(--muted); }
+@media (max-width: 720px) {
+  .client-opportunity-facts { grid-template-columns: minmax(0, 1fr); }
+}

@@ -4,6 +4,8 @@ import {
   chileInput,
   followUpUtc,
   stageNumber,
+  stageOptions,
+  opportunityStageLabel,
   quoteState,
   quoteLabel,
   quoteText,
@@ -38,31 +40,6 @@ const date = new Intl.DateTimeFormat("es-CL", {
   month: "long",
   year: "numeric",
 });
-const stages: Record<string, string> = {
-  0: "Detectada",
-  1: "Levantamiento",
-  2: "Esperando información",
-  3: "Evaluación",
-  4: "Lista para cotizar",
-  5: "Postergada",
-  6: "Perdida",
-  Detected: "Detectada",
-  Discovery: "Levantamiento",
-  AwaitingInformation: "Esperando información",
-  Evaluation: "Evaluación",
-  ReadyToQuote: "Lista para cotizar",
-  Postponed: "Postergada",
-  Lost: "Perdida",
-};
-const stageOptions = [
-  [0, "Detectada"],
-  [1, "Levantamiento"],
-  [2, "Esperando información"],
-  [3, "Evaluación"],
-  [4, "Lista para cotizar"],
-  [5, "Postergada"],
-  [6, "Perdida"],
-] as const;
 const localDateTime = chileInput;
 const inheritedNextAction = "Definir próximo paso comercial";
 
@@ -378,7 +355,7 @@ export default function OpportunityDetail({
               <span>
                 {state
                   ? quoteLabel(item)
-                  : stages[String(item.stage)] || item.stage}
+                  : opportunityStageLabel(item.stage)}
               </span>
               <h2>{item.title}</h2>
               <p>{item.clientName}</p>
@@ -902,8 +879,8 @@ export default function OpportunityDetail({
                     />
                     <div>
                       <strong>
-                        {stages[String(change.fromStage)] || change.fromStage} →{" "}
-                        {stages[String(change.toStage)] || change.toStage}
+                        {opportunityStageLabel(change.fromStage)} →{" "}
+                        {opportunityStageLabel(change.toStage)}
                       </strong>
                       <p>{change.nextAction}</p>
                       {change.reason && (

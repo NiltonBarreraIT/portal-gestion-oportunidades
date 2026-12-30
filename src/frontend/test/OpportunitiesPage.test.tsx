@@ -2,7 +2,8 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import OpportunitiesPage from "../src/OpportunitiesPage";
-import { opportunityApi } from "../src/api";
+import ClientsPage from "../src/ClientsPage";
+import { clientApi, opportunityApi } from "../src/api";
 
 afterEach(() => {vi.useRealTimers();vi.restoreAllMocks()});
 
@@ -85,4 +86,25 @@ test("marks a follow-up overdue without reloading the module", async()=>{
   await act(async()=>{await vi.advanceTimersByTimeAsync(30_000)});
   expect(screen.getByText(/Vencida ·/)).toBeVisible();
   expect(screen.getByText("1",{selector:".has-overdue strong"})).toBeVisible();
+});
+
+test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora de Santiago", async () => {
+  vi.spyOn(clientApi, "list").mockResolvedValue([{
+    id: 1, businessName: "Minera El Abra", taxId: "EXT-2", isActive: true, contacts: [],
+  }]);
+  vi.spyOn(opportunityApi, "list").mockResolvedValue([{
+    id: 7, visitId: 4, clientId: 1, clientName: "Minera El Abra",
+    sellerId: 1, sellerName: "Vendedor", title: "Modernización de bombeo",
+    description: "Revisión técnica", needs: "", priority: 1, stage: "Evaluation",
+    nextAction: "Confirmar alcance con operaciones", followUpAt: "2027-01-15T13:00:00Z",
+    version: 1, createdAt: "2026-12-12T12:00:00Z", updatedAt: "2026-12-12T12:00:00Z",
+    attachments: [], stageHistory: [], quoteStatusHistory: [],
+  }]);
+  const onOpen = vi.fn();
+  render(<ClientsPage onOpenOpportunity={onOpen} />);
+  expect(await screen.findByText("Confirmar alcance con operaciones")).toBeVisible();
+  expect(screen.getByText("Evaluación")).toBeVisible();
+  expect(screen.getByText(/15 ene 2027.*10:00/)).toHaveAttribute("datetime", "2027-01-15T13:00:00Z");
+  await userEvent.click(screen.getByRole("button", { name: /Modernización de bombeo/ }));
+  expect(onOpen).toHaveBeenCalledWith(7);
 });

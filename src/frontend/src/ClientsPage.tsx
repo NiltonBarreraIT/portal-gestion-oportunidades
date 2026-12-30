@@ -3,6 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { apiErrorMessage, clientApi, opportunityApi } from "./api";
 import type { Client, ClientInput, Contact } from "./api";
+import { opportunityStageLabel, quoteLabel, quoteState } from "./commercialFlow";
+
+const followUpDate = new Intl.DateTimeFormat("es-CL", {
+  day: "numeric", month: "short", year: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Santiago",
+});
 
 const blank: ClientInput = {
   taxId: "",
@@ -356,8 +362,26 @@ export default function ClientsPage({
                           onClick={() => onOpenOpportunity?.(item.id)}
                         >
                           <strong>{item.title}</strong>
-                          <span>{item.description}</span>
+                          {item.description && <span>{item.description}</span>}
                         </button>
+                        <dl className="client-opportunity-facts">
+                          <div>
+                            <dt>Etapa</dt>
+                            <dd>{opportunityStageLabel(item.stage)}
+                              {quoteState(item) && <small>Cotización {quoteLabel(item).toLocaleLowerCase("es-CL")}</small>}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Próxima acción</dt>
+                            <dd>{item.nextAction?.trim() || "Por definir"}</dd>
+                          </div>
+                          <div>
+                            <dt>Seguimiento</dt>
+                            <dd>{item.followUpAt && Number.isFinite(Date.parse(item.followUpAt))
+                              ? <time dateTime={item.followUpAt}>{followUpDate.format(new Date(item.followUpAt))}</time>
+                              : "Sin fecha programada"}</dd>
+                          </div>
+                        </dl>
                       </li>
                     ))}
                   </ul>

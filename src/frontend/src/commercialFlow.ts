@@ -15,6 +15,18 @@ export function stageNumber(stage: number | string) {
     ? stageNames.indexOf(stage)
     : Number(stage);
 }
+export const stageOptions = [
+  [0, "Detectada"],
+  [1, "Levantamiento"],
+  [2, "Esperando información"],
+  [3, "Evaluación"],
+  [4, "Lista para cotizar"],
+  [5, "Postergada"],
+  [6, "Perdida"],
+] as const;
+export function opportunityStageLabel(stage: number | string) {
+  return stageOptions[stageNumber(stage)]?.[1] ?? String(stage);
+}
 export const quoteStatuses: Record<string, string> = {
   pending: "Pendiente de envío",
   temporary_error: "Error temporal",
