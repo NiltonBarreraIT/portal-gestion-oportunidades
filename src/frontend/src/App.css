@@ -3432,15 +3432,17 @@ legend {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.client-follow-up-form { padding: 0 12px 12px; }
+.client-follow-up-modal { width: min(100%, 560px); border-radius: 12px; }
+.client-follow-up-modal > header { display: block; margin-bottom: 16px; }
+.client-follow-up-modal > header h2 { margin: 0 0 4px; }
+.client-follow-up-modal > header p { margin: 0; color: var(--muted); }
 .client-follow-up-form fieldset {
   display: grid;
   gap: 10px;
   min-width: 0;
   margin: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 0;
+  border: 0;
 }
 .client-follow-up-form :is(label, .date-time-24) { min-width: 0; }
 .client-follow-up-form label input { width: 100%; }

@@ -1,6 +1,7 @@
 import { useDialogFocus } from "./useDialogFocus";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { apiErrorMessage, clientApi, opportunityApi } from "./api";
 import type { Client, ClientInput, Contact, Opportunity } from "./api";
 import { opportunityStageLabel, quoteLabel, quoteState, stageNumber, followUpUtc } from "./commercialFlow";
@@ -26,6 +27,7 @@ function ClientFollowUpForm({ item, onSaved, onCancel }: {
   onSaved: (item: Opportunity) => void;
   onCancel: () => void;
 }) {
+  const dialog = useDialogFocus();
   const [action, setAction] = useState("");
   const [date, setDate] = useState("");
   const [error, setError] = useState("");
@@ -56,20 +58,40 @@ function ClientFollowUpForm({ item, onSaved, onCancel }: {
     }
   }
 
-  return <form className="client-follow-up-form" aria-label="Actualizar seguimiento" onSubmit={save}>
-    <fieldset disabled={busy}>
-      <label>Próxima acción
-        <input required maxLength={500} value={action} onChange={event => setAction(event.target.value)}
-          placeholder="Ej. Confirmar recepción de la cotización"/>
-      </label>
-      <DateTime24 label="Fecha de seguimiento (Santiago)" value={date} onValue={setDate}/>
-      {error && <p role="alert">{error}</p>}
-      <div className="client-follow-up-actions">
-        <button className="secondary" type="button" onClick={onCancel}>Cancelar</button>
-        <button className="primary" type="submit">{busy ? "Guardando…" : "Guardar seguimiento"}</button>
-      </div>
-    </fieldset>
-  </form>;
+  return createPortal(
+    <div className="backdrop" onMouseDown={event => {
+      if (event.target === event.currentTarget && !busy) onCancel();
+    }}>
+      <section className="modal client-follow-up-modal" role="dialog" aria-modal="true"
+        aria-labelledby="client-follow-up-title" ref={dialog} tabIndex={-1}
+        onKeyDown={event => {
+          if (event.key === "Escape" && !busy) {
+            event.stopPropagation();
+            onCancel();
+          }
+        }}>
+        <header>
+          <h2 id="client-follow-up-title">Actualizar seguimiento</h2>
+          <p>{item.title}</p>
+        </header>
+        <form className="client-follow-up-form" onSubmit={save}>
+          <fieldset disabled={busy}>
+            <label>Próxima acción
+              <input required maxLength={500} value={action} onChange={event => setAction(event.target.value)}
+                placeholder="Ej. Confirmar recepción de la cotización"/>
+            </label>
+            <DateTime24 label="Fecha de seguimiento (Santiago)" value={date} onValue={setDate}/>
+            {error && <p role="alert">{error}</p>}
+            <div className="client-follow-up-actions">
+              <button className="secondary" type="button" onClick={onCancel}>Cancelar</button>
+              <button className="primary" type="submit">{busy ? "Guardando…" : "Guardar seguimiento"}</button>
+            </div>
+          </fieldset>
+        </form>
+      </section>
+    </div>,
+    document.body,
+  );
 }
 
 export default function ClientsPage({
@@ -443,7 +465,7 @@ export default function ClientsPage({
                               <dt>Próxima acción</dt>
                               <dd>{stale ? (editable
                                 ? <button type="button" className="client-follow-up-stale client-follow-up-trigger"
-                                    aria-expanded={editing} onClick={() => setEditingFollowUp(editing ? undefined : item.id)}>
+                                    aria-haspopup="dialog" onClick={() => setEditingFollowUp(item.id)}>
                                     Seguimiento por actualizar
                                   </button>
                                 : <strong className="client-follow-up-stale">Seguimiento por actualizar</strong>) :

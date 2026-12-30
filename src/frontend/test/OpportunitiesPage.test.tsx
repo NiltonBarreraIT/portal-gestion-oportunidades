@@ -124,7 +124,13 @@ test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora
   expect(screen.getByText(/15 ene 2027.*10:00/)).toHaveAttribute("datetime", "2027-01-15T13:00:00Z");
   await userEvent.click(screen.getByRole("button", { name: /Modernización de bombeo/ }));
   expect(onOpen).toHaveBeenCalledWith(7);
-  await userEvent.click(screen.getByRole("button", { name: "Seguimiento por actualizar" }));
+  const trigger = screen.getByRole("button", { name: "Seguimiento por actualizar" });
+  await userEvent.click(trigger);
+  expect(screen.getByRole("dialog", { name: "Actualizar seguimiento" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Actualizar seguimiento" })).toBeNull();
+  expect(trigger).toHaveFocus();
+  await userEvent.click(trigger);
   fireEvent.change(screen.getByLabelText("Próxima acción"), { target: { value: "Confirmar recepción" } });
   fireEvent.change(screen.getByLabelText("Fecha de seguimiento (Santiago)"), { target: { value: "2099-01-15" } });
   await userEvent.type(screen.getByLabelText("Hora (24 h)"), "1000");
