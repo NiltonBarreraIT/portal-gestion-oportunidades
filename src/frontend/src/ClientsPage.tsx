@@ -32,6 +32,10 @@ function ClientHistory({ client, onClose, onOpen, seller }: {
 }) {
   const dialog = useDialogFocus();
   const [visits, setVisits] = useState<Visit[]>();
+  const firstVisit = visits?.[0];
+  const sharedSeller = firstVisit && visits?.every(visit => visit.sellerId === firstVisit.sellerId)
+    ? visits.find(visit => visit.sellerName)?.sellerName
+    : undefined;
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -58,6 +62,7 @@ function ClientHistory({ client, onClose, onOpen, seller }: {
           <div>
             <p>Historial de visitas</p>
             <h2>{client.businessName}</h2>
+            {sharedSeller && <small>{sharedSeller}</small>}
           </div>
           <button aria-label="Cerrar historial" onClick={onClose}>×</button>
         </div>
@@ -73,7 +78,9 @@ function ClientHistory({ client, onClose, onOpen, seller }: {
             return (
               <article key={visit.id}>
                 <div>
-                  <small>{followUpDate.format(new Date(visit.startsAt))} · {visit.sellerName}</small>
+                  <small>{followUpDate.format(new Date(visit.startsAt))}
+                    {!sharedSeller && visit.sellerName && " · " + visit.sellerName}
+                  </small>
                   <strong>{visit.objective || "Visita #" + visit.id}</strong>
                   <span className={pending ? "pending-report" : undefined}>{label}</span>
                 </div>

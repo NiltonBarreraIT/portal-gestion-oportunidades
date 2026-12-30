@@ -32,10 +32,17 @@ test('el historial consulta al cliente seleccionado y abre la visita más recien
   await user.click(await screen.findByRole('button', {name: 'Ver historial'}))
   expect(await screen.findByText('Informe pendiente')).toBeVisible()
   expect(screen.getByRole('button', {name: 'Completar informe de visita #4'})).toBeVisible()
+  expect(screen.getByText('Ariel')).toBeVisible()
   expect(list).toHaveBeenCalledWith(undefined, true, 1)
   await user.click(screen.getAllByRole('button', {name: /de visita #/})[0])
   expect(onOpenVisit).toHaveBeenCalledWith(4, true)
+  list.mockResolvedValue([
+    {...visit, id: 3, startsAt: '2026-12-10T15:00:00Z'},
+    {...visit, id: 4, startsAt: '2026-12-20T15:00:00Z', sellerId: 2, sellerName: 'María'}
+  ])
   await user.click(screen.getByRole('button', {name: 'Ver historial'}))
+  expect(await screen.findByText(/· María/)).toBeVisible()
+  expect(screen.getByText(/· Ariel/)).toBeVisible()
   await user.click(await screen.findByRole('button', {name: 'Ver detalle de visita #3'}))
   expect(onOpenVisit).toHaveBeenCalledWith(3, false)
   expect(screen.queryByRole('dialog')).toBeNull()
