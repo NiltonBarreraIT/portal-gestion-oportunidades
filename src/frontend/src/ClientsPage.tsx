@@ -2,7 +2,9 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { apiErrorMessage, clientApi, opportunityApi } from "./api";
+import { visitState } from "./visitGuide";
+import type { Visit } from "./api";
+import { apiErrorMessage, clientApi, opportunityApi, visitApi } from "./api";
 import type { Client, ClientInput, Contact, Opportunity } from "./api";
 import { opportunityStageLabel, quoteLabel, quoteState, stageNumber, followUpUtc } from "./commercialFlow";
 
@@ -21,6 +23,62 @@ const blank: ClientInput = {
   address: "",
 };
 const blankContact = { fullName: "", position: "", email: "", phone: "" };
+
+function ClientHistory({ client, onClose, onOpen }: {
+  client: Client;
+  onClose: () => void;
+  onOpen?: (id: number) => void;
+}) {
+  const dialog = useDialogFocus();
+  const [visits, setVisits] = useState<Visit[]>();
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+    visitApi.list(undefined, true, client.id)
+      .then(items => {
+        if (active) setVisits(items.reverse());
+      })
+      .catch(reason => {
+        if (active) setError(apiErrorMessage(reason));
+      });
+    return () => { active = false; };
+  }, [client.id, retry]);
+
+  return createPortal(
+    <div className="backdrop" onMouseDown={onClose}>
+      <section ref={dialog} role="dialog" aria-modal="true" aria-label="Historial de visitas"
+        tabIndex={-1} className="modal client-history"
+        onMouseDown={e => e.stopPropagation()}
+        onKeyDown={e => { if (e.key === "Escape") onClose(); }}>
+        <div className="modal-head">
+          <div>
+            <p>Historial de visitas</p>
+            <h2>{client.businessName}</h2>
+          </div>
+          <button aria-label="Cerrar historial" onClick={onClose}>×</button>
+        </div>
+        {error ? (
+          <div role="alert">{error} <button onClick={() => setRetry(retry + 1)}>Reintentar</button></div>
+        ) : !visits ? <p role="status">Cargando visitas…</p>
+          : !visits.length ? <p>Sin visitas disponibles para este cliente.</p>
+          : visits.map(visit => (
+            <article key={visit.id}>
+              <div>
+                <small>{followUpDate.format(new Date(visit.startsAt))} · {visit.sellerName}</small>
+                <strong>{visit.objective || "Visita #" + visit.id}</strong>
+                <span>{visitState(visit.status)[1]}</span>
+              </div>
+              {onOpen && <button className="ghost-border" onClick={() => onOpen(visit.id)}
+                aria-label={"Ver detalle de visita #" + visit.id}>Ver detalle</button>}
+            </article>
+          ))}
+      </section>
+    </div>, document.body
+  );
+}
 
 function ClientFollowUpForm({ item, onSaved, onCancel }: {
   item: Opportunity;
@@ -96,9 +154,11 @@ function ClientFollowUpForm({ item, onSaved, onCancel }: {
 
 export default function ClientsPage({
   onProgramVisit,
+  onOpenVisit,
   onOpenOpportunity,
   readOnly = false,
 }: {
+  onOpenVisit?: (id: number) => void;
   onProgramVisit?: (client: Client) => void;
   onOpenOpportunity?: (id: number) => void;
   readOnly?: boolean;
@@ -106,6 +166,7 @@ export default function ClientsPage({
   const [clients, setClients] = useState<Client[]>([]),
     [search, setSearch] = useState(""),
     [selected, setSelected] = useState<Client | null>(null),
+    [historyOpen, setHistoryOpen] = useState(false),
     [clientModal, setClientModal] = useState(false),
     [contactModal, setContactModal] = useState(false),
     [form, setForm] = useState<ClientInput>(blank),
@@ -356,7 +417,7 @@ export default function ClientsPage({
                     Programar visita
                   </button>
                 )}
-                <button className="ghost-border">Ver historial</button>
+                <button className="ghost-border" onClick={() => setHistoryOpen(true)}>Ver historial</button>
               </div>
               <hr />
               <div className="contacts-head">
@@ -509,6 +570,13 @@ export default function ClientsPage({
           )}
         </section>
       </div>
+      {historyOpen && selected && (
+        <ClientHistory client={selected} onClose={() => setHistoryOpen(false)}
+          onOpen={onOpenVisit && ((id) => {
+            setHistoryOpen(false);
+            onOpenVisit(id);
+          })} />
+      )}
       {clientModal && (
         <div className="backdrop" onMouseDown={() => setClientModal(false)}>
           <section

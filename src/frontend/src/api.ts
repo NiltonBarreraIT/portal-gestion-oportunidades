@@ -298,10 +298,11 @@ export const clientApi = {
 }
 export const visitApi = {
   actions:(clientId:number,sellerId?:number)=>request<PlanVisitItem[]>('/visitas/acciones?clientId='+clientId+(sellerId?'&sellerId='+sellerId:'')),
-  list: (status?: number, calendar = false) => {
+  list: (status?: number, calendar = false, clientId?: number) => {
     const params = new URLSearchParams()
     if (status !== undefined) params.set("status", String(status))
     if (calendar) params.set("calendar", "true")
+    if (clientId !== undefined) params.set("clientId", String(clientId))
     return request<Visit[]>(params.size ? "/visitas?" + params : "/visitas")
   },
   get: (id:number, signal:AbortSignal) => request<Visit>(`/visitas/${id}`, { signal }),

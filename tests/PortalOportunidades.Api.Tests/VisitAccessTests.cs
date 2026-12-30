@@ -22,6 +22,11 @@ public sealed class VisitAccessTests
         Assert.Equal(2, all.GetArrayLength());
         var other = all.EnumerateArray().Single(v => v.GetProperty("id").GetInt64() == ids.Other);
         Assert.Equal("Otra vendedora", other.GetProperty("sellerName").GetString());
+        var clientId = own[0].GetProperty("clientId").GetInt64();
+        var history = await seller.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/visitas?calendar=true&clientId={clientId}");
+        Assert.Equal(ids.Own, Assert.Single(history.EnumerateArray()).GetProperty("id").GetInt64());
+        var empty = await admin.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/visitas?calendar=true&clientId=99999");
+        Assert.Empty(empty.EnumerateArray());
     }
 
     [Fact]

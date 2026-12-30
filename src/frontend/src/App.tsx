@@ -336,6 +336,9 @@ function Workspace() {
                     })
                 : undefined
             }
+            onOpenVisit={(detailId) =>
+              setNavigation((current) => ({ ...current, detailId, startClosure: false }))
+            }
             onOpenOpportunity={(id) =>
               setNavigation((current) => ({ ...current, opportunityId: id }))
             }

@@ -327,10 +327,11 @@ clients.MapDelete("/{clientId:long}/contactos/{id:long}", async (long clientId, 
 }).AllowRoles(Seller, CommercialManager, Administrator);
 
 var visits = secured.MapGroup("/visitas").AllowRoles(Seller, CommercialManager, Administrator, Board);
-visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status, bool? calendar) => {
+visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status, bool? calendar, long? clientId) => {
     var actor = http.Actor();
     var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(v=>v.PlanLinks).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).Include(x=>x.Attendees).AsQueryable();
     if(status.HasValue)query=query.Where(x=>x.Status==status.Value);
+    if (clientId.HasValue) query = query.Where(v => v.ClientId == clientId.Value);
     if (calendar == true)
     {
         var entries = await query.OrderBy(v => v.StartsAt).ThenBy(v => v.Id)

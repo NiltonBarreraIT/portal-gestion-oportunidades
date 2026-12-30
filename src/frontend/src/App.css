@@ -1060,6 +1060,26 @@ legend {
   text-align: center;
   font-size: 13px;
 }
+.client-history {
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.client-history .modal-head { margin-bottom: 16px; }
+.client-history article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid #d1e0ea;
+}
+.client-history article div { display: grid; gap: 4px; }
+.client-history article small { color: #465f74; }
+.client-history article span { font-size: 13px; color: #006b91; }
+.client-history article button { flex-shrink: 0; }
+@media (max-width: 520px) {
+  .client-history article { flex-direction: column; align-items: start; }
+}
 .client-modal {
   width: min(660px, 100%);
 }
