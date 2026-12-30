@@ -100,3 +100,24 @@ test("Inicio calcula el atraso por día de Santiago y usa fechas breves en los p
     vi.useRealTimers();
   }
 });
+
+test("agrupa tareas del mismo cliente y día sin perder el acceso individual", async () => {
+  const tasks = group("tasks");
+  tasks.size = 7;
+  tasks.total = 7;
+  tasks.rows = Array.from({ length: 7 }, (_, i) => ({
+    ...tasks.rows[0],
+    taskId: i + 1,
+    title: "Tarea " + (i + 1),
+    date: i < 4 ? "2026-12-16T21:00:00Z" : "2026-12-23T19:00:00Z",
+    overdue: true,
+  }));
+  vi.spyOn(homeApi, "load").mockResolvedValue({ groups: [tasks] });
+  const open = vi.fn();
+  render(<Home role="Seller" refresh="" review={vi.fn()} open={open} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Ver tarea: Tarea 7" }));
+  expect(open).toHaveBeenCalledWith("tasks", 21, 7);
+  expect(screen.getAllByText(/Empresa Norte/)).toHaveLength(2);
+  expect(screen.getAllByText("18:00")).toHaveLength(4);
+  expect(screen.queryByText("Siguiente")).toBeNull();
+});

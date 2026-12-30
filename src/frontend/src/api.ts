@@ -28,7 +28,7 @@ export const taskApi = {
   list: (filter:'all'|'overdue'|'progress'|'followup'|'plans', page:number, signal:AbortSignal) =>
     request<TaskList>(`/tareas?filter=${filter}&page=${page}`,{signal})
 }
-export type HomeGroup = { key:'correct'|'review'|'reports'|'tasks'|'plans'|'agenda'|'errors'|'done'|'created'; total:number; previous?:number|null; page:number; rows:HomeRow[] }
+export type HomeGroup = { key:'correct'|'review'|'reports'|'tasks'|'plans'|'agenda'|'errors'|'done'|'created'; total:number; previous?:number|null; page:number; size?:number; rows:HomeRow[] }
 export type HomeData = { groups:HomeGroup[]; sellers?:EligibleSeller[]; directory?:string|null; quotes?:string|null }
 export const homeApi = {
   load: (query:string, signal:AbortSignal) => request<HomeData>('/inicio?'+query,{signal})

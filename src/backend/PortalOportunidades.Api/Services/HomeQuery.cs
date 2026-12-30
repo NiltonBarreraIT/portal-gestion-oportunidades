@@ -15,7 +15,8 @@ public static class HomeQuery
         public int? Progress { get; init; }
         public bool Overdue { get; init; }
     }
-    private record Section(string Key, int Total, int Page, List<Row> Rows, int? Previous = null);
+    private const int DefaultSize = 5;
+    private record Section(string Key, int Total, int Page, List<Row> Rows, int? Previous = null, int Size = DefaultSize);
 
     public static async Task<IResult> Get(HttpContext http, AppDbContext db, long? sellerId,
         string? period, string? section, int? page, CancellationToken ct)
@@ -36,7 +37,7 @@ public static class HomeQuery
         var visits = db.Visits.AsNoTracking().ScopeToActor(actor);
         var opportunities = db.Opportunities.AsNoTracking();
         var groups = new List<Section>();
-        const int size = 5;
+        const int size = DefaultSize;
         async Task Add(string key, IQueryable<Row> source, int? previous = null)
         {
             var total = await source.CountAsync(ct);
@@ -107,12 +108,12 @@ public static class HomeQuery
                 {
                     PlanName = t.PlanName, Priority = t.Priority,
                     Progress = t.Progress, Overdue = t.Overdue
-                }).ToList());
+                }).ToList(), Size: work.Size);
 
         var personalPlans = actor.Role == UserRole.Seller;
         var work = await TaskListQuery.Merge(db, tasks,
             personalPlans ? assignments.Where(a => false) : assignments,
-            manager ? "overdue" : "all", section == "tasks" ? page : 0, size, now, ct);
+            manager ? "overdue" : "all", section == "tasks" ? page : 0, personalPlans ? 7 : size, now, ct);
         groups.Add(TaskSection("tasks", work));
         if (personalPlans)
         {

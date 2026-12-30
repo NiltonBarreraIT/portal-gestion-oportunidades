@@ -203,3 +203,39 @@
   .home-day .home-heading button { min-height: 34px; padding: 5px 10px; }
   .home-day .home-progress { gap: 6px; }
 }
+
+.home-task-group h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 10px 0 4px;
+  font-size: 15px;
+}
+.home-task-group small, .home-task-line time {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.home-task-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.home-task-line span { flex: 1; min-width: 0; }
+.home-task-line time { font-variant-numeric: tabular-nums; }
+.home-task-line button { flex: none; }
+@media (min-width: 1101px) {
+  .home .home-task-line button {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .home-task-line { gap: 8px; }
+  .home .home-task-line button { padding-inline: 8px; }
+}

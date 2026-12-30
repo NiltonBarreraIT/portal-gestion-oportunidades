@@ -1,7 +1,7 @@
 import { toChileFormParts } from "./visitDateTime";
 import { guide } from "./visitGuide";
 import { useEffect, useState } from "react";
-import { homeApi, type HomeData, type HomeGroup } from "./api";
+import { homeApi, type HomeData, type HomeGroup, type HomeRow } from "./api";
 import type { AppRole } from "./access";
 import "./Home.css";
 import PlanTask from "./PlanTask";
@@ -28,6 +28,35 @@ function overdueLabel(value: string) {
   const days = (Date.parse(today) - Date.parse(due)) / 86400000;
   if (days <= 0) return "Vencida hoy";
   return days === 1 ? "Vencida hace 1 día" : `Vencida hace ${days} días`;
+}
+
+function groupTasks(rows: HomeRow[]) {
+  const groups: {
+    client: string;
+    day: string;
+    overdue: boolean;
+    tasks: HomeRow[];
+  }[] = [];
+  for (const row of rows) {
+    const day = row.date ? toChileFormParts(row.date).date : "";
+    const previous = groups.at(-1);
+    if (
+      previous &&
+      previous.client === row.client &&
+      previous.day === day &&
+      previous.overdue === Boolean(row.overdue)
+    ) {
+      previous.tasks.push(row);
+    } else {
+      groups.push({
+        client: row.client,
+        day,
+        overdue: Boolean(row.overdue),
+        tasks: [row],
+      });
+    }
+  }
+  return groups;
 }
 
 type Props = {
@@ -103,6 +132,13 @@ export default function Home({
   function list(group: HomeGroup) {
     const { key, rows, total, page, previous } = group;
     const [heading, action] = labels[key];
+    const size = group.size ?? 5;
+    const grouped = role === "Seller" && key === "tasks";
+    function openRow(row: HomeRow) {
+      if (row.planName) select(row.id);
+      else if (row.taskId) open(key, row.id, row.taskId);
+      else open(key, row.id);
+    }
     const agenda = key === "agenda";
     const plans = key === "plans";
     const compact = role === "Seller" && key === "correct" && !total;
@@ -119,7 +155,7 @@ export default function Home({
             )}
           </h2>
           {plans && <button onClick={openPlans}>Ver todos los planes</button>}
-          {!plans && total > 5 && (
+          {!plans && total > size && (
             <div className="home-pages">
               <button
                 disabled={!page}
@@ -127,9 +163,9 @@ export default function Home({
               >
                 Anterior
               </button>
-              {page * 5 + 1}–{page * 5 + rows.length} de {total}
+              {page * size + 1}–{page * size + rows.length} de {total}
               <button
-                disabled={(page + 1) * 5 >= total}
+                disabled={(page + 1) * size >= total}
                 onClick={() => setPaging({ section: key, page: page + 1 })}
               >
                 Siguiente
@@ -152,66 +188,94 @@ export default function Home({
           </p>
         )}
         <div className="home-entries">
-          {rows.map((row, i) => (
-            <div className="home-row" key={i}>
-              <div>
-                <small>
-                  {key === "tasks" && row.overdue && row.date && (
-                    <strong className="plan-late">
-                      {overdueLabel(row.date)} ·{" "}
+          {grouped
+            ? groupTasks(rows).map(({ client, overdue, tasks }, index) => (
+                <div className="home-task-group" key={index}>
+                  <h3>
+                    {client}
+                    <small>
+                      {overdue && tasks[0].date && (
+                        <strong className="plan-late">
+                          {overdueLabel(tasks[0].date)} ·{" "}
+                        </strong>
+                      )}
+                      {tasks[0].date
+                        ? planDate.format(new Date(tasks[0].date))
+                        : "Sin vencimiento"}
+                    </small>
+                  </h3>
+                  {tasks.map((row) => (
+                    <div className="home-task-line" key={row.taskId ?? row.id}>
+                      {row.date && (
+                        <time dateTime={row.date}>
+                          {toChileFormParts(row.date).time}
+                        </time>
+                      )}
+                      <span>{row.title}</span>
+                      <button
+                        onClick={() => openRow(row)}
+                        aria-label={action + ": " + row.title}
+                      >
+                        {action}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))
+            : rows.map((row, i) => (
+                <div className="home-row" key={i}>
+                  <div>
+                    <small>
+                      {key === "tasks" && row.overdue && row.date && (
+                        <strong className="plan-late">
+                          {overdueLabel(row.date)} ·{" "}
+                        </strong>
+                      )}
+                      {plans && (
+                        <strong
+                          className={row.overdue ? "plan-late" : undefined}
+                        >
+                          {row.overdue ? "Vencida · " : "Vence "}
+                        </strong>
+                      )}
+                      {row.date && row.planName
+                        ? planDate.format(new Date(row.date))
+                        : row.date
+                          ? stamp(row.date)
+                          : "Sin vencimiento"}
+                      {row.seller && role !== "Seller" && " · " + row.seller}
+                    </small>
+                    <strong>
+                      {row.planName
+                        ? [
+                            row.planName,
+                            row.client,
+                            row.priority && "Prioridad " + row.priority,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : row.client}
                     </strong>
-                  )}
-                  {plans && (
-                    <strong className={row.overdue ? "plan-late" : undefined}>
-                      {row.overdue ? "Vencida · " : "Vence "}
-                    </strong>
-                  )}
-                  {row.date && row.planName
-                    ? planDate.format(new Date(row.date))
-                    : row.date
-                      ? stamp(row.date)
-                      : "Sin vencimiento"}
-                  {row.seller && role !== "Seller" && " · " + row.seller}
-                </small>
-                <strong>
-                  {row.planName
-                    ? [
-                        row.planName,
-                        row.client,
-                        row.priority && "Prioridad " + row.priority,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : row.client}
-                </strong>
-                <span>{row.title}</span>
-                {plans && row.progress != null && (
-                  <div className="home-progress">
-                    <progress
-                      aria-label={"Avance de " + row.title}
-                      value={row.progress}
-                      max={100}
-                    />
-                    <span>{row.progress}%</span>
+                    <span>{row.title}</span>
+                    {plans && row.progress != null && (
+                      <div className="home-progress">
+                        <progress
+                          aria-label={"Avance de " + row.title}
+                          value={row.progress}
+                          max={100}
+                        />
+                        <span>{row.progress}%</span>
+                      </div>
+                    )}
+                    {key !== "reports" && row.visitStatus != null && (
+                      <small>{guide(row.visitStatus).label}</small>
+                    )}
                   </div>
-                )}
-                {key !== "reports" && row.visitStatus != null && (
-                  <small>{guide(row.visitStatus).label}</small>
-                )}
-              </div>
-              <button
-                onClick={() =>
-                  row.planName
-                    ? select(row.id)
-                    : row.taskId
-                      ? open(key, row.id, row.taskId)
-                      : open(key, row.id)
-                }
-              >
-                {row.planName ? "Ver acción" : action}
-              </button>
-            </div>
-          ))}
+                  <button onClick={() => openRow(row)}>
+                    {row.planName ? "Ver acción" : action}
+                  </button>
+                </div>
+              ))}
         </div>
       </section>
     );
