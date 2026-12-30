@@ -135,3 +135,14 @@ test("la semana muestra la duración y permite elegir el inicio de un espacio li
   );
   expect(create).toHaveBeenCalledWith("2026-12-31", "11:30");
 });
+
+test("diciembre muestra las fechas contiguas sin ofrecer visitas fuera del mes", async () => {
+  vi.spyOn(visitApi, "list").mockResolvedValue([]);
+  render(<CalendarPage onOpenVisit={vi.fn()} onNewVisit={vi.fn()} />);
+  await screen.findByText(/No hay visitas en este periodo/);
+  expect(screen.getByLabelText(/30 de noviembre/)).toHaveTextContent("30");
+  expect(screen.getByLabelText(/3 de enero/)).toHaveTextContent("3");
+  expect(screen.getAllByRole("button", { name: /Planificar el/ })).toHaveLength(
+    31,
+  );
+});

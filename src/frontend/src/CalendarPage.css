@@ -126,7 +126,8 @@
 .period-event[data-state="Cancelled"] { background: #edf1f4; border-color: #71818c; }
 .period-event[data-state="Rejected"] { background: #fcebed; border-color: #b4232d; }
 .period-day[data-weekend="true"]:not(.current-day) { background: #f5f8fb; }
-.next-month { color: #617b8c; font-size: 14px; padding: 9px 11px; }
+.date-spacer { color: #617b8c; font-size: 14px; padding: 9px 11px; }
+.pointer-hint { display: none; }
 .calendar-page .report-filter {
   border: 1px solid #e0bf82;
   background: #fff6e6;
@@ -139,6 +140,8 @@
   color: white;
 }
 @media (hover: hover) and (pointer: fine) and (min-width: 1101px) {
+  .pointer-hint { display: inline; }
+  .touch-hint { display: none; }
   .period-day-head button { opacity: 0; }
   .period-day:hover .period-day-head button,
   .period-day:focus-within .period-day-head button { opacity: 1; }
@@ -239,12 +242,13 @@
   .period-week .period-day { display: flex; flex-direction: column; }
   .period-week .day-visits { overflow: auto; min-height: 0; }
   .period-week .period-day-head { flex: none; }
-  .period-calendar .next-month { padding: 6px 11px; }
+
   .period-calendar .month-grid { grid-auto-rows: minmax(0, 1fr); }
   .period-calendar .period-day, .period-calendar .date-spacer {
     min-height: 0;
     padding: 2px 5px;
   }
+  .period-calendar .date-spacer { padding: 6px 11px; }
   .period-month .period-day { container-type: size; }
   .period-day-head { height: 30px; }
   .period-day-head button { min-height: 30px; height: 30px; padding: 0; }

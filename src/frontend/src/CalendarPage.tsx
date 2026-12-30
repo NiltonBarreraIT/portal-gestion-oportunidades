@@ -121,6 +121,20 @@ export default function CalendarPage({
   const end = keyOf(month ? monthStart(1) : shift(first, 7));
   const count = month ? shift(monthStart(1), -1).getUTCDate() : 7;
   const leading = month ? (first.getUTCDay() + 6) % 7 : 0;
+  const trailing = (7 - ((leading + count) % 7)) % 7;
+  const adjacentDay = (offset: number) => {
+    const day = shift(first, offset);
+    return (
+      <time
+        className="date-spacer"
+        key={keyOf(day)}
+        dateTime={keyOf(day)}
+        aria-label={longDate.format(day)}
+      >
+        {day.getUTCDate()}
+      </time>
+    );
+  };
   const title = month
     ? monthName.format(first)
     : shortDate.formatRange(first, shift(first, 6));
@@ -249,7 +263,17 @@ export default function CalendarPage({
           {!month &&
             filter === "Todas" &&
             "Espacios libres entre 08:00 y 18:00. "}
-          {onNewVisit && "Usa + para programar una visita en la fecha elegida."}
+          {onNewVisit && (
+            <>
+              <span className="pointer-hint">
+                Pasa el cursor sobre un día o usa Tab para mostrar el + y
+                programar una visita.
+              </span>
+              <span className="touch-hint">
+                Pulsa + en el día elegido para programar una visita.
+              </span>
+            </>
+          )}
         </p>
       )}
       {month && grouped.size > 0 && onNewVisit && (
@@ -275,9 +299,7 @@ export default function CalendarPage({
           ))}
         </div>
         <div className="month-grid">
-          {Array.from({ length: leading }, (_, i) => (
-            <div className="date-spacer" aria-hidden="true" key={i} />
-          ))}
+          {Array.from({ length: leading }, (_, i) => adjacentDay(i - leading))}
           {Array.from({ length: count }, (_, i) => {
             const day = shift(first, i),
               key = keyOf(day),
@@ -437,15 +459,7 @@ export default function CalendarPage({
               </div>
             );
           })}
-          {Array.from({ length: (7 - ((leading + count) % 7)) % 7 }, (_, i) => (
-            <div
-              className="date-spacer next-month"
-              key={"next-" + i}
-              aria-hidden="true"
-            >
-              {shift(first, count + i).getUTCDate()}
-            </div>
-          ))}
+          {Array.from({ length: trailing }, (_, i) => adjacentDay(count + i))}
         </div>
       </section>
     </div>
