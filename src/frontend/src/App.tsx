@@ -383,6 +383,7 @@ function Workspace() {
             role={role}
             refresh={`${clock.getTime()}:${calendarVersion}:${opportunityVersion}`}
             review={() => navigate("Aprobaciones")}
+            openPlans={() => navigate("Planes de acción")}
             open={async (key, id, taskId) => {
               if (key === "correct") {
                 try {

@@ -12,6 +12,8 @@ public static class HomeQuery
     {
         public string? PlanName { get; init; }
         public string? Priority { get; init; }
+        public int? Progress { get; init; }
+        public bool Overdue { get; init; }
     }
     private record Section(string Key, int Total, int Page, List<Row> Rows, int? Previous = null);
 
@@ -98,11 +100,25 @@ public static class HomeQuery
         }
         await Add("reports", Schedule(visits.Where(v => v.Status == VisitStatus.ReportPending)));
         var tasks = TaskListQuery.Pending(db, visits, actor);
-        var work=await TaskListQuery.Merge(db,tasks,assignments,manager?"overdue":"all",
-            section=="tasks"?page:0,size,now,ct);
-        groups.Add(new("tasks",work.Total,work.Page,work.Rows.Select(t=>
-            new Row(t.VisitId??t.Id,t.Client,t.Title,t.DueAt,t.Assignee,t.VisitId==null?null:t.Id,null)
-                {PlanName=t.PlanName,Priority=t.Priority}).ToList()));
+        static Section TaskSection(string key, TaskListQuery.TaskPage work) =>
+            new(key, work.Total, work.Page, work.Rows.Select(t =>
+                new Row(t.VisitId ?? t.Id, t.Client, t.Title, t.DueAt, t.Assignee,
+                    t.VisitId == null ? null : t.Id, null)
+                {
+                    PlanName = t.PlanName, Priority = t.Priority,
+                    Progress = t.Progress, Overdue = t.Overdue
+                }).ToList());
+
+        var personalPlans = actor.Role == UserRole.Seller;
+        var work = await TaskListQuery.Merge(db, tasks,
+            personalPlans ? assignments.Where(a => false) : assignments,
+            manager ? "overdue" : "all", section == "tasks" ? page : 0, size, now, ct);
+        groups.Add(TaskSection("tasks", work));
+        if (personalPlans)
+        {
+            var plans = await TaskListQuery.Merge(db, tasks, assignments, "plans", 0, 3, now, ct);
+            groups.Add(TaskSection("plans", plans));
+        }
         await Add("agenda", Schedule(agenda.Where(v => (v.EndsAt > now &&
             (v.Status == VisitStatus.Approved || v.Status == VisitStatus.InPreparation)) || v.Status == VisitStatus.InExecution)));
         return Results.Ok(new { groups, sellers });

@@ -116,3 +116,22 @@
     width: 100%;
   }
 }
+
+.home-heading, .home-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.home-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.home-heading h2 { margin: 0; }
+.home-schedule .home-list:first-child { background: #e5f1f8; }
+.home-progress progress {
+  width: min(160px, 70%);
+  height: 8px;
+  accent-color: var(--green);
+}
+.home-progress span { font-size: 13px; font-weight: 600; }
+.plan-late { color: #b4232d; }

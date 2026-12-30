@@ -21,15 +21,22 @@ type Props = {
   role: AppRole;
   refresh: string;
   review: () => void;
+  openPlans?: () => void;
   open: (key: HomeGroup["key"], id: number, taskId?: number) => void;
 };
 
-export default function Home({ role, refresh, review, open }: Props) {
+export default function Home({
+  role,
+  refresh,
+  review,
+  open,
+  openPlans,
+}: Props) {
   const manager = role === "CommercialManager";
   const admin = role === "Administrator";
   const board = role === "Board";
   const [seller, setSeller] = useState("");
-  const [assignment,select]=useState<number>();
+  const [assignment, select] = useState<number>();
   const [period, setPeriod] = useState("all");
   const [paging, setPaging] = useState({ section: "", page: 0 });
   const [retry, setRetry] = useState(0);
@@ -51,6 +58,7 @@ export default function Home({ role, refresh, review, open }: Props) {
       guide("ReportPending", { canClose: role === "Seller" }).action,
     ],
     tasks: [manager ? "Tareas vencidas" : "Mis tareas pendientes", "Ver tarea"],
+    plans: ["Planes de acción", "Ver acción"],
     agenda: ["Mi agenda", "Ver visita"],
     errors: ["Cotizaciones con errores registrados", "Ver oportunidad"],
     done: ["Visitas realizadas", "Ver visita"],
@@ -83,46 +91,87 @@ export default function Home({ role, refresh, review, open }: Props) {
     const { key, rows, total, page, previous } = group;
     const [heading, action] = labels[key];
     const agenda = key === "agenda";
+    const plans = key === "plans";
     return (
       <section className="home-list" key={key}>
-        <h2>
-          {heading} <span>{total}</span>
-        </h2>
+        <div className="home-heading">
+          <h2>
+            {heading} <span>{total}</span>
+          </h2>
+          {plans && <button onClick={openPlans}>Ver todos los planes</button>}
+        </div>
         {previous != null && <p>Mes anterior: {previous}</p>}
         {!total && (
           <p>
             {agenda
               ? "No tienes visitas próximas confirmadas. Puedes programar una nueva visita."
-              : board
-                ? "Sin registros este mes."
-                : admin
-                  ? "No hay errores registrados en las solicitudes."
-                  : "Sin pendientes."}
+              : plans
+                ? "No tienes acciones pendientes."
+                : board
+                  ? "Sin registros este mes."
+                  : admin
+                    ? "No hay errores registrados en las solicitudes."
+                    : "Sin pendientes."}
           </p>
         )}
         {rows.map((row, i) => (
           <div className="home-row" key={i}>
             <div>
               <small>
-                {row.date && row.planName ? new Date(row.date).toLocaleDateString("es-CL",{timeZone:"America/Santiago"}) : row.date ? stamp(row.date) : "Sin vencimiento"}
+                {plans && (
+                  <strong className={row.overdue ? "plan-late" : undefined}>
+                    {row.overdue ? "Vencida · " : "Vence "}
+                  </strong>
+                )}
+                {row.date && row.planName
+                  ? new Date(row.date).toLocaleDateString("es-CL", {
+                      timeZone: "America/Santiago",
+                    })
+                  : row.date
+                    ? stamp(row.date)
+                    : "Sin vencimiento"}
                 {row.seller && role !== "Seller" && " · " + row.seller}
               </small>
-              <strong>{row.planName ? [row.planName,row.client,"Prioridad "+row.priority].filter(Boolean).join(" · ") : row.client}</strong>
+              <strong>
+                {row.planName
+                  ? [
+                      row.planName,
+                      row.client,
+                      row.priority && "Prioridad " + row.priority,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : row.client}
+              </strong>
               <span>{row.title}</span>
+              {plans && row.progress != null && (
+                <div className="home-progress">
+                  <progress
+                    aria-label={"Avance de " + row.title}
+                    value={row.progress}
+                    max={100}
+                  />
+                  <span>{row.progress}%</span>
+                </div>
+              )}
               {row.visitStatus != null && (
                 <small>{guide(row.visitStatus).label}</small>
               )}
             </div>
             <button
               onClick={() =>
-                row.planName ? select(row.id) : row.taskId ? open(key, row.id, row.taskId) : open(key, row.id)
+                row.planName
+                  ? select(row.id)
+                  : row.taskId
+                    ? open(key, row.id, row.taskId)
+                    : open(key, row.id)
               }
             >
-              {row.planName?"Ver acción":action}
+              {row.planName ? "Ver acción" : action}
             </button>
           </div>
         ))}
-        {total > 5 && (
+        {!plans && total > 5 && (
           <div className="home-pages">
             <button
               disabled={!page}
@@ -144,13 +193,22 @@ export default function Home({ role, refresh, review, open }: Props) {
   }
 
   const agenda = data?.groups.find((g) => g.key === "agenda");
-  const work = data?.groups.filter((g) => g.key !== "agenda");
+  const plans = data?.groups.find((g) => g.key === "plans");
+  const work = data?.groups.filter(
+    (g) => g.key !== "agenda" && g.key !== "plans",
+  );
   return (
     <div className="home">
-      {assignment && <PlanTask id={assignment} personal={role==="Seller"} close={saved=>{
-        select(undefined);
-        if(saved)setRetry(n=>n+1);
-      }}/>}
+      {assignment && (
+        <PlanTask
+          id={assignment}
+          personal={role === "Seller"}
+          close={(saved) => {
+            select(undefined);
+            if (saved) setRetry((n) => n + 1);
+          }}
+        />
+      )}
       {(manager || admin) && (
         <div className="home-tools">
           <button className="primary" onClick={review}>
@@ -215,7 +273,14 @@ export default function Home({ role, refresh, review, open }: Props) {
             ) : (
               <>
                 <div>{work?.map(list)}</div>
-                {agenda && list(agenda)}
+                {plans ? (
+                  <div className="home-schedule">
+                    {agenda && list(agenda)}
+                    {list(plans)}
+                  </div>
+                ) : (
+                  agenda && list(agenda)
+                )}
                 {admin && (
                   <section className="home-list">
                     <h2>Últimos registros</h2>

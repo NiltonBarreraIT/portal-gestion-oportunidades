@@ -60,3 +60,20 @@ test("al cambiar de perfil descarta la consulta anterior", async () => {
   expect(load.mock.calls[0][1].aborted).toBe(true);
   expect(await screen.findByText("Últimos registros")).toBeVisible();
 });
+
+test("Inicio muestra el avance de las acciones y permite abrir los planes", async () => {
+  const plans = group("plans");
+  plans.total = 6;
+  Object.assign(plans.rows[0], { planName: "Zona Sur", progress: 40, overdue: true });
+  vi.spyOn(homeApi, "load").mockResolvedValue({
+    groups: [plans, { key: "agenda", total: 0, page: 0, rows: [] }],
+  });
+  const openPlans = vi.fn();
+  render(<Home role="Seller" refresh="" review={vi.fn()} open={vi.fn()} openPlans={openPlans} />);
+  expect(await screen.findByText(/Zona Sur/)).toBeVisible();
+  expect(screen.getByText(/Vencida/)).toBeVisible();
+  expect(screen.getByRole("progressbar")).toHaveValue(40);
+  expect(screen.queryByText("Siguiente")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Ver todos los planes" }));
+  expect(openPlans).toHaveBeenCalledOnce();
+});

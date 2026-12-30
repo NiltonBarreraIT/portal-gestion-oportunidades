@@ -1,4 +1,4 @@
-export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null; planName?:string|null; priority?:string|null }
+export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null; planName?:string|null; priority?:string|null; progress?:number|null; overdue?:boolean }
 export type PendingTask = { id:number; visitId:number|null; title:string; original?:string|null; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean;planName?:string|null;priority?:string|null;progress?:number|null }
 export const reviewLabels={open:'Pendiente',review:'En revisión',returned:'Devuelta',approved:'Cumplida',cancelled:'Anulada'}
 export type ReviewState=keyof typeof reviewLabels
@@ -28,7 +28,7 @@ export const taskApi = {
   list: (filter:'all'|'overdue'|'progress'|'followup'|'plans', page:number, signal:AbortSignal) =>
     request<TaskList>(`/tareas?filter=${filter}&page=${page}`,{signal})
 }
-export type HomeGroup = { key:'correct'|'review'|'reports'|'tasks'|'agenda'|'errors'|'done'|'created'; total:number; previous?:number|null; page:number; rows:HomeRow[] }
+export type HomeGroup = { key:'correct'|'review'|'reports'|'tasks'|'plans'|'agenda'|'errors'|'done'|'created'; total:number; previous?:number|null; page:number; rows:HomeRow[] }
 export type HomeData = { groups:HomeGroup[]; sellers?:EligibleSeller[]; directory?:string|null; quotes?:string|null }
 export const homeApi = {
   load: (query:string, signal:AbortSignal) => request<HomeData>('/inicio?'+query,{signal})
