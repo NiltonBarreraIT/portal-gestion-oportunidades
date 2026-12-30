@@ -89,7 +89,49 @@ test("el calendario personal identifica las visitas en las que participa como as
   vi.spyOn(visitApi, "list").mockResolvedValue([invited]);
   const open = vi.fn();
   render(<CalendarPage onOpenVisit={open} />);
-  await userEvent.click(await screen.findByRole("button", { name: /Asistente · Ana/ }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: /Asistente · Ana/ }),
+  );
   expect(open).toHaveBeenCalledWith(invited);
   expect(screen.queryByLabelText("Vendedor")).toBeNull();
+});
+
+test("el filtro de informes cuenta el periodo y permite abrir la visita pendiente", async () => {
+  const pending = { ...visit, id: 8, status: "ReportPending" };
+  vi.spyOn(visitApi, "list").mockResolvedValue([visit, pending]);
+  const open = vi.fn();
+  render(<CalendarPage onOpenVisit={open} />);
+  const filter = await screen.findByRole("button", {
+    name: "1 informe pendiente",
+  });
+  await userEvent.click(filter);
+  expect(
+    screen.queryByRole("button", { name: /Visita nocturna.*Aprobada/ }),
+  ).toBeNull();
+  await userEvent.click(
+    screen.getByRole("button", { name: /Visita nocturna.*Informe pendiente/ }),
+  );
+  expect(open).toHaveBeenCalledWith(pending);
+  await userEvent.click(filter);
+  expect(
+    screen.getByRole("button", { name: /Visita nocturna.*Aprobada/ }),
+  ).toBeVisible();
+});
+
+test("la semana muestra la duración y permite elegir el inicio de un espacio libre", async () => {
+  const scheduled = {
+    ...visit,
+    startsAt: "2026-12-31T13:00:00Z",
+    endsAt: "2026-12-31T14:30:00Z",
+  };
+  vi.spyOn(visitApi, "list").mockResolvedValue([scheduled]);
+  const create = vi.fn();
+  render(<CalendarPage onOpenVisit={vi.fn()} onNewVisit={create} />);
+  await screen.findByText("Visita nocturna");
+  await userEvent.click(screen.getByRole("button", { name: "Semana" }));
+  expect(screen.getByText("10:00–11:30 · 90 min")).toBeVisible();
+  await userEvent.click(
+    screen.getByRole("button", { name: /Libre 11:30–18:00/ }),
+  );
+  expect(create).toHaveBeenCalledWith("2026-12-31", "11:30");
 });

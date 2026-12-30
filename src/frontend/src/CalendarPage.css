@@ -108,8 +108,40 @@
 .period-event:hover {
   box-shadow: inset 0 0 0 1px var(--green);
 }
-.period-week .period-day {
-  min-height: 240px;
+.period-week .period-day { min-height: 0; }
+.period-week .period-event time { font-weight: 600; }
+.period-week .period-event { gap: 5px; }
+.period-week .free-slot {
+  width: 100%;
+  border: 1px dashed #9abccd;
+  background: #f5fafc;
+  color: #07577c;
+  border-radius: 4px;
+  font-size: 13px;
+  padding: 10px 4px;
+  margin-bottom: 6px;
+}
+.period-week .free-slot:hover:not(:disabled) { background: var(--mint); }
+.period-event[data-state="Closed"] { background: #e3f4eb; border-color: #14754f; }
+.period-event[data-state="Cancelled"] { background: #edf1f4; border-color: #71818c; }
+.period-event[data-state="Rejected"] { background: #fcebed; border-color: #b4232d; }
+.period-day[data-weekend="true"]:not(.current-day) { background: #f5f8fb; }
+.next-month { color: #617b8c; font-size: 14px; padding: 9px 11px; }
+.calendar-page .report-filter {
+  border: 1px solid #e0bf82;
+  background: #fff6e6;
+  color: #80500f;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.calendar-page .report-filter[aria-pressed="true"] {
+  background: #875415;
+  color: white;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1101px) {
+  .period-day-head button { opacity: 0; }
+  .period-day:hover .period-day-head button,
+  .period-day:focus-within .period-day-head button { opacity: 1; }
 }
 @media (max-width: 1100px) {
   .period-calendar .month-grid {
@@ -204,16 +236,20 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
   .period-calendar .weekday-row span { padding-block: 6px; }
+  .period-week .period-day { display: flex; flex-direction: column; }
+  .period-week .day-visits { overflow: auto; min-height: 0; }
+  .period-week .period-day-head { flex: none; }
+  .period-calendar .next-month { padding: 6px 11px; }
   .period-calendar .month-grid { grid-auto-rows: minmax(0, 1fr); }
   .period-calendar .period-day, .period-calendar .date-spacer {
     min-height: 0;
     padding: 2px 5px;
   }
-  .period-calendar .period-day { container-type: size; }
+  .period-month .period-day { container-type: size; }
   .period-day-head { height: 30px; }
   .period-day-head button { min-height: 30px; height: 30px; padding: 0; }
-  .day-visits .period-event {
-    grid-template-columns: auto minmax(0, 1fr);
+  .period-month .day-visits .period-event {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
     gap: 6px;
     min-height: 0;
     height: 26px;
@@ -221,21 +257,26 @@
     margin-bottom: 3px;
     align-items: center;
   }
-  .day-visits b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .day-visits .period-event > span { display: none; }
-  .period-day[data-count="3"] .day-visits { display: none; }
+  .period-month .day-visits b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .period-month .day-visits .period-event > span {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .period-month .period-day[data-count="3"] .day-visits { display: none; }
   .period-day[data-count="3"] .day-summary { display: block; }
   @container (height < 86px) {
-    .period-day[data-count="2"] .day-visits { display: none; }
+    .period-month .period-day[data-count="2"] .day-visits { display: none; }
     .period-day[data-count="2"] .day-summary { display: block; }
   }
   @container (height < 56px) {
     .period-day-head { height: 22px; }
     .period-day-head button { min-height: 22px; height: 22px; }
-    .day-summary, .day-visits .period-event { height: 20px; padding-block: 0; }
+    .day-summary, .period-month .day-visits .period-event { height: 20px; padding-block: 0; }
   }
   @container (height >= 112px) {
-    .day-visits .period-event { height: 38px; row-gap: 0; }
-    .day-visits .period-event > span { display: block; grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .period-month .day-visits .period-event { height: 38px; row-gap: 0; grid-template-columns: auto minmax(0, 1fr); }
+    .period-month .day-visits .period-event > span { display: block; grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   }
 }

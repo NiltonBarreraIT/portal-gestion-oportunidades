@@ -32,6 +32,37 @@ const shortDate = new Intl.DateTimeFormat("es-CL", {
   timeZone: "UTC",
 });
 
+const reportLabel = visitState("ReportPending")[1];
+const clockTime = (minutes: number) =>
+  [Math.floor(minutes / 60), minutes % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+function minuteOf(value: string) {
+  const [hour, minute] = toChileFormParts(value).time.split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+function weeklySlots(entries: Visit[], showGaps: boolean) {
+  const slots: ({ visit: Visit } | { from: number; to: number })[] = [];
+  let freeFrom = 8 * 60;
+  const close = 18 * 60;
+  for (const visit of entries) {
+    const start = minuteOf(visit.startsAt);
+    const state = visitState(visit.status)[0];
+    if (showGaps && start > freeFrom && freeFrom < close) {
+      slots.push({ from: freeFrom, to: Math.min(start, close) });
+      freeFrom = Math.min(start, close);
+    }
+    slots.push({ visit });
+    if (state !== "Cancelled" && state !== "Rejected") {
+      const end = visit.endsAt ? minuteOf(visit.endsAt) : start;
+      freeFrom = Math.max(freeFrom, end < start ? close : end);
+    }
+  }
+  if (showGaps && freeFrom < close) slots.push({ from: freeFrom, to: close });
+  return slots;
+}
+
 export default function CalendarPage({
   refresh = 0,
   teamView = false,
@@ -40,7 +71,7 @@ export default function CalendarPage({
 }: {
   refresh?: number;
   teamView?: boolean;
-  onNewVisit?: (date: string) => void;
+  onNewVisit?: (date: string, time?: string) => void;
   onOpenVisit: (visit: Visit) => void;
 }) {
   const [openDay, setOpenDay] = useState<string>();
@@ -100,6 +131,7 @@ export default function CalendarPage({
   const loaded = result?.key === requestKey;
   const sellers = new Map<number, string>();
   const grouped = new Map<string, Visit[]>();
+  let reports = 0;
   if (loaded)
     for (const v of result.items) {
       if (teamView) {
@@ -107,12 +139,10 @@ export default function CalendarPage({
         if (seller && seller !== String(v.sellerId)) continue;
       }
       const key = toChileFormParts(v.startsAt).date;
-      if (
-        key < start ||
-        key >= end ||
-        (filter !== "Todas" && visitState(v.status)[1] !== filter)
-      )
-        continue;
+      if (key < start || key >= end) continue;
+      const label = visitState(v.status)[1];
+      if (label === reportLabel) reports++;
+      if (filter !== "Todas" && label !== filter) continue;
       const entries = grouped.get(key) ?? [];
       entries.push(v);
       grouped.set(key, entries);
@@ -171,6 +201,16 @@ export default function CalendarPage({
               <option key={key}>{label}</option>
             ))}
           </select>
+          <button
+            className="report-filter"
+            aria-pressed={filter === reportLabel}
+            onClick={() =>
+              setFilter(filter === reportLabel ? "Todas" : reportLabel)
+            }
+          >
+            {reports}{" "}
+            {reports === 1 ? "informe pendiente" : "informes pendientes"}
+          </button>
           <div className="view-switch">
             <button
               className={month ? "on" : ""}
@@ -206,6 +246,9 @@ export default function CalendarPage({
               ? "No hay visitas en este periodo. "
               : "No hay visitas con estos filtros en el periodo. "
             : "Horarios de Santiago. "}
+          {!month &&
+            filter === "Todas" &&
+            "Espacios libres entre 08:00 y 18:00. "}
           {onNewVisit && "Usa + para programar una visita en la fecha elegida."}
         </p>
       )}
@@ -239,72 +282,74 @@ export default function CalendarPage({
             const day = shift(first, i),
               key = keyOf(day),
               name = longDate.format(day);
-            const entries = grouped.get(key) ?? [];
-            const renderVisits = () =>
-              entries
-                .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-                .map((v) => {
-                  const [state, label, hint] = visitState(v.status);
-                  const client =
-                    v.client?.tradeName || v.client?.businessName || "Cliente";
-                  const hour = toChileFormParts(v.startsAt).time;
-                  const owner = teamView
-                    ? sellers.get(v.sellerId)
-                    : v.isAttendee
-                      ? v.sellerName
-                      : undefined;
-                  const description = [
-                    client,
-                    v.isAttendee && "Asistente",
-                    owner,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <button
-                      key={v.id}
-                      className="period-event"
-                      data-state={state}
-                      title={
-                        hour +
-                        " · " +
-                        description +
-                        " · " +
-                        label +
-                        " — " +
-                        hint
-                      }
-                      aria-label={
-                        "Abrir visita de " +
-                        description +
-                        ", " +
-                        name +
-                        " a las " +
-                        hour +
-                        ", " +
-                        label
-                      }
-                      onClick={(event) => {
-                        event.currentTarget.closest("dialog")?.close();
-                        onOpenVisit(v);
-                      }}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                    >
-                      <time>{hour}</time>
-                      <b>
-                        {v.isAttendee && <small>Asistente · </small>}
-                        <span className="visit-client">{client}</span>
-                        {owner && <small> · {owner}</small>}
-                      </b>
-                      <span>{label}</span>
-                    </button>
-                  );
-                });
+            const entries = (grouped.get(key) ?? []).sort(
+              (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
+            );
+            const renderVisit = (v: Visit) => {
+              const [state, label, hint] = visitState(v.status);
+              const client =
+                v.client?.tradeName || v.client?.businessName || "Cliente";
+              const hour = toChileFormParts(v.startsAt).time;
+              const minutes = Math.round(
+                (Date.parse(v.endsAt) - Date.parse(v.startsAt)) / 60000,
+              );
+              const schedule =
+                !month && minutes > 0
+                  ? hour +
+                    "–" +
+                    toChileFormParts(v.endsAt).time +
+                    " · " +
+                    minutes +
+                    " min"
+                  : hour;
+              const owner = teamView
+                ? sellers.get(v.sellerId)
+                : v.isAttendee
+                  ? v.sellerName
+                  : undefined;
+              const description = [client, v.isAttendee && "Asistente", owner]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <button
+                  key={v.id}
+                  className="period-event"
+                  data-state={state}
+                  title={
+                    hour + " · " + description + " · " + label + " — " + hint
+                  }
+                  aria-label={
+                    "Abrir visita de " +
+                    description +
+                    ", " +
+                    name +
+                    " a las " +
+                    schedule +
+                    ", " +
+                    label
+                  }
+                  onClick={(event) => {
+                    event.currentTarget.closest("dialog")?.close();
+                    onOpenVisit(v);
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  <time>{schedule}</time>
+                  <b>
+                    {v.isAttendee && <small>Asistente · </small>}
+                    <span className="visit-client">{client}</span>
+                    {owner && <small> · {owner}</small>}
+                  </b>
+                  <span>{label}</span>
+                </button>
+              );
+            };
 
             return (
               <div
                 className={"period-day" + (today === key ? " current-day" : "")}
                 data-count={Math.min(entries.length, 3)}
+                data-weekend={day.getUTCDay() === 0 || day.getUTCDay() === 6}
                 key={key}
                 onDoubleClick={() => onNewVisit?.(key)}
               >
@@ -328,8 +373,38 @@ export default function CalendarPage({
                     </button>
                   )}
                 </div>
-                <div className="day-visits">{renderVisits()}</div>
-                {entries.length > 0 && (
+                <div className="day-visits">
+                  {month
+                    ? entries.map(renderVisit)
+                    : weeklySlots(
+                        entries,
+                        loaded && !result.error && filter === "Todas",
+                      ).map((slot) =>
+                        "visit" in slot ? (
+                          renderVisit(slot.visit)
+                        ) : (
+                          <button
+                            key={slot.from}
+                            className="free-slot"
+                            aria-label={
+                              name +
+                              " · Libre " +
+                              clockTime(slot.from) +
+                              "–" +
+                              clockTime(slot.to)
+                            }
+                            disabled={!onNewVisit}
+                            onClick={() =>
+                              onNewVisit?.(key, clockTime(slot.from))
+                            }
+                            onDoubleClick={(e) => e.stopPropagation()}
+                          >
+                            Libre {clockTime(slot.from)}–{clockTime(slot.to)}
+                          </button>
+                        ),
+                      )}
+                </div>
+                {month && entries.length > 0 && (
                   <>
                     <button
                       className="day-summary"
@@ -355,13 +430,22 @@ export default function CalendarPage({
                         <strong>{name}</strong>
                         <button className="secondary">Cerrar</button>
                       </form>
-                      {openDay === key && renderVisits()}
+                      {openDay === key && entries.map(renderVisit)}
                     </dialog>
                   </>
                 )}
               </div>
             );
           })}
+          {Array.from({ length: (7 - ((leading + count) % 7)) % 7 }, (_, i) => (
+            <div
+              className="date-spacer next-month"
+              key={"next-" + i}
+              aria-hidden="true"
+            >
+              {shift(first, count + i).getUTCDate()}
+            </div>
+          ))}
         </div>
       </section>
     </div>

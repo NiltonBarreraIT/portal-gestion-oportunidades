@@ -26,6 +26,7 @@ import { validTime24, fromChileFormParts, toChileFormParts } from "./visitDateTi
 type Props = {
   decisionNote?: string | null;
   initialDate?: string;
+  initialTime?: string;
   initialClient?: string;
   visit?: Visit | null;
   role?: AppRole | null;
@@ -40,6 +41,7 @@ const searchable = (value: string) =>
 export default function VisitModal({
   decisionNote,
   initialDate = "",
+  initialTime = "",
   initialClient = "",
   visit,
   role = "Seller",
@@ -69,7 +71,7 @@ export default function VisitModal({
     ),
     [contactId, setContactId] = useState(visit?.contactId || 0),
     [date, setDate] = useState(initialDate || visitStart?.date || ""),
-    [start, setStart] = useState(visitStart?.time || ""),
+    [start, setStart] = useState(visitStart?.time || initialTime),
     [end, setEnd] = useState(visitEnd?.time || ""),
     [location, setLocation] = useState(visit?.location || ""),
     [objective, setObjective] = useState(visit?.objective || ""),

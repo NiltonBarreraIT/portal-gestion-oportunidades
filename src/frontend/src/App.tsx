@@ -48,6 +48,7 @@ const homeTitles = {
 type VisitEditor = {
   decisionNote?: string | null;
   initialDate?: string;
+  initialTime?: string;
   initialClient?: string;
   visit?: Visit;
   readOnly?: boolean;
@@ -183,6 +184,8 @@ function Workspace() {
       ...current,
       editor: null,
       detailId: visit.id,
+      startClosure: role === "Seller" && !visit.isAttendee &&
+        (visit.status === "ReportPending" || visit.status === 6),
     }));
   };
 
@@ -357,7 +360,7 @@ function Workspace() {
             refresh={calendarVersion}
             onNewVisit={
               canCreateVisit(role)
-                ? (date) => openNewVisit({ initialDate: date })
+                ? (date, time) => openNewVisit({ initialDate: date, initialTime: time })
                 : undefined
             }
             onOpenVisit={openVisit}
