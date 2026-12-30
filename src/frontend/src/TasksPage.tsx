@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { taskApi, type TaskList } from "./api";
+import { taskApi, type TaskList, type PendingTask } from "./api";
+import { overdueLabel, toChileFormParts } from "./visitDateTime";
 import "./TasksPage.css";
 import PlanTask from "./PlanTask";
 
@@ -16,10 +17,38 @@ const date = new Intl.DateTimeFormat("es-CL", {
   day: "numeric",
   month: "short",
   year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
 });
+
+function groupTasks(rows: PendingTask[]) {
+  const groups: {
+    source: string;
+    day: string;
+    overdue: boolean;
+    tasks: PendingTask[];
+  }[] = [];
+  for (const task of rows) {
+    const source =
+      task.visitId == null
+        ? [task.planName || "Plan de acción", task.client]
+            .filter(Boolean)
+            .join(" · ")
+        : task.client + " · Visita #" + task.visitId;
+    const day = task.dueAt ? toChileFormParts(task.dueAt).date : "";
+    const previous = groups.at(-1);
+    if (
+      previous &&
+      previous.source === source &&
+      previous.day === day &&
+      previous.overdue === task.overdue &&
+      previous.tasks[0].assignee === task.assignee
+    ) {
+      previous.tasks.push(task);
+    } else {
+      groups.push({ source, day, overdue: task.overdue, tasks: [task] });
+    }
+  }
+  return groups;
+}
 
 type Props = {
   personal: boolean;
@@ -30,7 +59,7 @@ type Props = {
 export default function TasksPage({ personal, refresh, onOpen }: Props) {
   const [filter, setFilter] = useState<(typeof filters)[number][0]>("all");
   const [page, setPage] = useState(0);
-  const [assignment,select]=useState<number>();
+  const [assignment, select] = useState<number>();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: TaskList }>();
   const key = [filter, page, retry, refresh].join(":");
@@ -51,36 +80,56 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
 
   return (
     <section className="task-work" aria-label="Tareas pendientes">
-      {assignment && <PlanTask id={assignment} personal={personal} close={saved=>{
-        select(undefined);
-        if(saved)setRetry(n=>n+1);
-      }}/>}
-      <div className="task-intro">
-        <div>
-          <p>{filter === "followup"
-            ? "Seguimientos acordados al cerrar una visita."
-            : personal
-              ? "Aquí tienes lo que requiere tu atención."
-              : "Aquí tienes lo que requiere atención del equipo."}</p>
-          <small>{filter === "followup"
-            ? "Abre la visita para revisar el acuerdo y continuar el seguimiento."
-            : "Ordenadas por fecha límite para ayudarte a decidir qué hacer primero."}</small>
+      {assignment && (
+        <PlanTask
+          id={assignment}
+          personal={personal}
+          close={(saved) => {
+            select(undefined);
+            if (saved) setRetry((n) => n + 1);
+          }}
+        />
+      )}
+      <div className="task-toolbar">
+        <div role="group" aria-label="Filtrar tareas" className="task-filters">
+          {filters.map(([value, label]) => (
+            <button
+              key={value}
+              aria-pressed={filter === value}
+              onClick={() => {
+                setFilter(value);
+                setPage(0);
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        {data && <span className="task-total">{data.total} {data.total === 1 ? "tarea" : "tareas"}</span>}
-      </div>
-      <div role="group" aria-label="Filtrar tareas" className="task-filters">
-        {filters.map(([value, label]) => (
-          <button
-            key={value}
-            aria-pressed={filter === value}
-            onClick={() => {
-              setFilter(value);
-              setPage(0);
-            }}
-          >
-            {label}
-          </button>
-        ))}
+        {data && data.total <= data.size && (
+          <span className="task-total">
+            {data.total} {data.total === 1 ? "tarea" : "tareas"}
+          </span>
+        )}
+        {data && data.total > data.size && (
+          <div className="task-pages">
+            <button
+              disabled={!data.page}
+              onClick={() => setPage(data.page - 1)}
+            >
+              Anterior
+            </button>
+            <span>
+              {data.page * data.size + 1}–
+              {data.page * data.size + data.rows.length} de {data.total}
+            </span>
+            <button
+              disabled={(data.page + 1) * data.size >= data.total}
+              onClick={() => setPage(data.page + 1)}
+            >
+              Siguiente
+            </button>
+          </div>
+        )}
       </div>
       {!loaded ? (
         <p role="status">Cargando tareas…</p>
@@ -100,68 +149,89 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
                 : "No hay tareas en curso."}
         </p>
       ) : (
-        <>
-          <ul>
-            {data.rows.map((task) => (
-              <li key={(task.visitId==null?"plan":"visit")+task.id}>
-                <div>
-                  <small className="task-context">
-                    {task.client}
-                    {task.visitId==null ? (task.client?" · ":"")+"Plan de acción · "+task.planName+" · Prioridad "+task.priority : " · Visita #" + task.visitId}
-                  </small>
-                  <h2>{task.title}</h2>
-                  <div className="task-meta">
-                    <span className={`task-state ${task.inProgress ? "is-active" : ""}`}>
-                      {filter === "followup" ? "Seguimiento" : task.visitId == null ? "Pendiente de revisión" : task.inProgress ? "En curso" : "Por hacer"}
-                    </span>
-                    <span>{task.assignee || "Responsable no disponible"}</span>
-                    {task.visitId == null && <span>Avance informado: {task.progress ?? 0}%</span>}
-                  </div>
-                  {task.original && (
-                    <small>Tarea original: {task.original}</small>
-                  )}
+        <div className="task-groups">
+          {groupTasks(data.rows).map(({ source, overdue, tasks }, index) => {
+            const { dueAt, assignee } = tasks[0];
+            return (
+              <section className="task-group" key={index}>
+                <div className="task-group-head">
+                  <h2>{source}</h2>
+                  <span>{assignee || "Responsable no disponible"}</span>
+                  <span className={overdue ? "task-late" : ""}>
+                    {overdue && dueAt && (
+                      <strong>{overdueLabel(dueAt)} · </strong>
+                    )}
+                    {dueAt ? date.format(new Date(dueAt)) : "Sin fecha límite"}
+                  </span>
                 </div>
-                <div className={`task-due ${task.overdue ? "task-late" : ""}`}>
-                  {task.dueAt ? (
-                    <>
-                      <strong>{task.overdue ? "Vencida" : "Fecha límite"}</strong>
-                      <time dateTime={task.dueAt}>
-                        {task.visitId==null?new Date(task.dueAt).toLocaleDateString("es-CL",{timeZone:"America/Santiago"}):date.format(new Date(task.dueAt))}
-                      </time>
-                    </>
-                  ) : (
-                    <><strong>Fecha límite</strong><span>Sin fecha</span></>
-                  )}
-                </div>
-                {task.visitId==null?<button className="task-open" onClick={()=>select(task.id)}>Registrar avance</button>:<button className="task-open"
-                  aria-label={"Ver tarea en la visita: " + task.title}
-                  onClick={() => onOpen(task.visitId!, task.id)}
-                >
-                  Ver tarea en la visita
-                </button>}
-              </li>
-            ))}
-          </ul>
-          {data.total > data.size && (
-            <div className="task-pages">
-              <button
-                disabled={!data.page}
-                onClick={() => setPage(data.page - 1)}
-              >
-                Anterior
-              </button>
-              <span>
-                Página {data.page + 1} de {Math.ceil(data.total / data.size)}
-              </span>
-              <button
-                disabled={(data.page + 1) * data.size >= data.total}
-                onClick={() => setPage(data.page + 1)}
-              >
-                Siguiente
-              </button>
-            </div>
-          )}
-        </>
+                <ul>
+                  {tasks.map((task) => (
+                    <li
+                      key={(task.visitId == null ? "plan" : "visit") + task.id}
+                    >
+                      <div className="task-title">
+                        <h3>{task.title}</h3>
+                        {task.original && (
+                          <small>Tarea original: {task.original}</small>
+                        )}
+                      </div>
+                      <div className="task-meta">
+                        {task.visitId == null ? (
+                          <>
+                            {task.priority && (
+                              <span>Prioridad {task.priority}</span>
+                            )}
+                            <span className="task-progress">
+                              <progress
+                                aria-label={"Avance de " + task.title}
+                                value={task.progress ?? 0}
+                                max={100}
+                              />
+                              {task.progress ?? 0}%
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className={task.inProgress ? "task-active" : ""}
+                            >
+                              {filter === "followup"
+                                ? "Seguimiento"
+                                : task.inProgress
+                                  ? "En curso"
+                                  : "Por hacer"}
+                            </span>
+                            {task.dueAt && (
+                              <time dateTime={task.dueAt}>
+                                {toChileFormParts(task.dueAt).time}
+                              </time>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      {task.visitId == null ? (
+                        <button
+                          className="task-open"
+                          onClick={() => select(task.id)}
+                        >
+                          Registrar avance
+                        </button>
+                      ) : (
+                        <button
+                          className="task-open"
+                          aria-label={"Ver tarea en la visita: " + task.title}
+                          onClick={() => onOpen(task.visitId!, task.id)}
+                        >
+                          Ver tarea
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
     </section>
   );

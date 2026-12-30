@@ -47,3 +47,21 @@ test('una acción se abre sin visita y conserva la restricción de terreno',asyn
   expect(screen.getByRole('spinbutton').getAttribute('max')).toBe('99')
   expect(open).not.toHaveBeenCalled()
 })
+
+test("Tareas agrupa por visita y conserva el acceso individual", async () => {
+  const task = {
+    id: 1, visitId: 7, title: "Revisar oferta", client: "El Abra",
+    assignee: "Ariel", dueAt: "2026-12-16T21:00:00Z", overdue: true, inProgress: false,
+  };
+  vi.spyOn(taskApi, "list").mockResolvedValue({
+    total: 3, page: 0, size: 12,
+    rows: [task, { ...task, id: 2, title: "Confirmar entrega" }, { ...task, id: 3, visitId: 15 }],
+  });
+  const open = vi.fn();
+  render(<TasksPage personal refresh={0} onOpen={open} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Confirmar entrega/ }));
+  expect(open).toHaveBeenCalledWith(7, 2);
+  expect(screen.getAllByText(/El Abra · Visita #7/)).toHaveLength(1);
+  expect(screen.getByText(/El Abra · Visita #15/)).toBeVisible();
+  expect(screen.getAllByText("18:00")).toHaveLength(3);
+});

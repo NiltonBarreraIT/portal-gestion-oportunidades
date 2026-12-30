@@ -51,3 +51,11 @@ export function chileStamp(value?: string | null) {
   const instant = value ? Date.parse(value) : NaN
   return Number.isFinite(instant) ? stamp.format(instant) : "Sin fecha"
 }
+
+export function overdueLabel(value: string) {
+  const today = toChileFormParts(new Date().toISOString()).date;
+  const due = toChileFormParts(value).date;
+  const days = (Date.parse(today) - Date.parse(due)) / 86400000;
+  if (days <= 0) return "Vencida hoy";
+  return days === 1 ? "Vencida hace 1 día" : `Vencida hace ${days} días`;
+}

@@ -1,4 +1,4 @@
-import { toChileFormParts } from "./visitDateTime";
+import { overdueLabel, toChileFormParts } from "./visitDateTime";
 import { guide } from "./visitGuide";
 import { useEffect, useState } from "react";
 import { homeApi, type HomeData, type HomeGroup, type HomeRow } from "./api";
@@ -21,14 +21,6 @@ const date = new Intl.DateTimeFormat("es-CL", {
 });
 const stamp = (value?: string | null) =>
   value ? date.format(new Date(value)) : "Sin registro";
-
-function overdueLabel(value: string) {
-  const today = toChileFormParts(new Date().toISOString()).date;
-  const due = toChileFormParts(value).date;
-  const days = (Date.parse(today) - Date.parse(due)) / 86400000;
-  if (days <= 0) return "Vencida hoy";
-  return days === 1 ? "Vencida hace 1 día" : `Vencida hace ${days} días`;
-}
 
 function groupTasks(rows: HomeRow[]) {
   const groups: {
