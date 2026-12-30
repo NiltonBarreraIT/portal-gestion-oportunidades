@@ -1,13 +1,13 @@
-.commercial-plans {max-width:1100px;margin:auto;padding:clamp(12px,2vw,28px);overflow-wrap:anywhere}
+.commercial-plans {overflow-wrap:anywhere}
 .commercial-plans header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .commercial-plans :is(h2,h3) {margin:0}
 .commercial-plans fieldset {border:none;padding:0;margin:0;min-width:0}
 .commercial-plans article {background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:20px;margin:18px 0}
 .commercial-plans .plan-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:14px;align-items:center}
 .commercial-plans label {font-size:14px;font-weight:500}
-.commercial-plans :is(input:not([type=checkbox]),select,textarea) {display:block;width:100%;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid #b9c9c4;border-radius:var(--radius-control);padding:var(--space-control);margin-top:6px}
+.commercial-plans :is(input:not([type=checkbox]),select,textarea) {display:block;width:100%;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid #b9cddb;border-radius:var(--radius-control);padding:var(--space-control);margin-top:6px}
 .commercial-plans input[type=checkbox] {width:16px;height:16px;vertical-align:middle}
-.commercial-plans button {cursor:pointer;border:1px solid #9dbbb3;background:var(--surface);color:var(--green);border-radius:var(--radius-control);padding:9px 15px;font-weight:600}
+.commercial-plans button {cursor:pointer;border:1px solid #a7c2d4;background:var(--surface);color:var(--green);border-radius:var(--radius-control);padding:9px 15px;font-weight:600}
 .commercial-plans button:hover:not(:disabled) {background:var(--mint)}
 .commercial-plans header button:last-child:not([type=button]) {background:var(--green);border-color:var(--green);color:white}
 .commercial-plans header button:last-child:not([type=button]):hover:not(:disabled) {background:var(--green-hover)}
@@ -83,7 +83,7 @@
 .seller-initiative-table .seller-initiative-band th {background:#e2ebf4;color:var(--ink);font-weight:700}
 .seller-initiative-table .seller-initiative-band th {padding:9px 12px}
 @media(max-width:760px){.commercial-plans .seller-plan-group {padding:12px}.commercial-plans .seller-plan-group>header {display:grid;gap:4px}.seller-plan-actions th,.seller-plan-actions td {padding:12px 8px}}
-.plan-objectives textarea {width:100%;resize:vertical;font:inherit;border:1px solid #b9c9c4;border-radius:var(--radius-control);padding:8px}
+.plan-objectives textarea {width:100%;resize:vertical;font:inherit;border:1px solid #b9cddb;border-radius:var(--radius-control);padding:8px}
 .plan-objectives small {display:block;margin-top:6px;color:var(--muted)}
 .commercial-plans [role=alert] {color:#a32821}
 .plan-editor {max-width:880px}

@@ -25,7 +25,7 @@
 .home button:not(.primary) {
   color: var(--green);
   background: white;
-  border: 1px solid #afc8be;
+  border: 1px solid #b9cddb;
   border-radius: 8px;
   padding: 9px 14px;
   min-height: 44px;
@@ -52,7 +52,7 @@
   border-radius: 14px;
 }
 .home-columns > section:last-child {
-  background: #e6f1ec;
+  background: #e5f1f8;
 }
 .home-list {
   padding: 24px;
@@ -68,7 +68,7 @@
 .home-list p,
 .home-row small,
 .home-list dt {
-  color: #48645d;
+  color: #52697a;
   font-size: 14px;
 }
 .home-list p {

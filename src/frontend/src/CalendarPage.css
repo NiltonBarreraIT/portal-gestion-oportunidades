@@ -19,7 +19,7 @@
   border-radius: 6px;
 }
 .period-hint {
-  color: #415f57;
+  color: #52697a;
   margin: 0;
   font-size: 14px;
 }
@@ -32,7 +32,7 @@
 }
 .period-calendar .weekday-row span {
   font-size: 14px;
-  color: #415f57;
+  color: #52697a;
 }
 .period-day,
 .date-spacer {
@@ -72,7 +72,7 @@
   background: var(--mint);
 }
 .current-day {
-  background: #e9f5f0;
+  background: #e5f3fb;
   box-shadow: inset 0 3px var(--green);
 }
 .period-event {
@@ -97,7 +97,7 @@
 .period-event[data-state="Approved"],
 .period-event[data-state="InExecution"] {
   border-color: var(--green);
-  background: #dcf0e5;
+  background: #dceef7;
 }
 .period-event[data-state="PendingApproval"],
 .period-event[data-state="ChangesRequested"],
@@ -191,23 +191,8 @@
   justify-content: space-between;
   margin-bottom: 16px;
 }
-.current-day { background: #e5f3fb; }
-.period-hint, .period-calendar .weekday-row span { color: var(--muted); }
 
 @media (min-width: 1101px) and (min-height: 540px) {
-  .app-shell:has(.calendar-page) {
-    min-height: 0;
-    height: 100dvh;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .app-shell:has(.calendar-page) main {
-    display: flex;
-    flex-direction: column;
-    padding-block: clamp(10px, 2vh, 24px);
-    overflow: auto;
-  }
-  .app-shell:has(.calendar-page) .sidebar { overflow: auto; }
-  .app-shell:has(.calendar-page) header { margin-bottom: 12px; }
   .calendar-page {
     flex: 1;
     min-height: 305px;
