@@ -44,7 +44,7 @@ export type PlanVisitItem = {
   resultProgress?:number|null;comment?:string|null;attachmentId?:number|null;clientMatch?:boolean
 }
 export type VisitInput = { assignmentIds?:number[]; sellerId?:number; clientId:number; contactId?:number|null; startsAt:string; endsAt:string; location:string; objective:string; plannedActivities:string; tasks:VisitTaskInput[]; attendeeIds:number[] }
-export type Visit = Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
+export type Visit = { sellerName?:string; isAttendee?:boolean } & Omit<VisitInput, 'tasks'> & { planLinks?:{assignmentId:number}[];planActions?:PlanVisitItem[]; id:number; sellerId:number; status:number|string; client?:Client; contact?:Contact; tasks?:Array<VisitTaskInput & {id:number}>; attendees?:Array<{directoryUserId:number}> }
 export type PortfolioClient={sellerId:number;id:number;name:string;tradeName?:string|null;taxId:string}
 export type PlanActivity = {
   horizonDays?:30|60|90
@@ -289,7 +289,12 @@ export const clientApi = {
 }
 export const visitApi = {
   actions:(clientId:number,sellerId?:number)=>request<PlanVisitItem[]>('/visitas/acciones?clientId='+clientId+(sellerId?'&sellerId='+sellerId:'')),
-  list: (status?:number) => request<Visit[]>(`/visitas${status===undefined?'':`?status=${status}`}`),
+  list: (status?: number, calendar = false) => {
+    const params = new URLSearchParams()
+    if (status !== undefined) params.set("status", String(status))
+    if (calendar) params.set("calendar", "true")
+    return request<Visit[]>(params.size ? "/visitas?" + params : "/visitas")
+  },
   get: (id:number, signal:AbortSignal) => request<Visit>(`/visitas/${id}`, { signal }),
   getDetail: (id:number, signal?:AbortSignal) => request<VisitDetail>(`/visitas/${id}`, { signal }),
   start: (id:number) => request<VisitDetail>(`/visitas/${id}/iniciar`,{method:'POST'}),

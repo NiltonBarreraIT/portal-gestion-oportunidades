@@ -34,10 +34,12 @@ const shortDate = new Intl.DateTimeFormat("es-CL", {
 
 export default function CalendarPage({
   refresh = 0,
+  teamView = false,
   onNewVisit,
   onOpenVisit,
 }: {
   refresh?: number;
+  teamView?: boolean;
   onNewVisit?: (date: string) => void;
   onOpenVisit: (visit: Visit) => void;
 }) {
@@ -46,6 +48,7 @@ export default function CalendarPage({
   const [today, setToday] = useState(todayInChile);
   const [cursor, setCursor] = useState<string>();
   const [allDays, setAllDays] = useState(false);
+  const [seller, setSeller] = useState("");
   const [filter, setFilter] = useState("Todas");
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{
@@ -61,7 +64,7 @@ export default function CalendarPage({
   useEffect(() => {
     let current = true;
     visitApi
-      .list()
+      .list(undefined, true)
       .then((items) => {
         if (current) setResult({ key: requestKey, items });
       })
@@ -95,9 +98,14 @@ export default function CalendarPage({
       keyOf(month ? monthStart(direction) : shift(focus, direction * 7)),
     );
   const loaded = result?.key === requestKey;
+  const sellers = new Map<number, string>();
   const grouped = new Map<string, Visit[]>();
   if (loaded)
     for (const v of result.items) {
+      if (teamView) {
+        sellers.set(v.sellerId, v.sellerName || "Vendedor " + v.sellerId);
+        if (seller && seller !== String(v.sellerId)) continue;
+      }
       const key = toChileFormParts(v.startsAt).date;
       if (
         key < start ||
@@ -137,6 +145,22 @@ export default function CalendarPage({
           </button>
         </div>
         <div className="calendar-controls">
+          {teamView && (
+            <select
+              aria-label="Vendedor"
+              value={seller}
+              onChange={(e) => setSeller(e.target.value)}
+            >
+              <option value="">Todos los vendedores</option>
+              {Array.from(sellers)
+                .sort((a, b) => a[1].localeCompare(b[1], "es"))
+                .map(([id, name]) => (
+                  <option value={id} key={id}>
+                    {name}
+                  </option>
+                ))}
+            </select>
+          )}
           <select
             aria-label="Estado de la visita"
             value={filter}
@@ -176,10 +200,11 @@ export default function CalendarPage({
         </div>
       ) : (
         <p className="period-hint">
+          {teamView ? "Calendario del equipo. " : "Mis visitas. "}
           {grouped.size === 0
-            ? filter === "Todas"
+            ? filter === "Todas" && !seller
               ? "No hay visitas en este periodo. "
-              : "No hay visitas con este estado en el periodo. "
+              : "No hay visitas con estos filtros en el periodo. "
             : "Horarios de Santiago. "}
           {onNewVisit && "Usa + para programar una visita en la fecha elegida."}
         </p>
@@ -223,17 +248,35 @@ export default function CalendarPage({
                   const client =
                     v.client?.tradeName || v.client?.businessName || "Cliente";
                   const hour = toChileFormParts(v.startsAt).time;
+                  const owner = teamView
+                    ? sellers.get(v.sellerId)
+                    : v.isAttendee
+                      ? v.sellerName
+                      : undefined;
+                  const description = [
+                    client,
+                    v.isAttendee && "Asistente",
+                    owner,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <button
                       key={v.id}
                       className="period-event"
                       data-state={state}
                       title={
-                        hour + " · " + client + " · " + label + " — " + hint
+                        hour +
+                        " · " +
+                        description +
+                        " · " +
+                        label +
+                        " — " +
+                        hint
                       }
                       aria-label={
                         "Abrir visita de " +
-                        client +
+                        description +
                         ", " +
                         name +
                         " a las " +
@@ -248,7 +291,11 @@ export default function CalendarPage({
                       onDoubleClick={(e) => e.stopPropagation()}
                     >
                       <time>{hour}</time>
-                      <b>{client}</b>
+                      <b>
+                        {v.isAttendee && <small>Asistente · </small>}
+                        <span className="visit-client">{client}</span>
+                        {owner && <small> · {owner}</small>}
+                      </b>
                       <span>{label}</span>
                     </button>
                   );

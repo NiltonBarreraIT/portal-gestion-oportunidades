@@ -91,7 +91,7 @@
   font-size: 13px;
   padding: 8px;
 }
-.period-event span {
+.period-event > span {
   font-size: 12px;
 }
 .period-event[data-state="Approved"],
@@ -131,7 +131,7 @@
     font-size: 15px;
     padding: 10px;
   }
-  .period-event span {
+  .period-event > span {
     grid-column: 2;
     font-size: 14px;
   }
@@ -222,7 +222,7 @@
     align-items: center;
   }
   .day-visits b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .day-visits span { display: none; }
+  .day-visits .period-event > span { display: none; }
   .period-day[data-count="3"] .day-visits { display: none; }
   .period-day[data-count="3"] .day-summary { display: block; }
   @container (height < 86px) {
@@ -236,6 +236,6 @@
   }
   @container (height >= 112px) {
     .day-visits .period-event { height: 38px; row-gap: 0; }
-    .day-visits span { display: block; grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .day-visits .period-event > span { display: block; grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   }
 }

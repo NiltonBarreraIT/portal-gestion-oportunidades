@@ -60,3 +60,36 @@ test("una falla de carga no se presenta como una bandeja sin aprobaciones", asyn
   await userEvent.click(screen.getByText("Reintentar"));
   expect(await screen.findByText(/No quedan visitas/)).toBeVisible();
 });
+
+test("el calendario de equipo filtra por vendedor y permite volver a ver todas las visitas", async () => {
+  vi.spyOn(visitApi, "list").mockResolvedValue([
+    { ...visit, sellerId: 1, sellerName: "Ana" },
+    { ...visit, id: 8, sellerId: 2, sellerName: "Luis" },
+  ]);
+  render(<CalendarPage teamView onOpenVisit={vi.fn()} />);
+  expect(
+    await screen.findByRole("button", { name: /Visita nocturna · Ana/ }),
+  ).toBeVisible();
+  const filter = screen.getByLabelText("Vendedor");
+  await userEvent.selectOptions(filter, "2");
+  expect(
+    screen.queryByRole("button", { name: /Visita nocturna · Ana/ }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /Visita nocturna · Luis/ }),
+  ).toBeVisible();
+  await userEvent.selectOptions(filter, "");
+  expect(
+    screen.getByRole("button", { name: /Visita nocturna · Ana/ }),
+  ).toBeVisible();
+});
+
+test("el calendario personal identifica las visitas en las que participa como asistente", async () => {
+  const invited = { ...visit, isAttendee: true, sellerName: "Ana" };
+  vi.spyOn(visitApi, "list").mockResolvedValue([invited]);
+  const open = vi.fn();
+  render(<CalendarPage onOpenVisit={open} />);
+  await userEvent.click(await screen.findByRole("button", { name: /Asistente · Ana/ }));
+  expect(open).toHaveBeenCalledWith(invited);
+  expect(screen.queryByLabelText("Vendedor")).toBeNull();
+});

@@ -10,6 +10,45 @@ namespace PortalOportunidades.Api.Tests;
 public sealed class VisitAccessTests
 {
     [Fact]
+    public async Task Calendar_shows_only_assigned_visits_to_seller_and_all_to_admin()
+    {
+        await using var factory = new ApiFactory();
+        var ids = await SeedVisits(factory);
+        var seller = AsRole(factory, "Seller");
+        var admin = AsRole(factory, "Administrator");
+        var own = await seller.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/visitas?calendar=true");
+        Assert.Equal(ids.Own, Assert.Single(own.EnumerateArray()).GetProperty("id").GetInt64());
+        var all = await admin.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/visitas?calendar=true");
+        Assert.Equal(2, all.GetArrayLength());
+        var other = all.EnumerateArray().Single(v => v.GetProperty("id").GetInt64() == ids.Other);
+        Assert.Equal("Otra vendedora", other.GetProperty("sellerName").GetString());
+    }
+
+    [Fact]
+    public async Task Calendar_includes_visits_where_seller_is_an_attendee()
+    {
+        await using var factory = new ApiFactory();
+        var ids = await SeedVisits(factory);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Visits.Single(v => v.Id == ids.Other).Attendees.Add(new VisitAttendee {
+            AddedById = 7,
+            DirectoryUser = new DirectoryUser {
+                ExternalId = 200, AppUserId = 1, DisplayName = "Asistente", Email = "asistente@example.test"
+            }
+        });
+        await db.SaveChangesAsync();
+        var seller = AsRole(factory, "Seller");
+        var calendar = await seller.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/visitas?calendar=true");
+        Assert.Equal(2, calendar.GetArrayLength());
+        Assert.False(calendar.EnumerateArray().Single(v => v.GetProperty("id").GetInt64() == ids.Own)
+            .GetProperty("isAttendee").GetBoolean());
+        var invited = calendar.EnumerateArray().Single(v => v.GetProperty("id").GetInt64() == ids.Other);
+        Assert.True(invited.GetProperty("isAttendee").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await seller.GetAsync($"/api/visitas/{ids.Other}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Seller_lists_only_own_visits()
     {
         await using var factory = new ApiFactory();

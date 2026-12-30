@@ -352,6 +352,7 @@ function Workspace() {
           />
         ) : active === "Calendario" ? (
           <CalendarPage
+            teamView={role !== "Seller"}
             key={role}
             refresh={calendarVersion}
             onNewVisit={

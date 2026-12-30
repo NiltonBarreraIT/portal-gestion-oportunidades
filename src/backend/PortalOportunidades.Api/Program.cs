@@ -327,10 +327,23 @@ clients.MapDelete("/{clientId:long}/contactos/{id:long}", async (long clientId, 
 }).AllowRoles(Seller, CommercialManager, Administrator);
 
 var visits = secured.MapGroup("/visitas").AllowRoles(Seller, CommercialManager, Administrator, Board);
-visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status) => {
+visits.MapGet("/", async (HttpContext http, AppDbContext db, VisitStatus? status, bool? calendar) => {
     var actor = http.Actor();
     var query=db.Visits.AsNoTracking().ScopeToActor(actor).Include(v=>v.PlanLinks).Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Tasks).Include(x=>x.Attendees).AsQueryable();
     if(status.HasValue)query=query.Where(x=>x.Status==status.Value);
+    if (calendar == true)
+    {
+        var entries = await query.OrderBy(v => v.StartsAt).ThenBy(v => v.Id)
+            .Select(v => new {
+                v.Id, v.Status, v.StartsAt, v.EndsAt, v.ClientId, v.ContactId,
+                v.Location, v.Objective, v.PlannedActivities, v.SellerId,
+                Client = new { v.Client!.Id, v.Client.BusinessName, v.Client.TradeName },
+                IsAttendee = actor.Role == Seller && v.SellerId != actor.Id,
+                SellerName = db.Users.Where(u => u.Id == v.SellerId)
+                    .Select(u => u.DisplayName).FirstOrDefault()
+            }).ToListAsync(http.RequestAborted);
+        return Results.Ok(entries);
+    }
     return Results.Ok(await query.OrderBy(x=>x.StartsAt).ToListAsync());
 });
 visits.MapGet("/acciones",async(long clientId,long? sellerId,HttpContext http,AppDbContext db)=>{
