@@ -104,7 +104,7 @@ public class VisitActionTests
         seller.DefaultRequestHeaders.Add("Idempotency-Key", "close-multiple-plans");
         (await seller.PostAsJsonAsync(reviewedPath + "/cerrar", new {
             summary = "Informe", activitiesPerformed = "Mapeo",
-            resolutions = new[] { new { taskId = additional.GetProperty("id").GetInt64(), version = additional.GetProperty("version").GetInt64(), status = "Completed" } },
+            resolutions = new[] { new { taskId = additional.GetProperty("id").GetInt64(), version = additional.GetProperty("version").GetInt64(), status = "Completed", justification = "Trabajo confirmado", evidenceNotApplicable = true } },
             actionResults = new[] { id, otherId }.Select(assignmentId => new { assignmentId, progress = 0, comment = "Pendiente de información" })
         })).EnsureSuccessStatusCode();
         var closedReview = await ReadReviewedVisit(withAdditionalPlan: true);

@@ -94,6 +94,7 @@ test("precarga el informe y guía la resolución obligatoria", async () => {
     "2099-12-20",
   );
   await user.type(screen.getByLabelText("Hora (24 h)"), "1000");
+  await user.click(screen.getByLabelText("Evidencia no aplica para Revisar equipo"));
   expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
 });
 
@@ -115,6 +116,9 @@ test("evita doble envío y conserva los datos cuando falla", async () => {
     screen.getByLabelText("Resolución de Revisar equipo"),
     "Completed",
   );
+  await user.type(screen.getByLabelText("Resultado de Revisar equipo"), "Equipo revisado");
+  expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
+  await user.click(screen.getByLabelText("Evidencia no aplica para Revisar equipo"));
   await user.click(screen.getByRole("button", { name: "Continuar" }));
   await user.click(screen.getByRole("checkbox"));
   const submit = screen.getByRole("button", {
@@ -190,6 +194,7 @@ test("reprograma en hora de Santiago y al fallar la recarga no vuelve a cerrar",
   const date = screen.getByLabelText("Nueva fecha de Revisar equipo");
   await user.type(date, "2020-07-21");
   await user.type(screen.getByLabelText("Hora (24 h)"), "1000");
+  await user.click(screen.getByLabelText("Evidencia no aplica para Revisar equipo"));
   expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
   await user.clear(date);
   await user.type(date, "2099-07-21");
@@ -208,4 +213,23 @@ test("reprograma en hora de Santiago y al fallar la recarga no vuelve a cerrar",
   );
   expect(close).toHaveBeenCalledTimes(1);
   expect(onClosed).toHaveBeenCalledOnce();
+});
+
+test("subir evidencia la vincula a la tarea y la muestra antes de cerrar", async () => {
+  const upload = vi.spyOn(visitApi, "uploadAttachment").mockResolvedValue({
+    id: 31, originalName: "Minuta.pdf", contentType: "application/pdf",
+    sizeBytes: 100, createdAt: "2026-12-11T12:00:00Z",
+    uploadedBy: detail.seller,
+  });
+  const user = userEvent.setup();
+  render(<VisitClosurePanel detail={detail} onClosed={vi.fn()} onCancel={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
+  await user.selectOptions(screen.getByLabelText("Resolución de Revisar equipo"), "Completed");
+  await user.type(screen.getByLabelText("Resultado de Revisar equipo"), "Revisión validada");
+  const file = new File(["%PDF-"], "Minuta.pdf", { type: "application/pdf" });
+  await user.upload(screen.getByLabelText("Subir evidencia para Revisar equipo"), file);
+  expect(upload).toHaveBeenCalledWith(detail.id, file, "");
+  expect(screen.getByLabelText("Evidencia de Revisar equipo")).toHaveValue("31");
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
+  expect(screen.getByText("Evidencia: Minuta.pdf")).toBeVisible();
 });

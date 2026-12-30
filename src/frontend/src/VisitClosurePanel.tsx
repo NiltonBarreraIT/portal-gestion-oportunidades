@@ -1,3 +1,4 @@
+import type { VisitAttachment } from "./api";
 import { DateTime24 } from "./Time24";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,10 +21,12 @@ type Choice = keyof typeof labels;
 type Draft = {
   status: Choice | "";
   reason: string;
+  evidenceId: number | null;
+  evidenceNotApplicable: boolean;
   title: string;
   when: string;
 };
-const blank: Draft = { status: "", reason: "", title: "", when: "" };
+const blank: Draft = { status: "", reason: "", evidenceId: null, evidenceNotApplicable: false, title: "", when: "" };
 const fields = [
   [
     "summary",
@@ -55,8 +58,9 @@ function dueAt(when: string) {
 }
 function missing(item: Draft, now: number) {
   if (!item.status) return "Elige el resultado de esta tarea.";
-  if (item.status === "Completed") return "";
-  if (!item.reason.trim()) return "Explica el motivo para continuar.";
+
+  if (!item.reason.trim()) return "Describe el resultado o el motivo.";
+  if (!item.evidenceId && !item.evidenceNotApplicable) return "Vincula una evidencia o marca No aplica.";
   if (item.status === "Replaced" && !item.title.trim())
     return "Escribe la nueva tarea.";
   if (item.status === "Rescheduled") {
@@ -74,6 +78,7 @@ type Props = {
   onCancel: () => void;
   onBusy?: (busy: boolean) => void;
   onDirty?: () => void;
+  onEvidenceUploaded?: (file: VisitAttachment) => void;
 };
 export default function VisitClosurePanel({
   detail,
@@ -82,7 +87,28 @@ export default function VisitClosurePanel({
   onCancel,
   onBusy,
   onDirty,
+  onEvidenceUploaded,
 }: Props) {
+  const [files, setFiles] = useState(detail.attachments);
+  const [uploading, setUploading] = useState<number>();
+  const [uploadError, setUploadError] = useState("");
+  async function upload(taskId: number, file: File) {
+    setUploading(taskId);
+    setUploadError("");
+    onBusy?.(true);
+    try {
+      const saved = await visitApi.uploadAttachment(detail.id, file, "");
+      setFiles(current => [...current, saved]);
+      onEvidenceUploaded?.(saved);
+      update(taskId, { evidenceId: saved.id, evidenceNotApplicable: false });
+      onDirty?.();
+    } catch (error) {
+      setUploadError(apiErrorMessage(error));
+    } finally {
+      setUploading(undefined);
+      onBusy?.(false);
+    }
+  }
   const [step, setStep] = useState(0);
   const pending=(detail.planActions??[]).filter(a=>a.progress<100 && a.state!=="cancelled");
   const [outcomes,setOutcomes]=useState(()=>Object.fromEntries(pending.map(a=>[a.assignmentId,{
@@ -165,8 +191,9 @@ export default function VisitClosurePanel({
           taskId: task.id,
           version: task.version,
           status: item.status,
-          justification:
-            item.status === "Completed" ? null : item.reason.trim(),
+          justification: item.reason.trim(),
+          evidenceId: item.evidenceId,
+          evidenceNotApplicable: item.evidenceNotApplicable,
           followUpDueAt:
             item.status === "Rescheduled" ? dueAt(item.when) : null,
           followUpTitle: item.status === "Replaced" ? item.title.trim() : null,
@@ -285,20 +312,28 @@ export default function VisitClosurePanel({
               <label>Comentario de {a.title}
                 <textarea maxLength={3000} value={item.comment} onChange={e=>updateResult({comment:e.target.value})}/>
               </label>
-              {!!detail.attachments.length&&<label>Evidencia de la visita (opcional)
+              {!!files.length&&<label>Evidencia de la visita (opcional)
                 <select value={item.attachment} onChange={e=>updateResult({attachment:e.target.value})}>
                   <option value="">Sin evidencia vinculada</option>
-                  {detail.attachments.map(file=><option key={file.id} value={file.id}>{file.originalName}</option>)}
+                  {files.map(file=><option key={file.id} value={file.id}>{file.originalName}</option>)}
                 </select>
               </label>}
             </article>
           })}
           {!detail.tasks.length&&!pending.length&&<p>Esta visita no tiene acciones pendientes. Continúa para revisar el informe.</p>}
-          {detail.tasks.map((task) => {
+          {detail.tasks.map((task, index) => {
             const item = drafts[task.id];
             return (
               <article key={task.id}>
-                <strong>{task.title}</strong>
+                <details name="closure-task" open={index === 0}>
+                  <summary>
+                    <strong>{task.title}</strong>
+                    <span>{item.status ? labels[item.status] : "Sin resultado"} · {
+                      item.evidenceNotApplicable ? "Evidencia no aplica" :
+                        item.evidenceId ? "Evidencia vinculada" : "Sin evidencia"
+                    }</span>
+                  </summary>
+                  <div className="closure-task-fields">
                 <label>
                   Resultado
                   <select
@@ -306,7 +341,7 @@ export default function VisitClosurePanel({
                     value={item.status}
                     onChange={(e) =>
                       update(task.id, {
-                        ...blank,
+                        title: "", when: "",
                         status: e.target.value as Choice,
                       })
                     }
@@ -321,11 +356,11 @@ export default function VisitClosurePanel({
                     ))}
                   </select>
                 </label>
-                {item.status && item.status !== "Completed" && (
+                {item.status && (
                   <label>
-                    Motivo
+                    {item.status === "Completed" ? "¿Qué se logró?" : "Motivo"}
                     <textarea
-                      aria-label={"Justificación de " + task.title}
+                      aria-label={(item.status === "Completed" ? "Resultado de " : "Justificación de ") + task.title}
                       maxLength={2000}
                       value={item.reason}
                       onChange={(e) =>
@@ -354,7 +389,44 @@ export default function VisitClosurePanel({
                     onValue={(when) => update(task.id, { when })}
                   />
                 )}
+                {item.status && (
+                  <fieldset className="task-evidence" disabled={uploading != null}>
+                    <legend>Evidencia</legend>
+                    <label className="task-evidence-exempt">
+                      <input type="checkbox" checked={item.evidenceNotApplicable}
+                        aria-label={"Evidencia no aplica para " + task.title}
+                        onChange={e => update(task.id, { evidenceNotApplicable: e.target.checked, evidenceId: null })} />
+                      No aplica
+                    </label>
+                    {!item.evidenceNotApplicable && (
+                      <div className="task-evidence-controls">
+                        <label>
+                          Vincular archivo
+                          <select aria-label={"Evidencia de " + task.title} value={item.evidenceId ?? ""}
+                            onChange={e => update(task.id, { evidenceId: Number(e.target.value) || null })}>
+                            <option value="">Selecciona una evidencia</option>
+                            {files.map(file => <option key={file.id} value={file.id}>{file.originalName}</option>)}
+                          </select>
+                        </label>
+                        {detail.capabilities.canUploadAttachment && (
+                          <label>
+                            Subir archivo
+                            <input type="file" accept="image/jpeg,image/png,application/pdf"
+                              aria-label={"Subir evidencia para " + task.title}
+                              onChange={e => {
+                                const file = e.currentTarget.files?.[0];
+                                e.currentTarget.value = "";
+                                if (file) void upload(task.id, file);
+                              }} />
+                          </label>
+                        )}
+                      </div>
+                    )}
+                  </fieldset>
+                )}
                 {missing(item, now) && <small>{missing(item, now)}</small>}
+                  </div>
+                </details>
               </article>
             );
           })}
@@ -377,7 +449,7 @@ export default function VisitClosurePanel({
             {actionResults.map((r,index)=><div key={r.assignmentId}>
               <dt>{pending[index].title}</dt>
               <dd>{r.progress?r.progress+" %":"Pendiente"} · {r.comment}
-                {r.attachmentId&&" · "+detail.attachments.find(file=>file.id===r.attachmentId)?.originalName}</dd>
+                {r.attachmentId&&" · "+files.find(file=>file.id===r.attachmentId)?.originalName}</dd>
             </div>)}
             {detail.tasks.map((task) => {
               const item = drafts[task.id];
@@ -387,6 +459,8 @@ export default function VisitClosurePanel({
                   <dd>
                     {item.status && labels[item.status]}
                     {item.reason && " · " + item.reason}
+                    {item.evidenceNotApplicable && <div>Evidencia: no aplica</div>}
+                    {item.evidenceId && <div>Evidencia: {files.find(file => file.id === item.evidenceId)?.originalName}</div>}
                     {item.title && " · " + item.title}
                     {item.when &&
                       " · " + item.when.replace("T", " ") + " (Santiago)"}
@@ -407,6 +481,8 @@ export default function VisitClosurePanel({
           </label>
         </div>
       )}
+      {uploading != null && <p role="status">Subiendo evidencia…</p>}
+      {uploadError && <p role="alert">{uploadError}</p>}
       {error && (
         <div className="form-error" role="alert">
           {error}
@@ -416,7 +492,7 @@ export default function VisitClosurePanel({
         {!closed && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || uploading != null}
             onClick={step ? () => changeStep(step - 1) : onCancel}
           >
             {step ? "Atrás" : "Volver al detalle"}
@@ -427,7 +503,7 @@ export default function VisitClosurePanel({
             key="next"
             type="button"
             className="primary"
-            disabled={step === 0 ? !validReport : !ready}
+            disabled={uploading != null || (step === 0 ? !validReport : !ready)}
             onClick={() => changeStep(step + 1)}
           >
             Continuar

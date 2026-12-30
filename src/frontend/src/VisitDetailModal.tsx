@@ -1126,6 +1126,9 @@ export default function VisitDetailModal({
                   initialReport={report}
                   onBusy={value=>{closureBusy.current=value}}
                   onDirty={()=>{closureDirty.current=true}}
+                  onEvidenceUploaded={file => setDetail(current => current && ({
+                    ...current, attachments: [...current.attachments, file],
+                  }))}
                   onCancel={leaveClosure}
                   onClosed={(value) => {
                     setDetail(value);
@@ -1501,7 +1504,10 @@ export default function VisitDetailModal({
                                   ))}
                                 </div>
                               ) : null}
-                              {task.comments.length > 0 && (
+                              {task.resolutionNote && <p>{task.resolutionNote}</p>}
+                            {task.evidenceNotApplicable && <small>Evidencia: no aplica</small>}
+                            {task.evidenceId && <small>Evidencia: {detail.attachments.find(file => file.id === task.evidenceId)?.originalName}</small>}
+                            {task.comments.length > 0 && (
                                 <ul className="comment-stream">
                                   {task.comments.map((comment) => (
                                     <li key={comment.id}>

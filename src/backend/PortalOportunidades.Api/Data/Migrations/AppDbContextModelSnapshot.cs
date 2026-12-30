@@ -1334,6 +1334,12 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("EvidenceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("EvidenceNotApplicable")
+                        .HasColumnType("boolean");
+
                     b.Property<long?>("FollowUpTaskId")
                         .HasColumnType("bigint");
 
@@ -1369,6 +1375,8 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AssigneeId");
+
+                    b.HasIndex("EvidenceId");
 
                     b.HasIndex("FollowUpTaskId");
 
@@ -1799,6 +1807,11 @@ namespace PortalOportunidades.Api.Data.Migrations
 
             modelBuilder.Entity("PortalOportunidades.Api.Domain.VisitTask", b =>
                 {
+                    b.HasOne("PortalOportunidades.Api.Domain.VisitAttachment", null)
+                        .WithMany()
+                        .HasForeignKey("EvidenceId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("PortalOportunidades.Api.Domain.VisitTask", "FollowUpTask")
                         .WithMany()
                         .HasForeignKey("FollowUpTaskId")

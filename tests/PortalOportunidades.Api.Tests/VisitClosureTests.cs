@@ -47,6 +47,8 @@ public sealed class VisitClosureTests
         var rescheduled = visit.Tasks.Single(x => x.Id == seeded.RescheduledTaskId);
         Assert.Equal(DomainTaskStatus.Rescheduled, rescheduled.Status);
         Assert.Equal("Cliente solicitó nueva fecha", rescheduled.ResolutionNote);
+        Assert.True(rescheduled.EvidenceNotApplicable);
+        Assert.Equal(seeded.EvidenceId, visit.Tasks.Single(x => x.Id == seeded.CompletedTaskId).EvidenceId);
         Assert.NotNull(rescheduled.ResolvedAt);
         Assert.Equal(1, rescheduled.ResolvedById);
         Assert.NotNull(rescheduled.FollowUpTaskId);
@@ -61,6 +63,23 @@ public sealed class VisitClosureTests
         Assert.Single(db.AuditLogs.Where(x => x.VisitId == seeded.VisitId && x.Action == "visit.closed"));
         Assert.Single(db.Notifications.Where(x => x.RecipientRole == "CommercialManager" && x.Type == "visit.closed"));
         Assert.Single(db.EmailOutbox.Where(x => x.RecipientRole == "CommercialManager" && x.Subject == "Visita cerrada"));
+    }
+
+    [Fact]
+    public async Task Closure_requires_evidence_or_explicit_exemption_and_rejects_foreign_evidence()
+    {
+        await using var factory = new ApiFactory();
+        var seeded = await Seed(factory);
+        var other = await Seed(factory);
+        var request = Request(seeded);
+        foreach (var evidenceId in new long?[] { null, other.EvidenceId })
+        {
+            var invalid = request with { Resolutions = [request.Resolutions[0] with { EvidenceId = evidenceId }, request.Resolutions[1]] };
+            var response = await As(factory, "Seller", $"evidence-{evidenceId}")
+                .PostAsJsonAsync($"/api/visitas/{seeded.VisitId}/cerrar", invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("evidenceId", await response.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]
@@ -291,8 +310,8 @@ public sealed class VisitClosureTests
     private static ClosePayload Request(Seeded seeded) => new(
         "Resultado confirmado", "Reunión y levantamiento", "Renovar equipo", "Enviar propuesta", "Cotizar", "Sin novedades",
         [
-            new(seeded.CompletedTaskId, 0, "Completed", null, null, null),
-            new(seeded.RescheduledTaskId, 0, "Rescheduled", "Cliente solicitó nueva fecha", "Retomar levantamiento", DateTimeOffset.UtcNow.AddDays(2))
+            new(seeded.CompletedTaskId, 0, "Completed", "Resultado confirmado", null, null, EvidenceId: seeded.EvidenceId),
+            new(seeded.RescheduledTaskId, 0, "Rescheduled", "Cliente solicitó nueva fecha", "Retomar levantamiento", DateTimeOffset.UtcNow.AddDays(2), EvidenceNotApplicable: true)
         ],
         [new("Enviar minuta", DateTimeOffset.UtcNow.AddDays(1))]);
 
@@ -303,12 +322,15 @@ public sealed class VisitClosureTests
         var visit = new Visit { ClientId=1, SellerId=1, StartsAt=DateTimeOffset.UtcNow.AddHours(-2), EndsAt=DateTimeOffset.UtcNow.AddHours(-1), Location="Cliente", Objective="Revisión", PlannedActivities="Levantamiento", Status=VisitStatus.ReportPending };
         visit.Tasks.Add(new VisitTask { Title="Cumplida", AssigneeId=1, CreatedById=1, Status=DomainTaskStatus.Completed });
         visit.Tasks.Add(new VisitTask { Title="Reprogramar", AssigneeId=1, CreatedById=1, Status=DomainTaskStatus.InProgress });
-        db.Visits.Add(visit); await db.SaveChangesAsync();
-        return new(visit.Id, visit.Tasks[0].Id, visit.Tasks[1].Id);
+        var evidence = new VisitAttachment { Visit = visit, UploadedById = 1, OriginalName = "Minuta.pdf",
+            StoredName = Guid.NewGuid() + ".pdf", ContentType = "application/pdf", Sha256 = new string('0', 64), SizeBytes = 10 };
+        db.VisitAttachments.Add(evidence);
+        await db.SaveChangesAsync();
+        return new(visit.Id, visit.Tasks[0].Id, visit.Tasks[1].Id, evidence.Id);
     }
 
-    private sealed record Seeded(long VisitId, long CompletedTaskId, long RescheduledTaskId);
-    private sealed record ResolutionPayload(long TaskId, long Version, string Status, string? Justification, string? FollowUpTitle, DateTimeOffset? FollowUpDueAt);
+    private sealed record Seeded(long VisitId, long CompletedTaskId, long RescheduledTaskId, long EvidenceId);
+    private sealed record ResolutionPayload(long TaskId, long Version, string Status, string? Justification, string? FollowUpTitle, DateTimeOffset? FollowUpDueAt, long? EvidenceId = null, bool EvidenceNotApplicable = false);
     private sealed record NewTaskPayload(string Title, DateTimeOffset? DueAt);
     private sealed record ClosePayload(string Summary, string ActivitiesPerformed, string Needs, string Agreements, string NextSteps, string Observations, ResolutionPayload[] Resolutions, NewTaskPayload[] NewTasks);
     private sealed record CloseResponse(long VisitId, string Status, DateTimeOffset ClosedAt);

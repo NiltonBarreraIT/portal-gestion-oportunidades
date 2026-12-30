@@ -31,7 +31,7 @@ export async function buildVisitReportPdf(detail:VisitDetail,loadAttachment?:(id
  }
  section('Resolución de tareas');
  if(!detail.tasks.length)write('No se registraron tareas.');
- for(const task of detail.tasks){ensure(18);write(task.title,11,true);write(`Resultado: ${resolutionLabel[String(task.status)]||String(task.status)}`,10,false,3);if(task.resolutionNote)write(`Justificación: ${task.resolutionNote}`,10,false,3);if(task.followUpTask)write(`Seguimiento: ${task.followUpTask.title}${task.followUpTask.dueAt?` · ${chileDate.format(new Date(task.followUpTask.dueAt))}`:''}`,10,false,3)}
+ for(const task of detail.tasks){ensure(18);write(task.title,11,true);write(`Resultado: ${resolutionLabel[String(task.status)]||String(task.status)}`,10,false,3);if(task.resolutionNote)write(`Nota del resultado: ${task.resolutionNote}`,10,false,3);if(task.evidenceNotApplicable)write("Evidencia: no aplica",10,false,3);const evidence=detail.attachments.find(file=>file.id===task.evidenceId);if(evidence)write("Evidencia: "+evidence.originalName,10,false,3);if(task.followUpTask)write(`Seguimiento: ${task.followUpTask.title}${task.followUpTask.dueAt?` · ${chileDate.format(new Date(task.followUpTask.dueAt))}`:''}`,10,false,3)}
  section('Evidencias y documentos');
  if(!detail.attachments.length)write('No se adjuntaron evidencias.');
  for(const item of detail.attachments)write(`${item.originalName} · ${item.contentType} · ${item.uploadedBy.displayName}${item.description?` · ${item.description}`:''}`)

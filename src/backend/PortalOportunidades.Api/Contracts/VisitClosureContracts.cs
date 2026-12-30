@@ -6,7 +6,7 @@ public sealed record TaskResolutionRequest(
     string Status,
     string? Justification,
     string? FollowUpTitle,
-    DateTimeOffset? FollowUpDueAt);
+    DateTimeOffset? FollowUpDueAt, long? EvidenceId = null, bool EvidenceNotApplicable = false);
 
 public sealed record ClosureTaskRequest(string Title, DateTimeOffset? DueAt);
 

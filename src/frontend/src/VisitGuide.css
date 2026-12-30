@@ -321,3 +321,23 @@
   .visit-detail-modal .attachment-actions { grid-column: 1 / -1; }
   .visit-detail-modal .visit-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.closure-task-list details > summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.closure-task-list details > summary span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.closure-task-fields { display: grid; gap: 10px; margin-top: 12px; }
+.closure-task-list .task-evidence { min-width: 0; border: 1px solid var(--line); padding: 8px 10px; }
+.closure-task-list .task-evidence-exempt { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.closure-task-list .task-evidence-exempt input { width: 16px; height: 16px; accent-color: var(--green); }
+.task-evidence-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.task-evidence-controls :is(label, input, select) { min-width: 0; max-width: 100%; }
+@media (max-width: 600px) {
+  .task-evidence-controls { grid-template-columns: minmax(0, 1fr); }
+}

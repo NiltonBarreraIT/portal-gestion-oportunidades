@@ -48,7 +48,7 @@ public sealed class VisitClosureService(AppDbContext db, IdempotencyService idem
 
     private async Task<IdempotentResource<CloseVisitResponse>> CloseOnceAsync(long visitId, CloseVisitRequest request, CurrentActor actor, CancellationToken token)
     {
-        var visit = await db.Visits.Include(x => x.Report).Include(x => x.Tasks).SingleOrDefaultAsync(x => x.Id == visitId, token);
+        var visit = await db.Visits.Include(x => x.Report).Include(x => x.Tasks).Include(x => x.Attachments).SingleOrDefaultAsync(x => x.Id == visitId, token);
         if (visit is null || visit.SellerId != actor.Id) throw new ClosureRejectedException(ClosureError.NotFound);
         if (visit.Status != VisitStatus.ReportPending) throw new ClosureRejectedException(ClosureError.InvalidState);
         var now = DateTimeOffset.UtcNow;
@@ -66,6 +66,8 @@ public sealed class VisitClosureService(AppDbContext db, IdempotencyService idem
             var target = Enum.Parse<TaskStatus>(resolution.Status, true);
             task.Status = target;
             task.ResolutionNote = CleanNullable(resolution.Justification);
+            task.EvidenceId = resolution.EvidenceId;
+            task.EvidenceNotApplicable = resolution.EvidenceNotApplicable;
             task.ResolvedAt = now;
             task.ResolvedById = actor.Id;
             task.Version++;
@@ -129,10 +131,13 @@ public sealed class VisitClosureService(AppDbContext db, IdempotencyService idem
                 errors[$"resolutions.{item.TaskId}.status"] = ["Selecciona una resolución válida."];
                 continue;
             }
-            if (status != TaskStatus.Completed && string.IsNullOrWhiteSpace(item.Justification))
+            if (string.IsNullOrWhiteSpace(item.Justification))
                 errors[$"resolutions.{item.TaskId}.justification"] = ["La justificación es obligatoria."];
             else if (item.Justification?.Length > 2000)
                 errors[$"resolutions.{item.TaskId}.justification"] = ["La justificación no puede superar 2000 caracteres."];
+            if (item.EvidenceNotApplicable ? item.EvidenceId.HasValue :
+                !visit.Attachments.Any(file => file.Id == item.EvidenceId))
+                errors[$"resolutions.{item.TaskId}.evidenceId"] = ["Vincula una evidencia de esta visita o marca No aplica."];
             if (status == TaskStatus.Rescheduled && (item.FollowUpDueAt is null || item.FollowUpDueAt <= now))
                 errors[$"resolutions.{item.TaskId}.followUpDueAt"] = ["Selecciona una fecha futura para la tarea reprogramada."];
             if (status == TaskStatus.Replaced && string.IsNullOrWhiteSpace(item.FollowUpTitle))
