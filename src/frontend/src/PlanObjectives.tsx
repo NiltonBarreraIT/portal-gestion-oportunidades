@@ -10,34 +10,43 @@ const deadline = new Intl.DateTimeFormat("es-CL", {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
 
-function ObjectiveTable({ data }: { data: Pick<UserPlanObjectives, "strategies" | "metrics" | "expectations"> }) {
+function ObjectivePanels({ data }: { data: Pick<UserPlanObjectives, "strategies" | "metrics" | "expectations"> }) {
   const defined = data.expectations ?? [];
-  const objectives = defined.length ? defined : lines(data.strategies).map(objective => ({ ...blankObjective(), objective }));
+  const strategies = lines(data.strategies);
   const metrics = lines(data.metrics);
+  const objectives = defined.length ? defined.map(row => row.objective) : strategies;
+  const measured = defined.filter(row => row.indicator || row.target || row.due);
+
   return <>
-    {objectives.length ? (
-      <div className="plan-objectives-scroll" tabIndex={0} aria-label="Objetivos y plazos">
-        <table className="objective-expectations">
-          <thead><tr>
-            <th scope="col">Objetivo</th><th scope="col">Cómo se mide</th>
-            <th scope="col">Meta</th><th scope="col">Plazo</th>
-          </tr></thead>
-          <tbody>{objectives.map(({ objective, indicator, target, due }, index) => (
-            <tr key={index}>
-              <th scope="row">{objective}</th>
-              <td>{indicator || "Por definir"}</td>
-              <td>{target || "Por definir"}</td>
-              <td>{due ? <time dateTime={due}>{deadline.format(new Date(due + "T00:00:00Z"))}</time> : "Por definir"}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    ) : <p>Aún no tienes objetivos registrados.</p>}
-    {(metrics.length > 0 || (defined.length > 0 && lines(data.strategies).length > 0)) && (
-      <details className="objective-reference" open={!defined.length}>
-        <summary>{defined.length ? "Estrategias y métricas de referencia" : "Métricas aún sin asociar a un objetivo"}</summary>
-        {defined.length > 0 && lines(data.strategies).length > 0 &&
-          <ul>{lines(data.strategies).map((item, index) => <li key={index}>{item}</li>)}</ul>}
+    <div className="personal-objectives-grid">
+      <section>
+        <h3>Estrategias clave y objetivos</h3>
+        {objectives.length
+          ? <ol>{objectives.map((objective, index) => <li key={index}>{objective}</li>)}</ol>
+          : <p>Aún no tienes objetivos registrados.</p>}
+      </section>
+      <section>
+        <h3>Cómo se medirá mi desempeño</h3>
+        {defined.length ? (
+          measured.length ? <ul>{measured.map((row, index) => (
+            <li key={index}>
+              <strong>{row.objective}</strong>
+              {row.indicator && <div>{row.indicator}</div>}
+              {(row.target || row.due) && <small>
+                {row.target && <span>Meta: {row.target}</span>}
+                {row.due && <span>Plazo: <time dateTime={row.due}>{deadline.format(new Date(row.due + "T00:00:00Z"))}</time></span>}
+              </small>}
+            </li>
+          ))}</ul> : <p>Aún no se han definido indicadores, metas ni plazos.</p>
+        ) : metrics.length
+          ? <ul>{metrics.map((metric, index) => <li key={index}>{metric}</li>)}</ul>
+          : <p>Aún no tienes métricas registradas.</p>}
+      </section>
+    </div>
+    {defined.length > 0 && (strategies.length > 0 || metrics.length > 0) && (
+      <details className="objective-reference">
+        <summary>Estrategias y métricas de referencia</summary>
+        {strategies.length > 0 && <ul>{strategies.map((item, index) => <li key={index}>{item}</li>)}</ul>}
         {metrics.length > 0 && <ul>{metrics.map((item, index) => <li key={index}>{item}</li>)}</ul>}
       </details>
     )}
@@ -54,10 +63,10 @@ export function PersonalObjectives() {
       .catch(failure=>{if(active)setError(apiErrorMessage(failure))});
     return ()=>{active=false};
   },[retry]);
-  return <article className="annual-objectives" aria-label="Expectativas del Directorio 2027">
-    <h2>Expectativas del Directorio {year}</h2>
+  return <article className="annual-objectives" aria-label={`Mis objetivos ${year}`}>
+    <h2>Mis objetivos {year}</h2>
     {error ? <p role="alert">{error} <button onClick={()=>{setError("");setRetry(n=>n+1)}}>Reintentar</button></p>
-      : data ? <ObjectiveTable data={data}/> : <p role="status">Cargando objetivos…</p>}
+      : data ? <ObjectivePanels data={data}/> : <p role="status">Cargando objetivos…</p>}
   </article>;
 }
 

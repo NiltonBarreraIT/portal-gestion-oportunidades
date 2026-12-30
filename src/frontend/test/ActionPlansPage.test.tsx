@@ -121,17 +121,16 @@ test("el vendedor ve la expectativa, la medición, la meta y el plazo definidos"
     }],
   });
   render(<ActionPlansPage personal />);
-  expect(await screen.findByRole("rowheader", { name: "Ejecutar calendario de visitas" })).toBeVisible();
-  expect(screen.getByRole("cell", { name: "Visitas realizadas versus calendario" })).toBeVisible();
-  expect(screen.getByRole("cell", { name: "10 visitas" })).toBeVisible();
-  expect(screen.getByRole("cell", { name: "31 mar 2027" })).toBeVisible();
+  expect(await screen.findByText("Visitas realizadas versus calendario")).toBeVisible();
+  expect(screen.getByText("Meta: 10 visitas")).toBeVisible();
+  expect(screen.getByText("31 mar 2027")).toBeVisible();
 });
 
 test("las métricas anteriores se conservan sin asignarlas por orden", async () => {
   vi.spyOn(planApi, "list").mockResolvedValue([]);
   vi.spyOn(planApi, "myObjectives").mockResolvedValue({ strategies: "Visitar clientes", metrics: "10 visitas" });
   render(<ActionPlansPage personal />);
-  expect(await screen.findByRole("rowheader", { name: "Visitar clientes" })).toBeVisible();
-  expect(screen.getAllByRole("cell", { name: "Por definir" })).toHaveLength(3);
+  expect(await screen.findByText("Visitar clientes")).toBeVisible();
+  expect(screen.queryByText("Por definir")).toBeNull();
   expect(screen.getByText("10 visitas")).toBeVisible();
 });

@@ -95,24 +95,29 @@
 @media(max-width:680px){.plan-horizon-row {grid-template-columns:1fr;gap:4px}}
 @media(max-width:680px){.plan-horizon-progress {grid-template-columns:1fr}}
 
-.objective-expectations {
-  width: 100%;
-  min-width: 580px;
+.personal-objectives-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
   margin-top: 14px;
-  border-collapse: collapse;
-  table-layout: fixed;
 }
-.objective-expectations :is(th, td) {
-  padding: 10px 12px;
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid var(--line);
+.personal-objectives-grid section {
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
 }
-.objective-expectations thead th { background: var(--ink); color: white; }
-.objective-expectations thead th:first-child { width: 35%; }
-.objective-expectations thead th:nth-child(2) { width: 33%; }
-.objective-expectations tbody tr:nth-child(even) { background: var(--surface-muted); }
-.objective-expectations tbody th { font-weight: 600; }
+.personal-objectives-grid h3 { color: var(--ink); font-size: 1rem; margin: 0; }
+.personal-objectives-grid :is(ol, ul) { padding-inline-start: 1.6em; margin: 10px 0 0; }
+.personal-objectives-grid li { padding-inline-start: 3px; line-height: 1.5; }
+.personal-objectives-grid li + li { margin-top: 5px; }
+.personal-objectives-grid li::marker { color: var(--green); }
+.personal-objectives-grid small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--muted);
+}
+.personal-objectives-grid p { margin: 8px 0 0; }
 .objective-reference, .objective-editor { margin-top: 12px; }
 .objective-reference summary, .objective-editor summary {
   color: var(--green);
