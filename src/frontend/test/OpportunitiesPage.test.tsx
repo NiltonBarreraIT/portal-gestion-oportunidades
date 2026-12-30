@@ -92,18 +92,28 @@ test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora
   vi.spyOn(clientApi, "list").mockResolvedValue([{
     id: 1, businessName: "Minera El Abra", taxId: "EXT-2", isActive: true, contacts: [],
   }]);
-  vi.spyOn(opportunityApi, "list").mockResolvedValue([{
+  const opportunity = {
     id: 7, visitId: 4, clientId: 1, clientName: "Minera El Abra",
     sellerId: 1, sellerName: "Vendedor", title: "Modernización de bombeo",
     description: "Revisión técnica", needs: "", priority: 1, stage: "Evaluation",
     nextAction: "Confirmar alcance con operaciones", followUpAt: "2027-01-15T13:00:00Z",
     version: 1, createdAt: "2026-12-12T12:00:00Z", updatedAt: "2026-12-12T12:00:00Z",
     attachments: [], stageHistory: [], quoteStatusHistory: [],
-  }]);
+  };
+  vi.spyOn(opportunityApi, "list").mockResolvedValue([
+    opportunity,
+    { ...opportunity, id: 8, title: "Oferta emitida", stage: "ReadyToQuote",
+      quoteStatus: "issued", nextAction: "Preparar solicitud de cotización", followUpAt: "2000-01-01T13:00:00Z" },
+    { ...opportunity, id: 9, title: "Contacto pendiente", followUpAt: "2000-01-02T13:00:00Z" },
+  ]);
   const onOpen = vi.fn();
   render(<ClientsPage onOpenOpportunity={onOpen} />);
-  expect(await screen.findByText("Confirmar alcance con operaciones")).toBeVisible();
-  expect(screen.getByText("Evaluación")).toBeVisible();
+  expect((await screen.findAllByText("Confirmar alcance con operaciones"))[0]).toBeVisible();
+  expect(screen.getAllByText("Evaluación")).toHaveLength(2);
+  expect(screen.getByText("Cotización emitida")).toBeVisible();
+  expect(screen.getByText("Seguimiento por actualizar")).toBeVisible();
+  expect(screen.queryByText("Preparar solicitud de cotización")).toBeNull();
+  expect(screen.getByText(/^Vencido/)).toHaveAttribute("datetime", "2000-01-02T13:00:00Z");
   expect(screen.getByText(/15 ene 2027.*10:00/)).toHaveAttribute("datetime", "2027-01-15T13:00:00Z");
   await userEvent.click(screen.getByRole("button", { name: /Modernización de bombeo/ }));
   expect(onOpen).toHaveBeenCalledWith(7);

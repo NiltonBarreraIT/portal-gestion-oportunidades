@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { apiErrorMessage, clientApi, opportunityApi } from "./api";
 import type { Client, ClientInput, Contact } from "./api";
-import { opportunityStageLabel, quoteLabel, quoteState } from "./commercialFlow";
+import { opportunityStageLabel, quoteLabel, quoteState, stageNumber } from "./commercialFlow";
 
 const followUpDate = new Intl.DateTimeFormat("es-CL", {
   day: "numeric", month: "short", year: "numeric",
@@ -355,35 +355,50 @@ export default function ClientsPage({
                   </p>
                 ) : opportunities.length ? (
                   <ul>
-                    {opportunities.map((item) => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => onOpenOpportunity?.(item.id)}
-                        >
-                          <strong>{item.title}</strong>
-                          {item.description && <span>{item.description}</span>}
-                        </button>
-                        <dl className="client-opportunity-facts">
-                          <div>
-                            <dt>Etapa</dt>
-                            <dd>{opportunityStageLabel(item.stage)}
-                              {quoteState(item) && <small>Cotización {quoteLabel(item).toLocaleLowerCase("es-CL")}</small>}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>Próxima acción</dt>
-                            <dd>{item.nextAction?.trim() || "Por definir"}</dd>
-                          </div>
-                          <div>
-                            <dt>Seguimiento</dt>
-                            <dd>{item.followUpAt && Number.isFinite(Date.parse(item.followUpAt))
-                              ? <time dateTime={item.followUpAt}>{followUpDate.format(new Date(item.followUpAt))}</time>
-                              : "Sin fecha programada"}</dd>
-                          </div>
-                        </dl>
-                      </li>
-                    ))}
+                    {opportunities.map((item) => {
+                      const quote = quoteState(item);
+                      const issued = quote === "issued";
+                      const nextAction = item.nextAction?.trim();
+                      const stale = issued && /^preparar (?:la )?solicitud\b/i.test(nextAction ?? "");
+                      const followUp = Date.parse(item.followUpAt);
+                      const hasDate = Number.isFinite(followUp);
+                      const overdue = hasDate && followUp < Date.now() && Boolean(nextAction) &&
+                        !stale && stageNumber(item.stage) !== 6 && (!quote || issued);
+                      const stage = opportunityStageLabel(item.stage);
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => onOpenOpportunity?.(item.id)}
+                          >
+                            <strong>{item.title}</strong>
+                            {item.description && <span>{item.description}</span>}
+                          </button>
+                          <dl className="client-opportunity-facts">
+                            <div>
+                              <dt>{issued ? "Estado comercial" : "Etapa"}</dt>
+                              <dd>{issued ? <strong className="client-quote-issued">Cotización emitida</strong> : stage}
+                                {issued ? <small>Etapa: {stage}</small> :
+                                  quote && <small>Cotización {quoteLabel(item).toLocaleLowerCase("es-CL")}</small>}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Próxima acción</dt>
+                              <dd>{stale ? <strong className="client-follow-up-stale">Seguimiento por actualizar</strong> :
+                                nextAction || "Por definir"}</dd>
+                            </div>
+                            <div>
+                              <dt>Seguimiento</dt>
+                              <dd>{hasDate
+                                ? <time className={overdue ? "client-follow-up-overdue" : undefined} dateTime={item.followUpAt}>
+                                    {overdue && "Vencido · "}{followUpDate.format(followUp)}
+                                  </time>
+                                : "Sin fecha programada"}</dd>
+                            </div>
+                          </dl>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="empty-copy">

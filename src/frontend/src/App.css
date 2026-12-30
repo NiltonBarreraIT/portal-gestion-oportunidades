@@ -3418,3 +3418,7 @@ legend {
 @media (max-width: 720px) {
   .client-opportunity-facts { grid-template-columns: minmax(0, 1fr); }
 }
+
+.client-opportunity-facts .client-quote-issued { color: #14754f; }
+.client-opportunity-facts .client-follow-up-stale { color: #80500f; }
+.client-opportunity-facts .client-follow-up-overdue { color: #b4232d; font-weight: 600; }
