@@ -82,7 +82,7 @@ function ClientHistory({ client, onClose, onOpen, seller }: {
                     {!sharedSeller && visit.sellerName && " · " + visit.sellerName}
                   </small>
                   <strong>{visit.objective || "Visita #" + visit.id}</strong>
-                  <span className={pending ? "pending-report" : undefined}>{label}</span>
+                  <span data-state={state}>{label}</span>
                 </div>
                 {onOpen && <button className={canComplete ? "primary" : "ghost-border"}
                   onClick={() => onOpen(visit.id, canComplete)}

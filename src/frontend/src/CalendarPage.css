@@ -101,7 +101,8 @@
 }
 .period-event[data-state="PendingApproval"],
 .period-event[data-state="ChangesRequested"],
-.period-event[data-state="ReportPending"] {
+.period-event[data-state="ReportPending"],
+.client-history span[data-state="ReportPending"] {
   background: #fff1da;
   border-color: #996119;
 }
@@ -122,9 +123,12 @@
   margin-bottom: 6px;
 }
 .period-week .free-slot:hover:not(:disabled) { background: var(--mint); }
-.period-event[data-state="Closed"] { background: #e3f4eb; border-color: #14754f; }
-.period-event[data-state="Cancelled"] { background: #edf1f4; border-color: #71818c; }
-.period-event[data-state="Rejected"] { background: #fcebed; border-color: #b4232d; }
+.period-event[data-state="Closed"],
+.client-history span[data-state="Closed"] { background: #e3f4eb; border-color: #14754f; }
+.period-event[data-state="Cancelled"],
+.client-history span[data-state="Cancelled"] { background: #edf1f4; border-color: #71818c; }
+.period-event[data-state="Rejected"],
+.client-history span[data-state="Rejected"] { background: #fcebed; border-color: #b4232d; }
 .period-day[data-weekend="true"]:not(.current-day) { background: #f5f8fb; }
 .date-spacer { color: #617b8c; font-size: 14px; padding: 9px 11px; }
 .pointer-hint { display: none; }
