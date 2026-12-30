@@ -134,3 +134,26 @@ test("las métricas anteriores se conservan sin asignarlas por orden", async () 
   expect(screen.queryByText("Por definir")).toBeNull();
   expect(screen.getByText("10 visitas")).toBeVisible();
 });
+
+test("distingue entregables iguales por cliente y vencimiento en ambas tablas", async () => {
+  vi.spyOn(planApi, "list").mockResolvedValue([{
+    id: 1, version: 1, name: "Iniciativas 2027", zone: "Sur", objective: "Mapear", indicator: "Cuentas",
+    start: "2027-01-01", end: "2027-03-31", published: true,
+    initiatives: [{
+      name: "Base instalada",
+      actions: ["Minera El Abra", "SQM Carmen la Negra"].map((client, index) => ({
+        title: "Revisar cuenta", deliverable: "Registrar hallazgos", priority: "Media",
+        due: index ? "2027-03-22" : "2027-03-15", requiresVisit: false,
+        brand: null, plant: null, client, sellerIds: [1],
+        assignments: [{ id: index + 1, sellerId: 1, progress: 0, state: "open", lastComment: null, lastUpdated: null }],
+      })),
+    }],
+  }]);
+  render(<ActionPlansPage personal />);
+  expect(screen.getByRole("heading", { name: "Mis objetivos 2027" })).toBeVisible();
+  await screen.findByRole("heading", { name: "Acciones por iniciativa" });
+  for (const title of ["Registrar hallazgos", "Revisar cuenta"]) {
+    expect(screen.getByRole("row", { name: new RegExp(title + ".*Minera El Abra.*15 mar 2027") })).toBeVisible();
+    expect(screen.getByRole("row", { name: new RegExp(title + ".*SQM Carmen la Negra.*22 mar 2027") })).toBeVisible();
+  }
+});

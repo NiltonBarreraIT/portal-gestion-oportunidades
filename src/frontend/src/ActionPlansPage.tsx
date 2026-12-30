@@ -33,6 +33,30 @@ function PlanField({label,value,update,example,hint,required}:{
   </div>
 }
 
+const sellerDueDate = new Intl.DateTimeFormat('es-CL', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+})
+
+function SellerPlanDeadline({ action }: { action: PlanActivity }) {
+  return <>
+    {action.due
+      ? <time dateTime={action.due}>{sellerDueDate.format(new Date(action.due + 'T00:00:00Z'))}</time>
+      : <span>Sin fecha</span>}
+    <small>Plazo de {action.horizonDays ?? 30} días</small>
+  </>
+}
+
+function SellerPlanColumns() {
+  return <colgroup>
+    <col className="seller-item-col"/>
+    <col className="seller-client-col"/>
+    <col className="seller-person-col"/>
+    <col className="seller-due-col"/>
+    <col className="seller-status-col"/>
+    <col className="seller-comments-col"/>
+  </colgroup>
+}
+
 function SellerPlanTable({plans,busy}:{plans:CommercialPlan[];busy:boolean}){
   const groups=plans.map(plan=>({plan,rows:plan.initiatives.flatMap(initiative=>initiative.actions.flatMap(action=>
     (action.assignments??[]).map(assignment=>({initiative,action,assignment}))))})).filter(group=>group.rows.length)
@@ -40,15 +64,16 @@ function SellerPlanTable({plans,busy}:{plans:CommercialPlan[];busy:boolean}){
     <h3 id="seller-plan-actions-title">Entregables del plan</h3>
     {busy?<p role="status">Cargando tus acciones…</p>:groups.length?<>
       {groups.map(({plan,rows})=><article className="seller-plan-group" key={plan.id}>
-        <div className="plan-objectives-scroll"><table><colgroup><col className="seller-deliverable-col"/><col className="seller-responsible-col"/><col className="seller-time-col"/><col className="seller-status-col"/><col className="seller-comments-col"/></colgroup>
-          <thead><tr><th>Entregables</th><th>Responsable</th><th>Tiempo</th><th>Estado</th><th>Comentarios</th></tr></thead>
-          <tbody>{rows.map(({action,assignment})=><tr key={assignment.id}>
-            <td><strong>{action.deliverable}</strong></td>
+        <div className="plan-objectives-scroll"><table><SellerPlanColumns/>
+          <thead><tr><th>Entregable</th><th>Cliente</th><th>Responsable</th><th>Vencimiento</th><th>Estado</th><th>Comentarios</th></tr></thead>
+          <tbody>{rows.map(({initiative,action,assignment})=><tr key={assignment.id}>
+            <td><strong>{action.deliverable}</strong><small>{initiative.name}</small></td>
+            <td>{action.client?.trim() || "Sin cliente asignado"}</td>
             <td>{assignment.sellerName??'Vendedor asignado'}</td>
-            <td>{action.horizonDays??30} días</td>
+            <td><SellerPlanDeadline action={action}/></td>
             <td><span className={'seller-plan-state state-'+assignment.state}>{reviewLabels[assignment.state]}</span>
               <span className="seller-plan-progress">{assignment.state==='cancelled'?'—':`${assignment.progress} %`}</span></td>
-            <td>{action.comment||assignment.lastComment||'—'}<small>Vence {date(action.due)}</small></td>
+            <td>{action.comment||assignment.lastComment||'—'}</td>
           </tr>)}</tbody>
         </table></div>
       </article>)}
@@ -57,12 +82,13 @@ function SellerPlanTable({plans,busy}:{plans:CommercialPlan[];busy:boolean}){
         {groups.map(({plan})=><article className="seller-plan-group" key={plan.id}>
           <header><strong>{plan.name}</strong><small>{plan.zone} · {date(plan.start)} – {date(plan.end)}</small></header>
           <div className="plan-objectives-scroll"><table className="seller-initiative-table">
-        <colgroup><col className="seller-detail-action-col"/><col className="seller-detail-leader-col"/><col className="seller-detail-time-col"/><col className="seller-detail-status-col"/><col className="seller-detail-comments-col"/></colgroup>
-        <thead><tr><th>Acciones</th><th>Líderes</th><th>Tiempo</th><th>Estado</th><th>Comentarios</th></tr></thead>
+        <SellerPlanColumns/>
+        <thead><tr><th>Acción</th><th>Cliente</th><th>Líder</th><th>Vencimiento</th><th>Estado</th><th>Comentarios</th></tr></thead>
         <tbody>{plan.initiatives.flatMap(initiative=>[
-          <tr className="seller-initiative-band" key={`initiative-${initiative.id??initiative.name}`}><th colSpan={5}>{initiative.name}</th></tr>,
+          <tr className="seller-initiative-band" key={`initiative-${initiative.id??initiative.name}`}><th colSpan={6}>{initiative.name}</th></tr>,
           ...initiative.actions.flatMap(action=>(action.assignments??[]).map(assignment=><tr key={`action-${assignment.id}`}>
-            <td>{action.title}</td><td>{action.zoneLeaderName||'Sin asignar'}</td><td>{action.horizonDays??30} días<small className="seller-action-due">Vence {date(action.due)}</small></td>
+            <td>{action.title}</td><td>{action.client?.trim() || "Sin cliente asignado"}</td>
+            <td>{action.zoneLeaderName||'Sin asignar'}</td><td><SellerPlanDeadline action={action}/></td>
             <td><span className={'seller-plan-state state-'+assignment.state}>{reviewLabels[assignment.state]}</span></td>
             <td>{action.comment||assignment.lastComment||'—'}</td>
           </tr>))

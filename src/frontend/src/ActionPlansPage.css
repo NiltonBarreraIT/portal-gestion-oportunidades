@@ -50,28 +50,24 @@
 .commercial-plans .seller-plan-group>header {display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}
 .commercial-plans .seller-plan-group>header small {color:var(--muted)}
 .seller-plan-actions table {width:100%;min-width:850px;table-layout:fixed;border-collapse:collapse;background:var(--surface)}
-.seller-plan-actions .seller-deliverable-col {width:40%}
-.seller-plan-actions .seller-responsible-col {width:18%}
-.seller-plan-actions .seller-time-col {width:10%}
-.seller-plan-actions .seller-status-col {width:14%}
-.seller-plan-actions .seller-comments-col {width:18%}
+.seller-plan-actions .seller-item-col {width:27%}
+.seller-plan-actions .seller-client-col {width:18%}
+.seller-plan-actions .seller-person-col {width:14%}
+.seller-plan-actions .seller-due-col {width:14%}
+.seller-plan-actions .seller-status-col {width:12%}
+.seller-plan-actions .seller-comments-col {width:15%}
+.seller-plan-actions time {font-weight:600;white-space:nowrap}
 .seller-plan-actions th,.seller-plan-actions td {padding:14px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
 .seller-plan-actions th {background:var(--surface-muted);font-weight:600}
 .seller-plan-actions td strong,.seller-plan-actions td small {display:block}
 .seller-plan-actions td small {margin-top:4px;color:var(--muted);line-height:1.4}
 .seller-plan-state {font-weight:600}
 .seller-plan-progress {display:inline-block;margin-left:8px;white-space:nowrap;color:var(--muted);font-size:.85rem}
-.seller-plan-actions td:nth-child(4) {white-space:nowrap}
 .seller-plan-actions th:nth-child(n+2),.seller-plan-actions td:nth-child(n+2) {white-space:normal}
 .seller-plan-state.state-approved {color:var(--green)}
 .seller-plan-state.state-returned {color:#a12d20}
 .seller-plan-state.state-review {color:#885507}
 .seller-initiative-table-title {margin:20px 0 8px;color:var(--ink)}
-.seller-initiative-table .seller-detail-action-col {width:44%}
-.seller-initiative-table .seller-detail-leader-col {width:15%}
-.seller-initiative-table .seller-detail-time-col {width:12%}
-.seller-initiative-table .seller-detail-status-col {width:13%}
-.seller-initiative-table .seller-detail-comments-col {width:16%}
 .seller-initiative-table .seller-initiative-band th {background:#e2ebf4;color:var(--ink);font-weight:700}
 .seller-initiative-table .seller-initiative-band th {padding:9px 12px}
 @media(max-width:760px){.commercial-plans .seller-plan-group {padding:12px}.commercial-plans .seller-plan-group>header {display:grid;gap:4px}.seller-plan-actions th,.seller-plan-actions td {padding:12px 8px}}
