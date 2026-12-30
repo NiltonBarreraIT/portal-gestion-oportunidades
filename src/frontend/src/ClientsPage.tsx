@@ -43,7 +43,7 @@ function ClientFollowUpForm({ item, onSaved, onCancel }: {
       return;
     }
     if (!followUpAt || Date.parse(followUpAt) <= Date.now()) {
-      setError("Elige una fecha y hora futuras en horario de Santiago.");
+      setError("Elige una fecha y hora futuras para el seguimiento.");
       return;
     }
     setError("");
@@ -80,7 +80,7 @@ function ClientFollowUpForm({ item, onSaved, onCancel }: {
               <input required maxLength={500} value={action} onChange={event => setAction(event.target.value)}
                 placeholder="Ej. Confirmar recepción de la cotización"/>
             </label>
-            <DateTime24 label="Fecha de seguimiento (Santiago)" value={date} onValue={setDate}/>
+            <DateTime24 label="Fecha de seguimiento" value={date} onValue={setDate}/>
             {error && <p role="alert">{error}</p>}
             <div className="client-follow-up-actions">
               <button className="secondary" type="button" onClick={onCancel}>Cancelar</button>

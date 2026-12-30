@@ -132,7 +132,7 @@ test("la ficha del cliente muestra etapa, próxima acción y seguimiento en hora
   expect(trigger).toHaveFocus();
   await userEvent.click(trigger);
   fireEvent.change(screen.getByLabelText("Próxima acción"), { target: { value: "Confirmar recepción" } });
-  fireEvent.change(screen.getByLabelText("Fecha de seguimiento (Santiago)"), { target: { value: "2099-01-15" } });
+  fireEvent.change(screen.getByLabelText("Fecha de seguimiento"), { target: { value: "2099-01-15" } });
   await userEvent.type(screen.getByLabelText("Hora (24 h)"), "1000");
   await userEvent.click(screen.getByRole("button", { name: "Guardar seguimiento" }));
   expect(await screen.findByText("Confirmar recepción")).toBeVisible();
