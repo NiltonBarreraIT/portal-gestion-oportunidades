@@ -13,7 +13,7 @@ beforeEach(() => {
       businessName: "Empresa Norte",
       taxId: "456",
       isActive: true,
-      contacts: [],
+      contacts: [{ id: 9, fullName: "Ana Contacto", isActive: true }],
     },
   ]);
   vi.spyOn(directoryApi, "list").mockResolvedValue([]);
@@ -33,6 +33,7 @@ async function schedule(user: ReturnType<typeof userEvent.setup>) {
   await user.click(
     await screen.findByRole("option", { name: /Empresa Norte/ }),
   );
+  await user.selectOptions(screen.getByLabelText("Contacto", { exact: true }), "9");
   await user.click(button("Continuar"));
   change("Desde", "09:00");
   change("Hasta", "10:00");
@@ -131,4 +132,17 @@ test("reintenta con la misma clave y protege frente al doble clic", async () => 
   expect(create.mock.calls[0][1]).toBe(create.mock.calls[1][1]);
   finish({ id: 12 } as Visit);
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+});
+
+test("exige un contacto antes de pasar a fecha y lugar", async () => {
+  const user = userEvent.setup();
+  render(form);
+  await user.click(screen.getByRole("combobox", { name: "Cliente" }));
+  await user.click(await screen.findByRole("option", { name: /Empresa Norte/ }));
+  await user.click(button("Continuar"));
+  expect(screen.getByRole("alert")).toHaveTextContent("Selecciona un contacto activo");
+  expect(screen.getByLabelText("Contacto", { exact: true })).toHaveFocus();
+  await user.selectOptions(screen.getByLabelText("Contacto", { exact: true }), "9");
+  await user.click(button("Continuar"));
+  expect(screen.getByLabelText("Desde")).toBeVisible();
 });

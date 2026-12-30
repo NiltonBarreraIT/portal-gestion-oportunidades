@@ -11,13 +11,15 @@ const client: Client = {
   taxId: "",
   businessName: "Cliente de prueba",
   isActive: true,
-  contacts: [],
+  contacts: [{ id: 1, fullName: "Contacto de prueba", isActive: true }],
 };
 
 function visit(status: Visit["status"]): Visit {
   return {
     id: 15,
     clientId: client.id,
+    contactId: client.contacts[0].id,
+    contact: client.contacts[0],
     sellerId: 1,
     client,
     startsAt: "2026-12-09T09:30:00-03:00",
@@ -360,6 +362,7 @@ test("retry after failed send uses the same new draft", async () => {
   const user = userEvent.setup();
   render(<VisitModal initialDate="2026-12-09" initialClient={client.businessName} onClose={vi.fn()} onSaved={vi.fn()} />);
   await screen.findByDisplayValue(client.businessName);
+  await user.selectOptions(screen.getByLabelText("Contacto", { exact: true }), "1");
   await user.click(screen.getByRole("button", { name: "Continuar" }));
   fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "09:30" } });
   fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "10:30" } });

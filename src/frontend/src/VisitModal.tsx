@@ -104,7 +104,7 @@ export default function VisitModal({
     role,
     visit?.id ?? "new",
   ]);
-  const [step, setStep] = useState(visit ? 2 : 0);
+  const [step, setStep] = useState(visit?.contactId ? 2 : 0);
   const [invalid, setInvalid] = useState<{ field: string; message: string }>();
   const [dirty, setDirty] = useState(false);
   const [failedStorage, setFailedStorage] = useState(false);
@@ -180,7 +180,7 @@ export default function VisitModal({
   const resume = () => {
     if (!recovery) return;
     initialMatch.current = false;
-    setStep(recovery.step);
+    setStep(recovery.contactId ? recovery.step : 0);
     if (recovery.contactDraft) setContactDraft(recovery.contactDraft);
     setShowContactForm(Boolean(recovery.showContactForm));
     setSellerId(recovery.sellerId);
@@ -398,12 +398,12 @@ export default function VisitModal({
         "Guarda el contacto o cancela su creación para continuar.",
       );
     if (
-      contactId &&
+      !contactId ||
       !selected.contacts.some((c) => c.id === contactId && c.isActive)
     )
       return fail(
         0,
-        "Selecciona un contacto activo o continúa sin contacto.",
+        "Selecciona un contacto activo del cliente o crea uno para continuar.",
         "contact",
       );
     if (through === 0) return true;
@@ -527,7 +527,7 @@ export default function VisitModal({
             <p>
               Hay un avance en esta pestaña para{" "}
               {recovery.clientQuery || "una visita sin cliente"}. Puedes
-              retomarlo desde el paso {recovery.step + 1}.
+              retomarlo desde el paso {recovery.contactId ? recovery.step + 1 : 1}.
             </p>
             <div className="actions">
               <button
@@ -729,16 +729,17 @@ export default function VisitModal({
                       <div className="contact-field">
                         <div>
                           <label>
-                            Contacto (opcional)
+                            Contacto
                             <select
                               {...fieldProps("contact")}
-                              value={contactId}
+                              required
+                              value={contactId || ""}
                               onChange={(e) =>
                                 setContactId(Number(e.target.value))
                               }
                               disabled={!selected}
                             >
-                              <option value={0}>Continuar sin contacto</option>
+                              <option value="" disabled>Selecciona un contacto</option>
                               {selected?.contacts
                                 .filter((c) => c.isActive)
                                 .map((c) => (

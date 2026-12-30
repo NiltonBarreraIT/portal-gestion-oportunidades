@@ -841,7 +841,8 @@ static async Task<Dictionary<string,string[]>> ValidateVisit(CreateVisitRequest 
     var errors=new Dictionary<string,string[]>();
     if(!await db.Clients.AnyAsync(x=>x.Id==request.ClientId&&x.IsActive)) errors["clientId"]=["El cliente no existe o está inactivo."];
     else if(!await CanSellerUseClientAsync(request.ClientId, sellerId, db)) errors["clientId"]=["El cliente no pertenece a la cartera del vendedor."];
-    if(request.ContactId.HasValue&&!await db.Contacts.AnyAsync(x=>x.Id==request.ContactId&&x.ClientId==request.ClientId&&x.IsActive)) errors["contactId"]=["El contacto no pertenece al cliente seleccionado."];
+    if (!request.ContactId.HasValue) errors["contactId"] = ["Selecciona un contacto del cliente."];
+    else if(!await db.Contacts.AnyAsync(x=>x.Id==request.ContactId&&x.ClientId==request.ClientId&&x.IsActive)) errors["contactId"]=["El contacto no pertenece al cliente seleccionado."];
     if(request.EndsAt<=request.StartsAt) errors["endsAt"]=["La hora de término debe ser posterior al inicio."];
     if(string.IsNullOrWhiteSpace(request.Objective)) errors["objective"]=["El objetivo es obligatorio."];
     if(string.IsNullOrWhiteSpace(request.Location)) errors["location"]=["El lugar o modalidad es obligatorio."];

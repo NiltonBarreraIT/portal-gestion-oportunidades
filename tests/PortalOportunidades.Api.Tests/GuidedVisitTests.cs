@@ -15,7 +15,7 @@ public class GuidedVisitTests
         var manager = factory.CreateClient();
         manager.DefaultRequestHeaders.Add("X-Demo-Role", "CommercialManager");
         var now = DateTimeOffset.UtcNow;
-        var plan = new { clientId = 1, startsAt = now.AddMinutes(-5), endsAt = now.AddHours(1),
+        var plan = new { clientId = 1, contactId = 1, startsAt = now.AddMinutes(-5), endsAt = now.AddHours(1),
             location = "Oficina", objective = "Revisar", plannedActivities = "", tasks = Array.Empty<object>() };
         var created = await seller.PostAsJsonAsync("/api/visitas", plan);
         var id = (await created.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Visit>())!.Id;
