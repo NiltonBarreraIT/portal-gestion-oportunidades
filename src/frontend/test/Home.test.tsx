@@ -77,3 +77,26 @@ test("Inicio muestra el avance de las acciones y permite abrir los planes", asyn
   await userEvent.click(screen.getByRole("button", { name: "Ver todos los planes" }));
   expect(openPlans).toHaveBeenCalledOnce();
 });
+
+test("Inicio calcula el atraso por día de Santiago y usa fechas breves en los planes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-30T03:10:00Z"));
+  try {
+    const tasks = group("tasks");
+    tasks.rows[0].date = "2026-12-17T02:30:00Z";
+    tasks.rows[0].overdue = true;
+    const plans = group("plans");
+    plans.rows[0].planName = "Iniciativas 2027";
+    plans.rows[0].date = "2027-03-15T15:00:00Z";
+    vi.spyOn(homeApi, "load").mockResolvedValue({
+      groups: [tasks, plans, { key: "correct", total: 0, page: 0, rows: [] }],
+    });
+    render(<Home role="Seller" refresh="" review={vi.fn()} open={vi.fn()} />);
+    expect(await screen.findByText(/Vencida hace 14 días/)).toBeVisible();
+    expect(screen.getByText(/15 mar 2027/)).toBeVisible();
+    expect(screen.getByText("Sin visitas con observaciones")).toBeVisible();
+    expect(screen.getByRole("heading", { name: /Acciones pendientes/ })).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});

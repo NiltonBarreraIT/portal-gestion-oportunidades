@@ -1,3 +1,4 @@
+import { toChileFormParts } from "./visitDateTime";
 import { guide } from "./visitGuide";
 import { useEffect, useState } from "react";
 import { homeApi, type HomeData, type HomeGroup } from "./api";
@@ -5,17 +6,29 @@ import type { AppRole } from "./access";
 import "./Home.css";
 import PlanTask from "./PlanTask";
 
-const date = new Intl.DateTimeFormat("es-CL", {
+const dateOptions = {
   timeZone: "America/Santiago",
   day: "numeric",
   month: "short",
   year: "numeric",
+} as const;
+const planDate = new Intl.DateTimeFormat("es-CL", dateOptions);
+const date = new Intl.DateTimeFormat("es-CL", {
+  ...dateOptions,
   hourCycle: "h23",
   hour: "2-digit",
   minute: "2-digit",
 });
 const stamp = (value?: string | null) =>
   value ? date.format(new Date(value)) : "Sin registro";
+
+function overdueLabel(value: string) {
+  const today = toChileFormParts(new Date().toISOString()).date;
+  const due = toChileFormParts(value).date;
+  const days = (Date.parse(today) - Date.parse(due)) / 86400000;
+  if (days <= 0) return "Vencida hoy";
+  return days === 1 ? "Vencida hace 1 día" : `Vencida hace ${days} días`;
+}
 
 type Props = {
   role: AppRole;
@@ -58,7 +71,7 @@ export default function Home({
       guide("ReportPending", { canClose: role === "Seller" }).action,
     ],
     tasks: [manager ? "Tareas vencidas" : "Mis tareas pendientes", "Ver tarea"],
-    plans: ["Planes de acción", "Ver acción"],
+    plans: ["Acciones pendientes", "Ver acción"],
     agenda: ["Mi agenda", "Ver visita"],
     errors: ["Cotizaciones con errores registrados", "Ver oportunidad"],
     done: ["Visitas realizadas", "Ver visita"],
@@ -92,16 +105,40 @@ export default function Home({
     const [heading, action] = labels[key];
     const agenda = key === "agenda";
     const plans = key === "plans";
+    const compact = role === "Seller" && key === "correct" && !total;
     return (
-      <section className="home-list" key={key}>
+      <section className={`home-list home-${key}`} key={key}>
         <div className="home-heading">
           <h2>
-            {heading} <span>{total}</span>
+            {compact ? (
+              "Sin visitas con observaciones"
+            ) : (
+              <>
+                {heading} <span>{total}</span>
+              </>
+            )}
           </h2>
           {plans && <button onClick={openPlans}>Ver todos los planes</button>}
+          {!plans && total > 5 && (
+            <div className="home-pages">
+              <button
+                disabled={!page}
+                onClick={() => setPaging({ section: key, page: page - 1 })}
+              >
+                Anterior
+              </button>
+              {page * 5 + 1}–{page * 5 + rows.length} de {total}
+              <button
+                disabled={(page + 1) * 5 >= total}
+                onClick={() => setPaging({ section: key, page: page + 1 })}
+              >
+                Siguiente
+              </button>
+            </div>
+          )}
         </div>
         {previous != null && <p>Mes anterior: {previous}</p>}
-        {!total && (
+        {!total && !compact && (
           <p>
             {agenda
               ? "No tienes visitas próximas confirmadas. Puedes programar una nueva visita."
@@ -114,80 +151,68 @@ export default function Home({
                     : "Sin pendientes."}
           </p>
         )}
-        {rows.map((row, i) => (
-          <div className="home-row" key={i}>
-            <div>
-              <small>
-                {plans && (
-                  <strong className={row.overdue ? "plan-late" : undefined}>
-                    {row.overdue ? "Vencida · " : "Vence "}
-                  </strong>
+        <div className="home-entries">
+          {rows.map((row, i) => (
+            <div className="home-row" key={i}>
+              <div>
+                <small>
+                  {key === "tasks" && row.overdue && row.date && (
+                    <strong className="plan-late">
+                      {overdueLabel(row.date)} ·{" "}
+                    </strong>
+                  )}
+                  {plans && (
+                    <strong className={row.overdue ? "plan-late" : undefined}>
+                      {row.overdue ? "Vencida · " : "Vence "}
+                    </strong>
+                  )}
+                  {row.date && row.planName
+                    ? planDate.format(new Date(row.date))
+                    : row.date
+                      ? stamp(row.date)
+                      : "Sin vencimiento"}
+                  {row.seller && role !== "Seller" && " · " + row.seller}
+                </small>
+                <strong>
+                  {row.planName
+                    ? [
+                        row.planName,
+                        row.client,
+                        row.priority && "Prioridad " + row.priority,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : row.client}
+                </strong>
+                <span>{row.title}</span>
+                {plans && row.progress != null && (
+                  <div className="home-progress">
+                    <progress
+                      aria-label={"Avance de " + row.title}
+                      value={row.progress}
+                      max={100}
+                    />
+                    <span>{row.progress}%</span>
+                  </div>
                 )}
-                {row.date && row.planName
-                  ? new Date(row.date).toLocaleDateString("es-CL", {
-                      timeZone: "America/Santiago",
-                    })
-                  : row.date
-                    ? stamp(row.date)
-                    : "Sin vencimiento"}
-                {row.seller && role !== "Seller" && " · " + row.seller}
-              </small>
-              <strong>
-                {row.planName
-                  ? [
-                      row.planName,
-                      row.client,
-                      row.priority && "Prioridad " + row.priority,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : row.client}
-              </strong>
-              <span>{row.title}</span>
-              {plans && row.progress != null && (
-                <div className="home-progress">
-                  <progress
-                    aria-label={"Avance de " + row.title}
-                    value={row.progress}
-                    max={100}
-                  />
-                  <span>{row.progress}%</span>
-                </div>
-              )}
-              {row.visitStatus != null && (
-                <small>{guide(row.visitStatus).label}</small>
-              )}
+                {key !== "reports" && row.visitStatus != null && (
+                  <small>{guide(row.visitStatus).label}</small>
+                )}
+              </div>
+              <button
+                onClick={() =>
+                  row.planName
+                    ? select(row.id)
+                    : row.taskId
+                      ? open(key, row.id, row.taskId)
+                      : open(key, row.id)
+                }
+              >
+                {row.planName ? "Ver acción" : action}
+              </button>
             </div>
-            <button
-              onClick={() =>
-                row.planName
-                  ? select(row.id)
-                  : row.taskId
-                    ? open(key, row.id, row.taskId)
-                    : open(key, row.id)
-              }
-            >
-              {row.planName ? "Ver acción" : action}
-            </button>
-          </div>
-        ))}
-        {!plans && total > 5 && (
-          <div className="home-pages">
-            <button
-              disabled={!page}
-              onClick={() => setPaging({ section: key, page: page - 1 })}
-            >
-              Anterior
-            </button>
-            {page * 5 + 1}–{page * 5 + rows.length} de {total}
-            <button
-              disabled={(page + 1) * 5 >= total}
-              onClick={() => setPaging({ section: key, page: page + 1 })}
-            >
-              Siguiente
-            </button>
-          </div>
-        )}
+          ))}
+        </div>
       </section>
     );
   }
@@ -267,38 +292,39 @@ export default function Home({
               programada.
             </p>
           )}
-          <div className="home-columns">
-            {board ? (
-              work?.map(list)
-            ) : (
-              <>
-                <div>{work?.map(list)}</div>
-                {plans ? (
-                  <div className="home-schedule">
-                    {agenda && list(agenda)}
-                    {list(plans)}
-                  </div>
-                ) : (
-                  agenda && list(agenda)
-                )}
-                {admin && (
-                  <section className="home-list">
-                    <h2>Últimos registros</h2>
-                    <dl>
-                      <dt>Actualización del directorio</dt>
-                      <dd>{stamp(data.directory)}</dd>
-                      <dt>Recepción de estados de cotización</dt>
-                      <dd>{stamp(data.quotes)}</dd>
-                    </dl>
-                    <p>
-                      Estas fechas indican la última actividad registrada. No
-                      confirman el estado actual de la conexión.
-                    </p>
-                  </section>
-                )}
-              </>
-            )}
-          </div>
+          {role === "Seller" ? (
+            <div className="home-day">
+              {work?.map(list)}
+              {agenda && list(agenda)}
+              {plans && list(plans)}
+            </div>
+          ) : (
+            <div className="home-columns">
+              {board ? (
+                work?.map(list)
+              ) : (
+                <>
+                  <div>{work?.map(list)}</div>
+                  {agenda && list(agenda)}
+                  {admin && (
+                    <section className="home-list">
+                      <h2>Últimos registros</h2>
+                      <dl>
+                        <dt>Actualización del directorio</dt>
+                        <dd>{stamp(data.directory)}</dd>
+                        <dt>Recepción de estados de cotización</dt>
+                        <dd>{stamp(data.quotes)}</dd>
+                      </dl>
+                      <p>
+                        Estas fechas indican la última actividad registrada. No
+                        confirman el estado actual de la conexión.
+                      </p>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>
