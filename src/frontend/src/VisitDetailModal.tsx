@@ -281,7 +281,7 @@ export default function VisitDetailModal({
     if(closureOpen)return;
     if (!loading && selectedTask.current) {
       selectedTask.current.focus();
-      selectedTask.current.scrollIntoView?.({ block: "center" });
+      selectedTask.current.scrollIntoView?.({ block: "nearest" });
     } else closeButton.current?.focus();
   }, [loading, taskId,closureOpen]);
   const groups =
@@ -853,7 +853,9 @@ export default function VisitDetailModal({
                   ? detail.capabilities.canRescheduleVisit
                     ? "El horario terminó sin un inicio registrado. Si la visita se realizó, completa el informe. También puedes anularla o reagendarla."
                     : "El horario programado terminó y la visita pasó a Informe pendiente. Completa el informe para cerrarla."
-                  : guidance?.info)}</strong>
+                  : detail.capabilities.canClose && state === "ReportPending"
+                    ? "Adjunta las evidencias que necesites y pulsa Completar informe. Revisa las acciones antes de confirmar."
+                    : guidance?.info)}</strong>
                 {detail.decisionNote && <p>{detail.decisionNote}</p>}
               </section>}
               {detail.tasks.length>0 && <div className="visit-progress-card">
@@ -1135,571 +1137,575 @@ export default function VisitDetailModal({
                   }}
                 />
               )}
-              <Accordion
-                id="visit-info"
-                title="Información de la visita"
-                open={sections.info}
-                onToggle={() => toggle("info")}
-              >
-                <dl className="visit-facts">
-                  <div>
-                    <dt>Contacto cliente</dt>
-                    <dd>
-                      {detail.contact?.fullName || "Sin contacto específico"}
-                    </dd>
+              <div className="visit-context">
+                <Accordion
+                  id="visit-info"
+                  title="Información de la visita"
+                  open={sections.info}
+                  onToggle={() => toggle("info")}
+                >
+                  <dl className="visit-facts">
+                    <div>
+                      <dt>Contacto cliente</dt>
+                      <dd>
+                        {detail.contact?.fullName || "Sin contacto específico"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Vendedor</dt>
+                      <dd>{detail.seller.displayName}</dd>
+                    </div>
+                    <div>
+                      <dt>Creada por</dt>
+                      <dd>
+                        {detail.creator?.displayName || "Sin registro histórico"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Aprobada por</dt>
+                      <dd>{detail.approver?.displayName || "Pendiente"}</dd>
+                    </div>
+                  </dl>
+                  <div className="visit-copy">
+                    <h4>Objetivo</h4>
+                    <p>{detail.objective}</p>
                   </div>
-                  <div>
-                    <dt>Vendedor</dt>
-                    <dd>{detail.seller.displayName}</dd>
-                  </div>
-                  <div>
-                    <dt>Creada por</dt>
-                    <dd>
-                      {detail.creator?.displayName || "Sin registro histórico"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Aprobada por</dt>
-                    <dd>{detail.approver?.displayName || "Pendiente"}</dd>
-                  </div>
-                </dl>
-                <div className="visit-copy">
-                  <h4>Objetivo</h4>
-                  <p>{detail.objective}</p>
-                </div>
-              </Accordion>
-              <Accordion
-                id="visit-attendees"
-                title="Asistentes"
-                count={detail.attendees.length}
-                open={sections.attendees}
-                onToggle={() => toggle("attendees")}
-              >
-                <div className="visit-attendee-list">
-                  {detail.attendees.map((item) => (
-                    <article key={item.id}>
-                      <div>
-                        <strong>{item.displayName}</strong>
-                        <span>{item.role || item.email}</span>
-                      </div>
-                      {detail.capabilities.canManageAttendees && (
-                        <button
-                          type="button"
-                          disabled={busy === `attendee-${item.id}`}
-                          onClick={() =>
-                            removeAttendee(item.id, item.displayName)
-                          }
-                        >
-                          Quitar
-                        </button>
-                      )}
-                    </article>
-                  ))}
-                  {!detail.attendees.length && (
-                    <p className="empty-copy">
-                      Aún no hay asistentes confirmados.
-                    </p>
-                  )}
-                </div>
-                {detail.capabilities.canManageAttendees && (
-                  <div className="visit-attendee-add">
-                    <select
-                      aria-label="Agregar asistente"
-                      value={attendeeChoice}
-                      onChange={(e) =>
-                        setAttendeeChoice(Number(e.target.value))
-                      }
-                    >
-                      <option value={0}>Selecciona una persona</option>
-                      {directory
-                        .filter(
-                          (user) =>
-                            !detail.attendees.some(
-                              (item) => item.id === user.id,
-                            ),
-                        )
-                        .map((user) => (
-                          <option key={user.id} value={user.id}>
-                            {user.displayName} — {user.role || user.email}
-                          </option>
-                        ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={!attendeeChoice || busy === "attendee"}
-                      onClick={addAttendee}
-                    >
-                      Agregar asistente
-                    </button>
-                  </div>
-                )}
-              </Accordion>
-              {(detail.capabilities.canEditReport || detail.report) &&
-                !detail.capabilities.canClose && (
-                  <Accordion
-                    id="visit-report"
-                    title="Informe de visita"
-                    open={sections.report}
-                    onToggle={() => toggle("report")}
-                  >
-                    {detail.capabilities.canEditReport ? (
-                      <div className="visit-report-form">
-                        <label>
-                          Resumen de la visita
-                          <textarea
-                            value={report.summary}
-                            onChange={(e) =>
-                              setReport({ ...report, summary: e.target.value })
-                            }
-                            placeholder="Resultado general de la visita"
-                            maxLength={4000}
-                          />
-                        </label>
-                        <label>
-                          Actividades realizadas
-                          <textarea
-                            value={report.activitiesPerformed}
-                            onChange={(e) =>
-                              setReport({
-                                ...report,
-                                activitiesPerformed: e.target.value,
-                              })
-                            }
-                            placeholder="Qué se realizó con el cliente"
-                            maxLength={8000}
-                          />
-                        </label>
-                        <div className="report-grid">
-                          <label>
-                            Necesidades detectadas
-                            <textarea
-                              value={report.needs}
-                              onChange={(e) =>
-                                setReport({ ...report, needs: e.target.value })
-                              }
-                            />
-                          </label>
-                          <label>
-                            Acuerdos
-                            <textarea
-                              value={report.agreements}
-                              onChange={(e) =>
-                                setReport({
-                                  ...report,
-                                  agreements: e.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            Próximos pasos
-                            <textarea
-                              value={report.nextSteps}
-                              onChange={(e) =>
-                                setReport({
-                                  ...report,
-                                  nextSteps: e.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            Observaciones
-                            <textarea
-                              value={report.observations}
-                              onChange={(e) =>
-                                setReport({
-                                  ...report,
-                                  observations: e.target.value,
-                                })
-                              }
-                            />
-                          </label>
+                </Accordion>
+                <Accordion
+                  id="visit-attendees"
+                  title="Asistentes"
+                  count={detail.attendees.length}
+                  open={sections.attendees}
+                  onToggle={() => toggle("attendees")}
+                >
+                  <div className="visit-attendee-list">
+                    {detail.attendees.map((item) => (
+                      <article key={item.id}>
+                        <div>
+                          <strong>{item.displayName}</strong>
+                          <span>{item.role || item.email}</span>
                         </div>
-                        <button
-                          type="button"
-                          className="primary report-save"
-                          disabled={busy === "report"}
-                          onClick={saveReport}
-                        >
-                          {busy === "report" ? "Guardando…" : "Guardar informe"}
-                        </button>
-                        <div className="field-task-form">
-                          <strong>Nueva tarea detectada en terreno</strong>
-                          <div>
-                            <input
-                              value={fieldTask}
-                              onChange={(e) => setFieldTask(e.target.value)}
-                              placeholder="Ej. Preparar propuesta técnica adicional"
-                              maxLength={500}
-                            />
-                            <button
-                              type="button"
-                              disabled={
-                                !fieldTask.trim() || busy === "field-task"
+                        {detail.capabilities.canManageAttendees && (
+                          <button
+                            type="button"
+                            disabled={busy === `attendee-${item.id}`}
+                            onClick={() =>
+                              removeAttendee(item.id, item.displayName)
+                            }
+                          >
+                            Quitar
+                          </button>
+                        )}
+                      </article>
+                    ))}
+                    {!detail.attendees.length && (
+                      <p className="empty-copy">
+                        Aún no hay asistentes confirmados.
+                      </p>
+                    )}
+                  </div>
+                  {detail.capabilities.canManageAttendees && (
+                    <div className="visit-attendee-add">
+                      <select
+                        aria-label="Agregar asistente"
+                        value={attendeeChoice}
+                        onChange={(e) =>
+                          setAttendeeChoice(Number(e.target.value))
+                        }
+                      >
+                        <option value={0}>Selecciona una persona</option>
+                        {directory
+                          .filter(
+                            (user) =>
+                              !detail.attendees.some(
+                                (item) => item.id === user.id,
+                              ),
+                          )
+                          .map((user) => (
+                            <option key={user.id} value={user.id}>
+                              {user.displayName} — {user.role || user.email}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!attendeeChoice || busy === "attendee"}
+                        onClick={addAttendee}
+                      >
+                        Agregar asistente
+                      </button>
+                    </div>
+                  )}
+                </Accordion>
+                {(detail.capabilities.canEditReport || detail.report) &&
+                  !detail.capabilities.canClose && (
+                    <Accordion
+                      id="visit-report"
+                      title="Informe de visita"
+                      open={sections.report}
+                      onToggle={() => toggle("report")}
+                    >
+                      {detail.capabilities.canEditReport ? (
+                        <div className="visit-report-form">
+                          <label>
+                            Resumen de la visita
+                            <textarea
+                              value={report.summary}
+                              onChange={(e) =>
+                                setReport({ ...report, summary: e.target.value })
                               }
-                              onClick={addFieldTask}
-                            >
-                              Agregar tarea
-                            </button>
+                              placeholder="Resultado general de la visita"
+                              maxLength={4000}
+                            />
+                          </label>
+                          <label>
+                            Actividades realizadas
+                            <textarea
+                              value={report.activitiesPerformed}
+                              onChange={(e) =>
+                                setReport({
+                                  ...report,
+                                  activitiesPerformed: e.target.value,
+                                })
+                              }
+                              placeholder="Qué se realizó con el cliente"
+                              maxLength={8000}
+                            />
+                          </label>
+                          <div className="report-grid">
+                            <label>
+                              Necesidades detectadas
+                              <textarea
+                                value={report.needs}
+                                onChange={(e) =>
+                                  setReport({ ...report, needs: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Acuerdos
+                              <textarea
+                                value={report.agreements}
+                                onChange={(e) =>
+                                  setReport({
+                                    ...report,
+                                    agreements: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Próximos pasos
+                              <textarea
+                                value={report.nextSteps}
+                                onChange={(e) =>
+                                  setReport({
+                                    ...report,
+                                    nextSteps: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Observaciones
+                              <textarea
+                                value={report.observations}
+                                onChange={(e) =>
+                                  setReport({
+                                    ...report,
+                                    observations: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          </div>
+                          <button
+                            type="button"
+                            className="primary report-save"
+                            disabled={busy === "report"}
+                            onClick={saveReport}
+                          >
+                            {busy === "report" ? "Guardando…" : "Guardar informe"}
+                          </button>
+                          <div className="field-task-form">
+                            <strong>Nueva tarea detectada en terreno</strong>
+                            <div>
+                              <input
+                                value={fieldTask}
+                                onChange={(e) => setFieldTask(e.target.value)}
+                                placeholder="Ej. Preparar propuesta técnica adicional"
+                                maxLength={500}
+                              />
+                              <button
+                                type="button"
+                                disabled={
+                                  !fieldTask.trim() || busy === "field-task"
+                                }
+                                onClick={addFieldTask}
+                              >
+                                Agregar tarea
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="visit-copy">
-                        <h4>Resumen</h4>
-                        <p>{detail.report?.summary || "Sin información."}</p>
-                        <h4>Actividades realizadas</h4>
-                        <p>
-                          {detail.report?.activitiesPerformed ||
-                            "Sin información."}
-                        </p>
-                        <h4>Necesidades detectadas</h4>
-                        <p>{detail.report?.needs || "Sin información."}</p>
-                        <h4>Acuerdos</h4>
-                        <p>{detail.report?.agreements || "Sin información."}</p>
-                        <h4>Próximos pasos</h4>
-                        <p>{detail.report?.nextSteps || "Sin información."}</p>
-                        <h4>Observaciones</h4>
-                        <p>
-                          {detail.report?.observations || "Sin información."}
-                        </p>
-                      </div>
-                    )}
-                  </Accordion>
-                )}
-              <Accordion
-                id="visit-attachments"
-                title={`Evidencias para el informe · ${photos.length}/10 fotos`}
-                count={attachments.length}
-                open={sections.attachments}
-                onToggle={() => toggle("attachments")}
-              >
-                <div className="attachment-list">
-                  {attachments.map((item) => (
-                    <article key={item.id}>
-                      <div className="attachment-icon" aria-hidden="true">
-                        {item.contentType === "application/pdf" ? "PDF" : "IMG"}
-                      </div>
-                      <div>
-                        <strong>{item.originalName}</strong>
-                        <span>
-                          {fileSize(item.sizeBytes)} ·{" "}
-                          {item.uploadedBy.displayName}
-                        </span>
-                        {item.description && <p>{item.description}</p>}
-                      </div>
-                      <div className="attachment-actions">
-                        {canPreviewAttachment(item.contentType) && (
+                      ) : (
+                        <div className="visit-copy">
+                          <h4>Resumen</h4>
+                          <p>{detail.report?.summary || "Sin información."}</p>
+                          <h4>Actividades realizadas</h4>
+                          <p>
+                            {detail.report?.activitiesPerformed ||
+                              "Sin información."}
+                          </p>
+                          <h4>Necesidades detectadas</h4>
+                          <p>{detail.report?.needs || "Sin información."}</p>
+                          <h4>Acuerdos</h4>
+                          <p>{detail.report?.agreements || "Sin información."}</p>
+                          <h4>Próximos pasos</h4>
+                          <p>{detail.report?.nextSteps || "Sin información."}</p>
+                          <h4>Observaciones</h4>
+                          <p>
+                            {detail.report?.observations || "Sin información."}
+                          </p>
+                        </div>
+                      )}
+                    </Accordion>
+                  )}
+                <Accordion
+                  id="visit-attachments"
+                  title={`Evidencias para el informe · ${photos.length}/10 fotos`}
+                  count={attachments.length}
+                  open={sections.attachments}
+                  onToggle={() => toggle("attachments")}
+                >
+                  <div className="attachment-list">
+                    {attachments.map((item) => (
+                      <article key={item.id}>
+                        <div className="attachment-icon" aria-hidden="true">
+                          {item.contentType === "application/pdf" ? "PDF" : "IMG"}
+                        </div>
+                        <div>
+                          <strong>{item.originalName}</strong>
+                          <span>
+                            {fileSize(item.sizeBytes)} ·{" "}
+                            {item.uploadedBy.displayName}
+                          </span>
+                          {item.description && <p>{item.description}</p>}
+                        </div>
+                        <div className="attachment-actions">
+                          {canPreviewAttachment(item.contentType) && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewAttachment(item)}
+                            >
+                              Ver
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setPreviewAttachment(item)}
-                          >
-                            Ver
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busy === `download-${item.id}`}
-                          onClick={() =>
-                            downloadAttachment(item.id, item.originalName)
-                          }
-                        >
-                          Descargar
-                        </button>
-                        {detail.capabilities.canUploadAttachment && (
-                          <button
-                            type="button"
-                            className="danger-link"
-                            disabled={busy === `delete-${item.id}`}
+                            disabled={busy === `download-${item.id}`}
                             onClick={() =>
-                              deleteAttachment(item.id, item.originalName)
+                              downloadAttachment(item.id, item.originalName)
                             }
                           >
-                            Eliminar
+                            Descargar
                           </button>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-                  {!attachments.length && (
-                    <p className="empty-copy">
-                      Aún no hay evidencias adjuntas.
+                          {detail.capabilities.canUploadAttachment && (
+                            <button
+                              type="button"
+                              className="danger-link"
+                              disabled={busy === `delete-${item.id}`}
+                              onClick={() =>
+                                deleteAttachment(item.id, item.originalName)
+                              }
+                            >
+                              Eliminar
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                    {!attachments.length && (
+                      <p className="empty-copy">
+                        Aún no hay evidencias adjuntas.
+                      </p>
+                    )}
+                  </div>
+                  {detail.capabilities.canUploadAttachment && (
+                    <div className="attachment-upload">
+                      <label>
+                        Archivo
+                        <input
+                          ref={attachmentInput}
+                          id="attachment-input"
+                          aria-label="Archivo"
+                          type="file"
+                          multiple
+                          accept="image/jpeg,image/png,application/pdf"
+                          onChange={(e) => setAttachmentFiles(Array.from(e.target.files??[]))}
+                        />
+                      </label>
+                      <label>
+                        Descripción opcional
+                        <input
+                          aria-label="Descripción opcional"
+                          value={attachmentDescription}
+                          onChange={(e) =>
+                            setAttachmentDescription(e.target.value)
+                          }
+                          placeholder="Ej. Placa del equipo inspeccionado"
+                          maxLength={500}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="primary"
+                        aria-label="Adjuntar archivo"
+                        disabled={!attachmentFiles.length || busy === "attachment"}
+                        onClick={uploadAttachment}
+                      >
+                        {busy === "attachment"
+                          ? "Adjuntando…"
+                          : `Adjuntar ${attachmentFiles.length||""} archivo${attachmentFiles.length===1?"":"s"}`}
+                      </button>
+                      <small>
+                        Puedes seleccionar varios archivos. Máximo 10 fotos por visita y 10 MB por archivo.
+                        La descripción ayuda a identificar cada evidencia en el informe.
+                      </small>
+                    </div>
+                  )}
+                </Accordion>
+              </div>
+              <div className="visit-work">
+                <Accordion
+                  id="visit-tasks"
+                  title="Acciones"
+                  count={detail.tasks.length+(detail.planActions?.length??0)}
+                  open={sections.tasks}
+                  onToggle={() => toggle("tasks")}
+                >
+                  {[...groupPlanActions(detail.planActions)].map(([planId, plan])=><div className="task-group" key={planId}>
+                    <h4>Plan de acción · {plan.name}</h4>
+                    {plan.actions.map(a=><article key={a.assignmentId} className="detail-task">
+                      <strong>{a.title}</strong>
+                      <p>{a.deliverable}</p>
+                      <p>{a.resultProgress==null?"Avance actual · "+a.progress+" %":
+                        a.resultProgress===0?"Pendiente en esta visita":"Resultado de la visita · "+a.resultProgress+" %"}</p>
+                      {a.comment&&<p>{a.comment}</p>}
+                      {a.attachmentId&&<small>Evidencia · {detail.attachments.find(f=>f.id===a.attachmentId)?.originalName}</small>}
+                    </article>)}
+                  </div>)}
+                  {!detail.tasks.length && !detail.planActions?.length && (
+                    <p className="empty-copy">No hay acciones registradas.</p>
+                  )}
+                  {detail.capabilities.canClose && pendingResults > 0 && (
+                    <p className="task-close-hint">
+                      {pendingResults === 1
+                        ? "Registra el resultado de 1 acción al completar el informe."
+                        : "Registra el resultado de " + pendingResults + " acciones al completar el informe."}
                     </p>
                   )}
-                </div>
-                {detail.capabilities.canUploadAttachment && (
-                  <div className="attachment-upload">
-                    <label>
-                      Archivo
-                      <input
-                        ref={attachmentInput}
-                        id="attachment-input"
-                        aria-label="Archivo"
-                        type="file"
-                        multiple
-                        accept="image/jpeg,image/png,application/pdf"
-                        onChange={(e) => setAttachmentFiles(Array.from(e.target.files??[]))}
-                      />
-                      <small>Selecciona varias a la vez. Máximo 10 fotos por visita y 10 MB por archivo.</small>
-                    </label>
-                    <label>
-                      Descripción opcional
-                      <input
-                        aria-label="Descripción opcional"
-                        value={attachmentDescription}
-                        onChange={(e) =>
-                          setAttachmentDescription(e.target.value)
-                        }
-                        placeholder="Ej. Placa del equipo inspeccionado"
-                        maxLength={500}
-                      />
-                      <small>
-                        Ayuda a identificar la evidencia en el informe.
-                      </small>
-                    </label>
-                    <button
-                      type="button"
-                      className="primary"
-                      aria-label="Adjuntar archivo"
-                      disabled={!attachmentFiles.length || busy === "attachment"}
-                      onClick={uploadAttachment}
-                    >
-                      {busy === "attachment"
-                        ? "Adjuntando…"
-                        : `Adjuntar ${attachmentFiles.length||""} archivo${attachmentFiles.length===1?"":"s"}`}
-                    </button>
-                  </div>
-                )}
-              </Accordion>
-              <Accordion
-                id="visit-tasks"
-                title="Acciones"
-                count={detail.tasks.length+(detail.planActions?.length??0)}
-                open={sections.tasks}
-                onToggle={() => toggle("tasks")}
-              >
-                {[...groupPlanActions(detail.planActions)].map(([planId, plan])=><div className="task-group" key={planId}>
-                  <h4>Plan de acción · {plan.name}</h4>
-                  {plan.actions.map(a=><article key={a.assignmentId} className="detail-task">
-                    <strong>{a.title}</strong>
-                    <p>{a.deliverable}</p>
-                    <p>{a.resultProgress==null?"Avance actual · "+a.progress+" %":
-                      a.resultProgress===0?"Pendiente en esta visita":"Resultado de la visita · "+a.resultProgress+" %"}</p>
-                    {a.comment&&<p>{a.comment}</p>}
-                    {a.attachmentId&&<small>Evidencia · {detail.attachments.find(f=>f.id===a.attachmentId)?.originalName}</small>}
-                  </article>)}
-                </div>)}
-                {!detail.tasks.length && !detail.planActions?.length && (
-                  <p className="empty-copy">No hay acciones registradas.</p>
-                )}
-                {detail.capabilities.canClose && pendingResults > 0 && (
-                  <p className="task-close-hint">
-                    {pendingResults === 1
-                      ? "Registra el resultado de 1 acción al completar el informe."
-                      : "Registra el resultado de " + pendingResults + " acciones al completar el informe."}
-                  </p>
-                )}
-                {Object.entries(groups).map(([origin, tasks]) => {
-                  const shared = sharedActionDetails(tasks, detail.capabilities.canUpdateTasks);
-                  const first = tasks[0];
-                  return (
-                    <div className="task-group" key={origin}>
-                      <div className="action-heading">
-                        <h4>{originLabel[origin] || "Acciones internas"}</h4>
-                        {shared.assignee && <span>{first.assignee?.displayName || "Responsable no disponible"}</span>}
-                        {shared.due && first.dueAt && <span>Vence {dateTime.format(new Date(first.dueAt))}</span>}
-                        {shared.status && <span className="task-state">{actionState(first)}</span>}
-                      </div>
-                      {originLabel[origin] === "Acciones del vendedor" && !detail.capabilities.canUpdateTasks && !detail.capabilities.canClose && (
-                        <p className="task-close-hint">El resultado y el avance de estas acciones se registran al cerrar la visita.</p>
-                      )}
-                      {tasks.map((task) => {
-                        const currentStatus =
-                          taskStatus[String(task.status)] || String(task.status);
-                        const sellerAction = originLabel[String(task.origin)] === "Acciones del vendedor";
-                        return (
-                          <article className="detail-task visit-action" key={task.id}
-                            ref={task.id === taskId ? selectedTask : undefined}
-                            tabIndex={task.id === taskId ? -1 : undefined}
-                            aria-label={task.id === taskId ? task.title : undefined}>
-                            <div className="task-card-head">
-                              <div>
-                                <strong>{task.title}</strong>
-                                {(!shared.assignee || (!shared.due && task.dueAt)) && (
-                                  <small>
-                                    {!shared.assignee && "Asignada a " + (task.assignee?.displayName || "responsable no disponible")}
-                                    {!shared.due && task.dueAt && (!shared.assignee ? " · " : "") + "Vence " + dateTime.format(new Date(task.dueAt))}
-                                  </small>
+                  {Object.entries(groups).map(([origin, tasks]) => {
+                    const shared = sharedActionDetails(tasks, detail.capabilities.canUpdateTasks);
+                    const first = tasks[0];
+                    return (
+                      <div className="task-group" key={origin}>
+                        <div className="action-heading">
+                          <h4>{originLabel[origin] || "Acciones internas"}</h4>
+                          {shared.assignee && <span>{first.assignee?.displayName || "Responsable no disponible"}</span>}
+                          {shared.due && first.dueAt && <span>Vence {dateTime.format(new Date(first.dueAt))}</span>}
+                          {shared.status && <span className="task-state">{actionState(first)}</span>}
+                        </div>
+                        {originLabel[origin] === "Acciones del vendedor" && !detail.capabilities.canUpdateTasks && !detail.capabilities.canClose && (
+                          <p className="task-close-hint">El resultado y el avance de estas acciones se registran al cerrar la visita.</p>
+                        )}
+                        {tasks.map((task) => {
+                          const currentStatus =
+                            taskStatus[String(task.status)] || String(task.status);
+                          const sellerAction = originLabel[String(task.origin)] === "Acciones del vendedor";
+                          return (
+                            <article className="detail-task visit-action" key={task.id}
+                              ref={task.id === taskId ? selectedTask : undefined}
+                              tabIndex={task.id === taskId ? -1 : undefined}
+                              aria-label={task.id === taskId ? task.title : undefined}>
+                              <div className="task-card-head">
+                                <div>
+                                  <strong>{task.title}</strong>
+                                  {(!shared.assignee || (!shared.due && task.dueAt)) && (
+                                    <small>
+                                      {!shared.assignee && "Asignada a " + (task.assignee?.displayName || "responsable no disponible")}
+                                      {!shared.due && task.dueAt && (!shared.assignee ? " · " : "") + "Vence " + dateTime.format(new Date(task.dueAt))}
+                                    </small>
+                                  )}
+                                </div>
+                                {!detail.capabilities.canUpdateTasks && !shared.status && (
+                                  <span className="task-state">{actionState(task)}</span>
+                                )}
+                                {task.isRequired && (
+                                  <span className="required-tag">Obligatoria</span>
                                 )}
                               </div>
-                              {!detail.capabilities.canUpdateTasks && !shared.status && (
-                                <span className="task-state">{actionState(task)}</span>
-                              )}
-                              {task.isRequired && (
-                                <span className="required-tag">Obligatoria</span>
-                              )}
-                            </div>
-                            {detail.capabilities.canUpdateTasks ? (
-                              <div
-                                className="task-status-control"
-                                aria-label={`Estado de ${task.title}`}
-                              >
-                                {taskOptions.map(([value, label]) => (
-                                  <button
-                                    key={value}
-                                    type="button"
-                                    className={
-                                      currentStatus === value ? "active" : ""
-                                    }
-                                    aria-pressed={currentStatus === value}
-                                    aria-label={`Marcar ${task.title} como ${label}`}
-                                    disabled={busy === `status-${task.id}`}
-                                    onClick={() => updateTask(task, value)}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : null}
-                            {task.comments.length > 0 && (
-                              <ul className="comment-stream">
-                                {task.comments.map((comment) => (
-                                  <li key={comment.id}>
-                                    <span>
-                                      {comment.author.displayName.slice(0, 1)}
-                                    </span>
-                                    <div>
-                                      <b>{comment.author.displayName}</b>
-                                      <p>{comment.text}</p>
-                                    </div>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                            {detail.capabilities.canComment && (!sellerAction || detail.capabilities.canUpdateTasks) && (
-                              <div className="task-comment">
-                                <input
-                                  aria-label={`Comentario para ${task.title}`}
-                                  placeholder="Escribir un avance…"
-                                  maxLength={2000}
-                                  value={taskComments[task.id] || ""}
-                                  onChange={(event) =>
-                                    setTaskComments((current) => ({
-                                      ...current,
-                                      [task.id]: event.target.value,
-                                    }))
-                                  }
-                                />
-                                <button
-                                  type="button"
-                                  disabled={busy === `task-comment-${task.id}`}
-                                  onClick={() => addTaskComment(task)}
+                              {detail.capabilities.canUpdateTasks ? (
+                                <div
+                                  className="task-status-control"
+                                  aria-label={`Estado de ${task.title}`}
                                 >
-                                  Comentar
-                                </button>
-                              </div>
-                            )}
-                          </article>
-                        );
-                      })}
+                                  {taskOptions.map(([value, label]) => (
+                                    <button
+                                      key={value}
+                                      type="button"
+                                      className={
+                                        currentStatus === value ? "active" : ""
+                                      }
+                                      aria-pressed={currentStatus === value}
+                                      aria-label={`Marcar ${task.title} como ${label}`}
+                                      disabled={busy === `status-${task.id}`}
+                                      onClick={() => updateTask(task, value)}
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {task.comments.length > 0 && (
+                                <ul className="comment-stream">
+                                  {task.comments.map((comment) => (
+                                    <li key={comment.id}>
+                                      <span>
+                                        {comment.author.displayName.slice(0, 1)}
+                                      </span>
+                                      <div>
+                                        <b>{comment.author.displayName}</b>
+                                        <p>{comment.text}</p>
+                                      </div>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              {detail.capabilities.canComment && (!sellerAction || detail.capabilities.canUpdateTasks) && (
+                                <div className="task-comment">
+                                  <input
+                                    aria-label={`Comentario para ${task.title}`}
+                                    placeholder="Escribir un avance…"
+                                    maxLength={2000}
+                                    value={taskComments[task.id] || ""}
+                                    onChange={(event) =>
+                                      setTaskComments((current) => ({
+                                        ...current,
+                                        [task.id]: event.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={busy === `task-comment-${task.id}`}
+                                    onClick={() => addTaskComment(task)}
+                                  >
+                                    Comentar
+                                  </button>
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                  {detail.capabilities.canAddBoardTask && (
+                    <div className="board-task-form">
+                      <label htmlFor="board-task">Nueva acción obligatoria</label>
+                      <div>
+                        <input
+                          id="board-task"
+                          value={boardTask}
+                          onChange={(event) => setBoardTask(event.target.value)}
+                          placeholder="Describe la acción para el vendedor"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy === "board-task"}
+                          onClick={addBoardTask}
+                        >
+                          Agregar acción
+                        </button>
+                      </div>
                     </div>
-                  );
-                })}
-                {detail.capabilities.canAddBoardTask && (
-                  <div className="board-task-form">
-                    <label htmlFor="board-task">Nueva acción obligatoria</label>
-                    <div>
-                      <input
-                        id="board-task"
-                        value={boardTask}
-                        onChange={(event) => setBoardTask(event.target.value)}
-                        placeholder="Describe la acción para el vendedor"
+                  )}
+                </Accordion>
+                <Accordion
+                  id="visit-comments"
+                  title="Comentarios generales"
+                  count={detail.comments.length}
+                  open={sections.comments}
+                  onToggle={() => toggle("comments")}
+                >
+                  {detail.comments.length ? (
+                    <ul className="comment-stream general-comments">
+                      {detail.comments.map((comment) => (
+                        <li key={comment.id}>
+                          <span>{comment.author.displayName.slice(0, 1)}</span>
+                          <div>
+                            <b>{comment.author.displayName}</b>
+                            <time>
+                              {dateTime.format(new Date(comment.createdAt))}
+                            </time>
+                            <p>{comment.text}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="empty-copy">Sin comentarios generales.</p>
+                  )}
+                  {detail.capabilities.canComment && (
+                    <div className="general-comment-form">
+                      <textarea
+                        aria-label="Nuevo comentario general"
+                        placeholder="Registra acuerdos, avances o información relevante…"
+                        maxLength={2000}
+                        value={generalComment}
+                        onChange={(event) =>
+                          setGeneralComment(event.target.value)
+                        }
                       />
                       <button
                         type="button"
-                        disabled={busy === "board-task"}
-                        onClick={addBoardTask}
+                        disabled={busy === "visit-comment"}
+                        onClick={addGeneralComment}
                       >
-                        Agregar acción
+                        Agregar comentario
                       </button>
                     </div>
-                  </div>
-                )}
-              </Accordion>
-              <Accordion
-                id="visit-comments"
-                title="Comentarios generales"
-                count={detail.comments.length}
-                open={sections.comments}
-                onToggle={() => toggle("comments")}
-              >
-                {detail.comments.length ? (
-                  <ul className="comment-stream general-comments">
-                    {detail.comments.map((comment) => (
-                      <li key={comment.id}>
-                        <span>{comment.author.displayName.slice(0, 1)}</span>
-                        <div>
-                          <b>{comment.author.displayName}</b>
-                          <time>
-                            {dateTime.format(new Date(comment.createdAt))}
-                          </time>
-                          <p>{comment.text}</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="empty-copy">Sin comentarios generales.</p>
-                )}
-                {detail.capabilities.canComment && (
-                  <div className="general-comment-form">
-                    <textarea
-                      aria-label="Nuevo comentario general"
-                      placeholder="Registra acuerdos, avances o información relevante…"
-                      maxLength={2000}
-                      value={generalComment}
-                      onChange={(event) =>
-                        setGeneralComment(event.target.value)
-                      }
-                    />
-                    <button
-                      type="button"
-                      disabled={busy === "visit-comment"}
-                      onClick={addGeneralComment}
-                    >
-                      Agregar comentario
-                    </button>
-                  </div>
-                )}
-              </Accordion>
-              <Accordion
-                id="visit-history"
-                title="Historial"
-                count={detail.history.length}
-                open={sections.history}
-                onToggle={() => toggle("history")}
-              >
-                {detail.history.length ? (
-                  <ol className="visit-history">
-                    {detail.history.map((item) => (
-                      <li key={item.id}>
-                        <i />
-                        <div>
-                          <strong>{item.action}</strong>
-                          <span>{item.actorName}</span>
-                          {item.details && <p>{item.details}</p>}
-                          <time>
-                            {dateTime.format(new Date(item.createdAt))}
-                          </time>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="empty-copy">Sin eventos registrados.</p>
-                )}
-              </Accordion>
+                  )}
+                </Accordion>
+                <Accordion
+                  id="visit-history"
+                  title="Historial"
+                  count={detail.history.length}
+                  open={sections.history}
+                  onToggle={() => toggle("history")}
+                >
+                  {detail.history.length ? (
+                    <ol className="visit-history">
+                      {detail.history.map((item) => (
+                        <li key={item.id}>
+                          <i />
+                          <div>
+                            <strong>{item.action}</strong>
+                            <span>{item.actorName}</span>
+                            {item.details && <p>{item.details}</p>}
+                            <time>
+                              {dateTime.format(new Date(item.createdAt))}
+                            </time>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="empty-copy">Sin eventos registrados.</p>
+                  )}
+                </Accordion>
+              </div>
             </div>
           )}
         </div>
@@ -1820,6 +1826,7 @@ export default function VisitDetailModal({
                 {detail?.capabilities.canClose && (
                   <button
                     type="button"
+                    aria-describedby="visit-next-step"
                     className="close-visit-action"
                     disabled={Boolean(busy)}
                     onClick={() => {

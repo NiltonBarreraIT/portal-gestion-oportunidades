@@ -162,3 +162,162 @@
 .visit-action .task-status-control button.active { background: var(--green); }
 .visit-action .task-comment { margin-top: 8px; }
 .visit-action .comment-stream p { white-space: pre-line; }
+
+/* Detalle de visita */
+.visit-detail-modal {
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+.visit-detail-modal .visit-detail-header {
+  padding: 12px 20px;
+  border-color: var(--line);
+}
+.visit-detail-header .visit-title p {
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.visit-detail-header .visit-title h2 { color: var(--ink); font-size: 23px; }
+.visit-detail-header .visit-meta { color: var(--muted); margin-top: 6px; }
+.visit-detail-header .visit-meta strong { color: var(--ink); }
+.visit-detail-header .visit-close { top: 10px; right: 12px; color: var(--ink); }
+.visit-detail-scroll { padding: 14px 18px; }
+.visit-detail-content { gap: 10px; }
+.visit-context, .visit-work {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.visit-detail-modal .visit-guidance {
+  background: #e5f3fb;
+  padding: 10px 14px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.visit-detail-modal .visit-progress-card {
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.visit-progress-card span { color: #dceef7; }
+.visit-progress-track { margin-top: 7px; height: 5px; background: #37627b; }
+.visit-progress-track i { background: #8edcff; }
+.visit-detail-modal .visit-accordion {
+  border-color: var(--line);
+  border-radius: 7px;
+}
+.visit-detail-modal .visit-accordion-trigger {
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--ink);
+}
+.visit-accordion-trigger small { color: #005f89; background: var(--mint); }
+.visit-detail-modal .visit-accordion-panel { padding: 8px 14px 12px; border-color: var(--line); }
+.visit-facts div { padding: 7px 8px 7px 0; border-color: var(--line); min-width: 0; }
+.visit-facts dt, .visit-copy h4, .visit-detail-modal .task-group > h4 {
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 13px;
+}
+.visit-facts dd { color: var(--ink); font-size: 14px; margin-top: 2px; }
+.visit-copy { padding-top: 4px; }
+.visit-copy h4 { margin: 7px 0 3px; }
+.visit-copy p { color: var(--ink); font-size: 14px; line-height: 1.4; }
+.visit-detail-modal .empty-copy { margin: 0; color: var(--muted); }
+.visit-detail-modal :is(.visit-attendee-list, .attachment-list, .visit-history) { padding-top: 0; }
+.visit-detail-modal :is(.visit-attendee-list, .attachment-list) article {
+  padding: 8px 10px;
+  border-color: var(--line);
+  background: #f8fbfd;
+}
+.visit-detail-modal .visit-attendee-add,
+.visit-detail-modal .attachment-upload {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-color: var(--line);
+}
+.visit-detail-modal .attachment-upload {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.visit-detail-modal .attachment-upload label {
+  grid-template-rows: auto 40px;
+  font-size: 13px;
+  gap: 4px;
+}
+.visit-detail-modal .attachment-upload label:first-child,
+.visit-detail-modal .attachment-upload small { grid-column: 1 / -1; }
+.visit-detail-modal .attachment-upload small {
+  white-space: normal;
+  color: var(--muted);
+  font-size: 12px;
+}
+.visit-detail-modal .attachment-upload button { margin: 0; }
+.visit-detail-modal .attachment-list article { grid-template-columns: auto minmax(0, 1fr); }
+.visit-detail-modal .attachment-actions { grid-column: 2; flex-wrap: wrap; }
+.visit-detail-modal .visit-report-form { gap: 10px; padding: 0; }
+.visit-detail-modal .visit-report-form textarea { min-height: 70px; }
+.visit-detail-modal .task-group { margin-top: 10px; }
+.visit-detail-modal .task-group:first-child { margin-top: 0; }
+.visit-detail-modal .task-close-hint { padding: 8px 10px; margin: 0 0 8px; }
+.visit-detail-modal .comment-stream { gap: 8px; padding-top: 8px; margin-top: 8px; }
+.visit-detail-modal .general-comment-form { margin-top: 8px; gap: 6px; }
+.visit-detail-modal .general-comment-form textarea { min-height: 68px; }
+.visit-detail-modal .visit-history li { padding: 6px 0; }
+.visit-detail-modal .visit-history strong { color: var(--ink); }
+.visit-detail-modal .visit-history :is(span, time) { color: var(--muted); }
+.visit-detail-modal .visit-detail-footer { padding: 9px 18px; min-height: 0; border-color: var(--line); }
+.visit-detail-modal .visit-detail-footer button { min-width: 0; padding-inline: 14px; }
+.visit-detail-modal .visit-detail-footer > div { gap: 8px; }
+.visit-detail-modal .visit-opportunities { padding: 12px 14px; border-radius: 7px; }
+@media (min-width: 1050px) {
+  .visit-detail-backdrop { padding: 14px; }
+  .visit-detail-modal {
+    width: min(100%, 1560px);
+    height: calc(100dvh - 28px);
+    border-radius: 10px;
+  }
+  .visit-detail-modal .visit-detail-header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding-right: 68px;
+  }
+  .visit-detail-header .visit-title { padding: 0; }
+  .visit-detail-header .visit-meta { margin: 0; }
+  .visit-detail-content:not(.is-closing, .is-opportunity, .is-opportunity-detail) {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .visit-detail-content > :not(.visit-context, .visit-work) { grid-column: 1 / -1; }
+  .visit-detail-content > .visit-guidance {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .visit-detail-modal .visit-detail-scroll { scroll-padding-top: 80px; }
+  .visit-detail-content > .visit-progress-card {
+    display: grid;
+    grid-template-columns: auto minmax(100px, 1fr);
+    align-items: center;
+    gap: 18px;
+  }
+  .visit-progress-track { margin: 0; }
+  .visit-detail-modal .visit-detail-scroll { padding: 12px 16px; }
+  .visit-detail-modal .visit-detail-footer { padding: 8px 18px; }
+}
+@media (max-width: 720px) {
+  .visit-detail-scroll { padding: 10px; }
+  .visit-detail-modal .visit-detail-footer > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .visit-detail-modal .visit-detail-footer > div button:only-child { grid-column: 1 / -1; }
+  .visit-detail-modal .visit-detail-footer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .visit-detail-modal .visit-detail-footer button { padding: 6px; font-size: 14px; }
+  .visit-detail-modal .attachment-upload { grid-template-columns: minmax(0, 1fr); }
+  .visit-detail-modal .attachment-actions { grid-column: 1 / -1; }
+  .visit-detail-modal .visit-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
