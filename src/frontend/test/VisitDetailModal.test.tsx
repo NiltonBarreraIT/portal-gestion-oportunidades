@@ -174,9 +174,22 @@ test("shows the guided closure when the scheduled time passed and the seller can
   ).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Completar informe" }));
   expect(screen.getByRole("heading", { name: "Cerrar visita" })).toBeVisible();
-  expect(
-    screen.getByRole("button", { name: "Volver al detalle" }),
-  ).toBeVisible();
+  const back = () => screen.getByRole("button", { name: "Volver al detalle" });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await user.click(back());
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Completar informe" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Información de la visita/ })).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Completar informe" }));
+  const summary = screen.getAllByRole("textbox")[0];
+  await user.type(summary, "Requisitos confirmados");
+  await user.click(back());
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(summary).toHaveValue("Requisitos confirmados");
+  await user.click(back());
+  expect(screen.queryByRole("heading", { name: "Cerrar visita" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Completar informe" })).toBeVisible();
 });
 
 test("offers the PDF report only for a closed visit", async () => {

@@ -417,7 +417,7 @@ export default function VisitClosurePanel({
           <button
             type="button"
             disabled={busy}
-            onClick={() => (step ? changeStep(step - 1) : onCancel)}
+            onClick={step ? () => changeStep(step - 1) : onCancel}
           >
             {step ? "Atrás" : "Volver al detalle"}
           </button>
