@@ -482,6 +482,9 @@ visits.MapDelete("/{visitId:long}/adjuntos/{attachmentId:long}",async(long visit
     var result=await service.DeleteAsync(visitId,attachmentId,http.Actor(),http.RequestAborted);
     return result.Error switch { AttachmentError.NotFound=>Results.NotFound(), AttachmentError.Forbidden=>Results.Forbid(), AttachmentError.VisitNotOperable=>ApiProblem.Create(409,"visit_not_operable","La visita ya no permite eliminar evidencias."), _=>Results.NoContent() };
 });
+visits.MapPost("/{visitId:long}/tareas/{taskId:long}/seguimiento",
+    (long visitId, long taskId, TaskFollowUp request, HttpContext http, VisitTaskService service) =>
+        service.ScheduleFollowUp(visitId, taskId, request, http.Actor(), http.RequestAborted)).AllowRoles(Seller);
 visits.MapPatch("/{visitId:long}/tareas/{taskId:long}/estado", async (long visitId, long taskId, UpdateTaskStatusRequest request, HttpContext http, VisitTaskService service) => {
     var result = await service.UpdateStatusAsync(visitId, taskId, request, http.Actor(), http.RequestAborted);
     return result.Error switch {

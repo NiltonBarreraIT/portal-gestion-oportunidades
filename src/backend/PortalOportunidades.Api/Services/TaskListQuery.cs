@@ -36,11 +36,29 @@ public static class TaskListQuery
         }
         else if (filter is not (null or "all" or "overdue" or "progress" or "plans")) return Results.BadRequest();
 
-        return Results.Ok(await Merge(db,tasks,AssignmentTasks.Visible(db,actor),filter,page,12,now,ct));
+        var result = await Merge(db, tasks, AssignmentTasks.Visible(db, actor), filter, page, 12, now, ct);
+        var visitsOnPage = result.Rows.Where(t => t.VisitId.HasValue).Select(t => t.VisitId!.Value).Distinct().ToArray();
+        if (visitsOnPage.Length == 0) return Results.Ok(result);
+        var quotes = await db.Opportunities.AsNoTracking()
+            .Where(o => visitsOnPage.Contains(o.VisitId) && (actor.Role != UserRole.Seller || o.SellerId == actor.Id)
+                && (o.QuoteRequestId != null || o.QuoteNumber != null))
+            .OrderBy(o => o.Id)
+            .Select(o => new { o.VisitId, o.Id, o.QuoteNumber, o.Title }).ToListAsync(ct);
+        var byVisit = quotes.ToLookup(q => q.VisitId);
+        foreach (var task in result.Rows.Where(t => t.VisitId.HasValue))
+            task.Quotes = byVisit[task.VisitId!.Value].Select(q => new Quote(q.Id, q.QuoteNumber, q.Title)).ToList();
+        return Results.Ok(result);
     }
 
+    internal record Quote(long OpportunityId, string? Number, string Title);
     internal record Item(long Id,long? VisitId,string Title,DateTimeOffset? DueAt,string? Original,
-        string Client,string? Assignee,bool Overdue,bool InProgress,string? PlanName,string? Priority,int? Progress);
+        string Client,string? Assignee,bool Overdue,bool InProgress,string? PlanName,string? Priority,int? Progress)
+    {
+        public string? ContactName { get; init; }
+        public string? ContactPosition { get; init; }
+        public long? Version { get; init; }
+        public List<Quote> Quotes { get; set; } = [];
+    }
     internal record TaskPage(int Total,int Page,int Size,List<Item> Rows);
     private static readonly TimeZoneInfo Chile=TimeZoneInfo.FindSystemTimeZoneById("America/Santiago");
 
@@ -70,7 +88,9 @@ public static class TaskListQuery
         var rows = await tasks.OrderBy(t => t.DueAt == null).ThenBy(t => t.DueAt).ThenBy(t => t.Id)
             .Skip(skipVisits).Take(offset+size-skipVisits)
             .Select(t => new {
-                t.Id, t.VisitId, t.Title, t.DueAt,
+                t.Id, t.VisitId, t.Title, t.DueAt, t.Version,
+                contactName = t.Visit!.Contact == null ? null : t.Visit.Contact.FullName,
+                contactPosition = t.Visit.Contact == null ? null : t.Visit.Contact.Position,
                 original = db.VisitTasks.Where(o => o.VisitId == t.VisitId && o.FollowUpTaskId == t.Id)
                     .Select(o => o.Title).FirstOrDefault(),
                 client = t.Visit!.Client!.BusinessName,
@@ -85,7 +105,8 @@ public static class TaskListQuery
                 seller=db.Users.Where(u=>u.Id==s.SellerId).Select(u=>u.DisplayName).FirstOrDefault()})
             .ToListAsync(ct);
         var combined=rows.Select(r=>new Item(r.Id,r.VisitId,r.Title,r.DueAt,r.original,r.client,r.assignee,
-                r.overdue,r.inProgress,null,null,null))
+                r.overdue,r.inProgress,null,null,null)
+                { ContactName = r.contactName, ContactPosition = r.contactPosition, Version = r.Version })
             .Concat(plans.Select(s=>new Item(s.Id,null,s.Title,
                 TimeZoneInfo.ConvertTimeToUtc(s.Due.ToDateTime(TimeOnly.MaxValue),Chile),null,
                 s.Client??"",s.seller,s.Due<today,s.Progress>0,s.plan,s.Priority,s.Progress)))

@@ -1,5 +1,8 @@
 export type HomeRow = { id:number; client:string; title:string; date:string|null; seller?:string|null; taskId?:number|null; visitStatus?:number|string|null; planName?:string|null; priority?:string|null; progress?:number|null; overdue?:boolean }
-export type PendingTask = { id:number; visitId:number|null; title:string; original?:string|null; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean;planName?:string|null;priority?:string|null;progress?:number|null }
+export type PendingTask = {
+  contactName?: string | null; contactPosition?: string | null; version?: number | null;
+  quotes?: { opportunityId: number; number: string | null; title: string }[];
+ id:number; visitId:number|null; title:string; original?:string|null; client:string; assignee:string|null; dueAt:string|null; overdue:boolean; inProgress:boolean;planName?:string|null;priority?:string|null;progress?:number|null }
 export const reviewLabels={open:'Pendiente',review:'En revisión',returned:'Devuelta',approved:'Cumplida',cancelled:'Anulada'}
 export type ReviewState=keyof typeof reviewLabels
 export type Decision='approve'|'return'|'cancel'
@@ -20,6 +23,10 @@ export type AssignmentDetail = {
 }
 export type TaskList = { total:number; page:number; size:number; rows:PendingTask[] }
 export const taskApi = {
+  schedule: (visitId: number, taskId: number, input: { result: string; nextAction: string; dueAt: string; version: number }) =>
+    request<{ id: number; version: number; dueAt: string }>(`/visitas/${visitId}/tareas/${taskId}/seguimiento`, {
+      method: "POST", body: JSON.stringify(input)
+    }),
   decide:(id:number,decision:Decision,revision:number,comment:string)=>request<void>('/tareas/planes/'+id+'/revision',{
     method:'POST',body:JSON.stringify({decision,revision,comment})
   }),

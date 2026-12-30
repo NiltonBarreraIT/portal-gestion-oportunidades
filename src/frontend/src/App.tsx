@@ -346,6 +346,7 @@ function Workspace() {
             openOpportunity={id=>setNavigation(current=>({...current,opportunityId:id}))}/>
         ) : active === "Tareas" ? (
           <TasksPage
+            onOpenQuote={(opportunityId) => setNavigation(current => ({...current, opportunityId}))}
             key={role}
             personal={role === "Seller"}
             refresh={calendarVersion}

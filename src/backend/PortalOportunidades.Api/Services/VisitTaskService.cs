@@ -3,6 +3,7 @@ using PortalOportunidades.Api.Contracts;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
 using PortalOportunidades.Api.Security;
+using PortalOportunidades.Api.Errors;
 using TaskStatus = PortalOportunidades.Api.Domain.TaskStatus;
 
 namespace PortalOportunidades.Api.Services;
@@ -10,8 +11,43 @@ namespace PortalOportunidades.Api.Services;
 public enum TaskMutationError { None, NotFound, Forbidden, InvalidStatus, InvalidTransition, VisitNotOperable, Conflict }
 public sealed record TaskMutationResult(TaskMutationError Error, VisitTask? Task = null, VisitStatus? VisitStatus = null);
 
+public sealed record TaskFollowUp(string? Result, string? NextAction, DateTimeOffset DueAt, long Version);
+
 public sealed class VisitTaskService(AppDbContext db, AuditRecorder audit)
 {
+    public async Task<IResult> ScheduleFollowUp(long visitId, long taskId, TaskFollowUp request,
+        CurrentActor actor, CancellationToken ct)
+    {
+        var task = await db.VisitTasks.Include(t => t.Visit)
+            .SingleOrDefaultAsync(t => t.Id == taskId && t.VisitId == visitId &&
+                t.AssigneeId == actor.Id && t.Visit!.SellerId == actor.Id, ct);
+        if (task is null) return Results.NotFound();
+        var active = task.Visit!.Status is VisitStatus.Approved or VisitStatus.InPreparation
+            or VisitStatus.InExecution or VisitStatus.ReportPending;
+        var field = task.Visit.Status == VisitStatus.Closed && task.Origin == TaskOrigin.Field;
+        if (task.Version != request.Version || task.ResolvedAt != null ||
+            !(field || active && task.Status is TaskStatus.Pending or TaskStatus.InProgress))
+            return ApiProblem.Create(409, "concurrent_change", "La tarea cambió. Actualiza la lista antes de continuar.");
+        var result = request.Result?.Trim();
+        var next = request.NextAction?.Trim();
+        var text = $"Resultado: {result}\nPróxima acción: {next}";
+        if (string.IsNullOrWhiteSpace(result) || string.IsNullOrWhiteSpace(next) || text.Length > 2000 ||
+            request.DueAt <= DateTimeOffset.UtcNow)
+            return ApiProblem.Create(400, "invalid_follow_up", "Escribe el resultado y la próxima acción y elige una fecha futura.");
+        var previous = task.DueAt;
+        task.DueAt = request.DueAt.ToUniversalTime();
+        task.Version++;
+        task.Comments.Add(new VisitTaskComment { AuthorUserId = actor.Id, Text = text });
+        audit.Record(actor, "visit_task.follow_up", "VisitTask", task.Id.ToString(), visitId,
+            new { previous, task.DueAt });
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ApiProblem.Create(409, "concurrent_change", "La tarea cambió. Actualiza la lista antes de continuar.");
+        }
+        return Results.Ok(new { task.Id, task.Version, task.DueAt });
+    }
+
     public async Task<TaskMutationResult> UpdateStatusAsync(long visitId, long taskId, UpdateTaskStatusRequest request, CurrentActor actor, CancellationToken cancellationToken)
     {
         if (!Enum.TryParse<TaskStatus>(request.Status, true, out var target) || target is not (TaskStatus.Pending or TaskStatus.InProgress or TaskStatus.Completed))

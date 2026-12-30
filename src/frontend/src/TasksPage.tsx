@@ -3,6 +3,7 @@ import { taskApi, type TaskList, type PendingTask } from "./api";
 import { overdueLabel, toChileFormParts } from "./visitDateTime";
 import "./TasksPage.css";
 import PlanTask from "./PlanTask";
+import TaskFollowUp from "./TaskFollowUp";
 
 const filters = [
   ["all", "Todas"],
@@ -52,13 +53,21 @@ function groupTasks(rows: PendingTask[]) {
 
 type Props = {
   personal: boolean;
+  onOpenQuote?: (id: number) => void;
   refresh: number;
   onOpen: (visitId: number, taskId: number) => void;
 };
 
-export default function TasksPage({ personal, refresh, onOpen }: Props) {
+export default function TasksPage({
+  personal,
+  refresh,
+  onOpen,
+  onOpenQuote,
+}: Props) {
   const [filter, setFilter] = useState<(typeof filters)[number][0]>("all");
   const [page, setPage] = useState(0);
+  const [followUp, setFollowUp] = useState<PendingTask>();
+  const [notice, setNotice] = useState("");
   const [assignment, select] = useState<number>();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: TaskList }>();
@@ -80,6 +89,18 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
 
   return (
     <section className="task-work" aria-label="Tareas pendientes">
+      {followUp && (
+        <TaskFollowUp
+          task={followUp}
+          close={(saved) => {
+            setFollowUp(undefined);
+            if (saved) {
+              setNotice("Seguimiento guardado.");
+              setRetry((n) => n + 1);
+            }
+          }}
+        />
+      )}
       {assignment && (
         <PlanTask
           id={assignment}
@@ -97,6 +118,7 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
               key={value}
               aria-pressed={filter === value}
               onClick={() => {
+                setNotice("");
                 setFilter(value);
                 setPage(0);
               }}
@@ -131,6 +153,7 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
           </div>
         )}
       </div>
+      {notice && <div role="status">{notice}</div>}
       {!loaded ? (
         <p role="status">Cargando tareas…</p>
       ) : !data ? (
@@ -151,12 +174,34 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
       ) : (
         <div className="task-groups">
           {groupTasks(data.rows).map(({ source, overdue, tasks }, index) => {
-            const { dueAt, assignee } = tasks[0];
+            const { dueAt, assignee, contactName, contactPosition, quotes } =
+              tasks[0];
             return (
               <section className="task-group" key={index}>
                 <div className="task-group-head">
                   <h2>{source}</h2>
-                  <span>{assignee || "Responsable no disponible"}</span>
+                  {!personal && (
+                    <span>{assignee || "Responsable no disponible"}</span>
+                  )}
+                  {contactName && (
+                    <span>
+                      {contactName}
+                      {contactPosition && " · " + contactPosition}
+                    </span>
+                  )}
+                  {onOpenQuote &&
+                    quotes?.map((quote) => (
+                      <button
+                        key={quote.opportunityId}
+                        className="task-quote"
+                        title={quote.title}
+                        onClick={() => onOpenQuote(quote.opportunityId)}
+                      >
+                        {quote.number
+                          ? "Cotización " + quote.number
+                          : "Cotización · " + quote.title}
+                      </button>
+                    ))}
                   <span className={overdue ? "task-late" : ""}>
                     {overdue && dueAt && (
                       <strong>{overdueLabel(dueAt)} · </strong>
@@ -217,13 +262,28 @@ export default function TasksPage({ personal, refresh, onOpen }: Props) {
                           Registrar avance
                         </button>
                       ) : (
-                        <button
-                          className="task-open"
-                          aria-label={"Ver tarea en la visita: " + task.title}
-                          onClick={() => onOpen(task.visitId!, task.id)}
-                        >
-                          Ver tarea
-                        </button>
+                        <div className="task-actions">
+                          {personal && task.version != null && (
+                            <button
+                              aria-label={
+                                "Registrar seguimiento: " + task.title
+                              }
+                              onClick={() => {
+                                setNotice("");
+                                setFollowUp(task);
+                              }}
+                            >
+                              Seguimiento
+                            </button>
+                          )}
+                          <button
+                            className="task-open"
+                            aria-label={"Ver tarea en la visita: " + task.title}
+                            onClick={() => onOpen(task.visitId!, task.id)}
+                          >
+                            Ver tarea
+                          </button>
+                        </div>
                       )}
                     </li>
                   ))}
