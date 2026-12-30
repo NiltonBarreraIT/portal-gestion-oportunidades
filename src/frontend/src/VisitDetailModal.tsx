@@ -58,6 +58,21 @@ const taskOptions = [
   ["Completed", "Completada"],
 ] as const;
 
+function actionState(task: VisitTaskDetail) {
+  const status = taskStatus[String(task.status)] || String(task.status);
+  return taskOptions.find(([value]) => value === status)?.[1] || status;
+}
+
+function sharedActionDetails(tasks: VisitTaskDetail[], editable: boolean) {
+  const first = tasks[0];
+  const shared = tasks.length > 1;
+  return {
+    assignee: shared && tasks.every(task => task.assignee?.id === first.assignee?.id && task.assignee?.displayName === first.assignee?.displayName),
+    due: shared && tasks.every(task => task.dueAt === first.dueAt),
+    status: !editable && shared && tasks.every(task => actionState(task) === actionState(first)),
+  };
+}
+
 function Accordion({
   id,
   title,
@@ -279,6 +294,11 @@ export default function VisitDetailModal({
     detail?.tasks.filter(
       (task) => taskStatus[String(task.status)] === "Completed",
     ).length ?? 0;
+  const pendingResults = detail
+    ? detail.tasks.length - completed + (detail.planActions ?? []).filter(
+        action => action.progress < 100 && action.state !== "cancelled",
+      ).length
+    : 0;
   const attachments = detail?.attachments ?? [];
   const photos=attachments.filter((item)=>item.contentType.startsWith("image/"));
   const guidance = detail ? guide(detail.status,detail.capabilities) : null;
@@ -791,7 +811,7 @@ export default function VisitDetailModal({
           </button>
           {detail && (
             <div className="visit-meta">
-              <span className="status">
+              <span className="status" data-status={state}>
                 {guidance?.label}
               </span>
               <strong>
@@ -1473,103 +1493,119 @@ export default function VisitDetailModal({
                 {!detail.tasks.length && !detail.planActions?.length && (
                   <p className="empty-copy">No hay acciones registradas.</p>
                 )}
-                {Object.entries(groups).map(([origin, tasks]) => (
-                  <div className="task-group" key={origin}>
-                    <h4>{originLabel[origin] || "Acciones internas"}</h4>
-                    {originLabel[origin] === "Acciones del vendedor" && !detail.capabilities.canUpdateTasks && (
-                      <p className="task-close-hint">El resultado y el avance de estas acciones se registran al cerrar la visita.</p>
-                    )}
-                    {tasks.map((task) => {
-                      const currentStatus =
-                        taskStatus[String(task.status)] || String(task.status);
-                      const sellerAction = originLabel[String(task.origin)] === "Acciones del vendedor";
-                      return (
-                        <article className="detail-task" key={task.id}
-                          ref={task.id === taskId ? selectedTask : undefined}
-                          tabIndex={task.id === taskId ? -1 : undefined}
-                          aria-label={task.id === taskId ? task.title : undefined}>
-                          <div className="task-card-head">
-                            <div>
-                              <strong>{task.title}</strong>
-                              <small>
-                                Asignada a {task.assignee?.displayName || "responsable no disponible"}{task.dueAt && " · Vence "+dateTime.format(new Date(task.dueAt))}
-                              </small>
+                {detail.capabilities.canClose && pendingResults > 0 && (
+                  <p className="task-close-hint">
+                    {pendingResults === 1
+                      ? "Registra el resultado de 1 acción al completar el informe."
+                      : "Registra el resultado de " + pendingResults + " acciones al completar el informe."}
+                  </p>
+                )}
+                {Object.entries(groups).map(([origin, tasks]) => {
+                  const shared = sharedActionDetails(tasks, detail.capabilities.canUpdateTasks);
+                  const first = tasks[0];
+                  return (
+                    <div className="task-group" key={origin}>
+                      <div className="action-heading">
+                        <h4>{originLabel[origin] || "Acciones internas"}</h4>
+                        {shared.assignee && <span>{first.assignee?.displayName || "Responsable no disponible"}</span>}
+                        {shared.due && first.dueAt && <span>Vence {dateTime.format(new Date(first.dueAt))}</span>}
+                        {shared.status && <span className="task-state">{actionState(first)}</span>}
+                      </div>
+                      {originLabel[origin] === "Acciones del vendedor" && !detail.capabilities.canUpdateTasks && !detail.capabilities.canClose && (
+                        <p className="task-close-hint">El resultado y el avance de estas acciones se registran al cerrar la visita.</p>
+                      )}
+                      {tasks.map((task) => {
+                        const currentStatus =
+                          taskStatus[String(task.status)] || String(task.status);
+                        const sellerAction = originLabel[String(task.origin)] === "Acciones del vendedor";
+                        return (
+                          <article className="detail-task visit-action" key={task.id}
+                            ref={task.id === taskId ? selectedTask : undefined}
+                            tabIndex={task.id === taskId ? -1 : undefined}
+                            aria-label={task.id === taskId ? task.title : undefined}>
+                            <div className="task-card-head">
+                              <div>
+                                <strong>{task.title}</strong>
+                                {(!shared.assignee || (!shared.due && task.dueAt)) && (
+                                  <small>
+                                    {!shared.assignee && "Asignada a " + (task.assignee?.displayName || "responsable no disponible")}
+                                    {!shared.due && task.dueAt && (!shared.assignee ? " · " : "") + "Vence " + dateTime.format(new Date(task.dueAt))}
+                                  </small>
+                                )}
+                              </div>
+                              {!detail.capabilities.canUpdateTasks && !shared.status && (
+                                <span className="task-state">{actionState(task)}</span>
+                              )}
+                              {task.isRequired && (
+                                <span className="required-tag">Obligatoria</span>
+                              )}
                             </div>
-                            {task.isRequired && (
-                              <span className="required-tag">Obligatoria</span>
-                            )}
-                          </div>
-                          {detail.capabilities.canUpdateTasks ? (
-                            <div
-                              className="task-status-control"
-                              aria-label={`Estado de ${task.title}`}
-                            >
-                              {taskOptions.map(([value, label]) => (
-                                <button
-                                  key={value}
-                                  type="button"
-                                  className={
-                                    currentStatus === value ? "active" : ""
-                                  }
-                                  aria-pressed={currentStatus === value}
-                                  aria-label={`Marcar ${task.title} como ${label}`}
-                                  disabled={busy === `status-${task.id}`}
-                                  onClick={() => updateTask(task, value)}
-                                >
-                                  {label}
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="task-state">
-                              {taskOptions.find(
-                                ([value]) => value === currentStatus,
-                              )?.[1] || currentStatus}
-                            </span>
-                          )}
-                          {task.comments.length > 0 && (
-                            <ul className="comment-stream">
-                              {task.comments.map((comment) => (
-                                <li key={comment.id}>
-                                  <span>
-                                    {comment.author.displayName.slice(0, 1)}
-                                  </span>
-                                  <div>
-                                    <b>{comment.author.displayName}</b>
-                                    <p>{comment.text}</p>
-                                  </div>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          {detail.capabilities.canComment && (!sellerAction || detail.capabilities.canUpdateTasks) && (
-                            <div className="task-comment">
-                              <input
-                                aria-label={`Comentario para ${task.title}`}
-                                placeholder="Escribir un avance…"
-                                maxLength={2000}
-                                value={taskComments[task.id] || ""}
-                                onChange={(event) =>
-                                  setTaskComments((current) => ({
-                                    ...current,
-                                    [task.id]: event.target.value,
-                                  }))
-                                }
-                              />
-                              <button
-                                type="button"
-                                disabled={busy === `task-comment-${task.id}`}
-                                onClick={() => addTaskComment(task)}
+                            {detail.capabilities.canUpdateTasks ? (
+                              <div
+                                className="task-status-control"
+                                aria-label={`Estado de ${task.title}`}
                               >
-                                Comentar
-                              </button>
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })}
-                  </div>
-                ))}
+                                {taskOptions.map(([value, label]) => (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    className={
+                                      currentStatus === value ? "active" : ""
+                                    }
+                                    aria-pressed={currentStatus === value}
+                                    aria-label={`Marcar ${task.title} como ${label}`}
+                                    disabled={busy === `status-${task.id}`}
+                                    onClick={() => updateTask(task, value)}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+                            {task.comments.length > 0 && (
+                              <ul className="comment-stream">
+                                {task.comments.map((comment) => (
+                                  <li key={comment.id}>
+                                    <span>
+                                      {comment.author.displayName.slice(0, 1)}
+                                    </span>
+                                    <div>
+                                      <b>{comment.author.displayName}</b>
+                                      <p>{comment.text}</p>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {detail.capabilities.canComment && (!sellerAction || detail.capabilities.canUpdateTasks) && (
+                              <div className="task-comment">
+                                <input
+                                  aria-label={`Comentario para ${task.title}`}
+                                  placeholder="Escribir un avance…"
+                                  maxLength={2000}
+                                  value={taskComments[task.id] || ""}
+                                  onChange={(event) =>
+                                    setTaskComments((current) => ({
+                                      ...current,
+                                      [task.id]: event.target.value,
+                                    }))
+                                  }
+                                />
+                                <button
+                                  type="button"
+                                  disabled={busy === `task-comment-${task.id}`}
+                                  onClick={() => addTaskComment(task)}
+                                >
+                                  Comentar
+                                </button>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
                 {detail.capabilities.canAddBoardTask && (
                   <div className="board-task-form">
                     <label htmlFor="board-task">Nueva acción obligatoria</label>

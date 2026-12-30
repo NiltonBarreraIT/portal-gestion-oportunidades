@@ -487,3 +487,19 @@ test.each([true,false])("el acceso desde Inicio respeta el permiso de cierre %s"
    expect(screen.getByText(/Falta que el vendedor/)).toBeVisible()
  }
 })
+
+test("el detalle reúne datos comunes y enfoca la acción seleccionada", async () => {
+  const first = { ...detail.tasks[0], comments: [], dueAt: detail.startsAt };
+  vi.spyOn(visitApi, "getDetail").mockResolvedValue({
+    ...detail,
+    status: "ReportPending",
+    tasks: [first, { ...first, id: 9, title: "Confirmar entrega" }],
+    capabilities: { ...detail.capabilities, canClose: true, canUpdateTasks: false },
+  });
+  render(<VisitDetailModal visitId={4} taskId={9} onClose={vi.fn()} />);
+  expect(await screen.findByRole("article", { name: "Confirmar entrega" })).toHaveFocus();
+  const panel = screen.getByRole("button", { name: /^Acciones\s*2$/ }).closest("section")!;
+  expect(within(panel).getAllByText(/Vence /)).toHaveLength(1);
+  expect(within(panel).getAllByText("Pendiente")).toHaveLength(1);
+  expect(within(panel).getByText(/resultado de 2 acciones/)).toBeVisible();
+});

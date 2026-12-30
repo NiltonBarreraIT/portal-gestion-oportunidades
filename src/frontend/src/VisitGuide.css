@@ -106,3 +106,59 @@
     flex-shrink: 0;
   }
 }
+
+.visit-detail-modal .visit-meta .status[data-status="ReportPending"] {
+  color: #80500f;
+  background: #fff1da;
+}
+.visit-detail-modal .visit-detail-footer .close-visit-action {
+  background: var(--green) !important;
+  padding-inline: 16px;
+}
+.visit-detail-modal .visit-detail-footer .secondary {
+  border-color: var(--green);
+  color: var(--green);
+}
+.visit-detail-modal .task-close-hint {
+  background: #edf6fb;
+  border-color: var(--green);
+  color: var(--ink);
+}
+.visit-detail-modal .action-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.action-heading h4 { margin: 0; color: var(--ink); font-size: 15px; }
+.visit-detail-modal .visit-action {
+  padding: 12px 14px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+.visit-detail-modal .visit-action[tabindex="-1"] {
+  background: #e5f3fb;
+  border-color: #8cbfd9;
+  box-shadow: inset 3px 0 var(--green);
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.visit-action .task-card-head { align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.visit-action .task-card-head > div { flex: 1 1 220px; }
+.visit-action .task-card-head strong { color: var(--ink); font-size: 15px; font-weight: 600; }
+.visit-action .task-card-head small { color: var(--muted); }
+.visit-detail-modal :is(.action-heading, .visit-action) .task-state {
+  margin: 0;
+  background: #edf3f6;
+  color: #31546b;
+  padding: 4px 8px;
+}
+.visit-action .task-status-control { margin-top: 8px; }
+.visit-action .task-status-control button.active { background: var(--green); }
+.visit-action .task-comment { margin-top: 8px; }
+.visit-action .comment-stream p { white-space: pre-line; }
