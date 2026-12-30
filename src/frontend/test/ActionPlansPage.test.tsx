@@ -4,6 +4,7 @@ import ActionPlansPage from "../src/ActionPlansPage"
 import {planApi} from "../src/api"
 
 beforeEach(()=>{
+  vi.spyOn(planApi,"myObjectives").mockResolvedValue({strategies:"",metrics:""})
   vi.spyOn(planApi,"leaders").mockResolvedValue([])
   vi.spyOn(planApi,"objectives").mockResolvedValue([])
   vi.spyOn(planApi,"portfolios").mockResolvedValue([])
@@ -109,3 +110,28 @@ test("el gerente publica una acción nueva dentro de una iniciativa vigente", as
     })],
   }), true))
 })
+
+test("el vendedor ve la expectativa, la medición, la meta y el plazo definidos", async () => {
+  vi.spyOn(planApi, "list").mockResolvedValue([]);
+  vi.spyOn(planApi, "myObjectives").mockResolvedValue({
+    strategies: "Ejecutar calendario de visitas", metrics: "Visitas realizadas",
+    expectations: [{
+      objective: "Ejecutar calendario de visitas", indicator: "Visitas realizadas versus calendario",
+      target: "10 visitas", due: "2027-03-31",
+    }],
+  });
+  render(<ActionPlansPage personal />);
+  expect(await screen.findByRole("rowheader", { name: "Ejecutar calendario de visitas" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "Visitas realizadas versus calendario" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "10 visitas" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "31 mar 2027" })).toBeVisible();
+});
+
+test("las métricas anteriores se conservan sin asignarlas por orden", async () => {
+  vi.spyOn(planApi, "list").mockResolvedValue([]);
+  vi.spyOn(planApi, "myObjectives").mockResolvedValue({ strategies: "Visitar clientes", metrics: "10 visitas" });
+  render(<ActionPlansPage personal />);
+  expect(await screen.findByRole("rowheader", { name: "Visitar clientes" })).toBeVisible();
+  expect(screen.getAllByRole("cell", { name: "Por definir" })).toHaveLength(3);
+  expect(screen.getByText("10 visitas")).toBeVisible();
+});

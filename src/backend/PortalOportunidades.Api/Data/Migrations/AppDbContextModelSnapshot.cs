@@ -1010,6 +1010,10 @@ namespace PortalOportunidades.Api.Data.Migrations
                     b.Property<int>("Year")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ExpectationsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Metrics")
                         .IsRequired()
                         .HasColumnType("text");

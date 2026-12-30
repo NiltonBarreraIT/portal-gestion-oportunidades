@@ -15,7 +15,7 @@ public class ActionPlanTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.DirectoryUsers.AddRange(
-            new DirectoryUser { ExternalId = 401, DisplayName = "Ana Objetivos", Email = "ana@example.test", Role = "Vendedor" },
+            new DirectoryUser { ExternalId = 401, AppUserId = 1, DisplayName = "Ana Objetivos", Email = "ana@example.test", Role = "Vendedor" },
             new DirectoryUser { ExternalId = 402, DisplayName = "Soporte Objetivos", Email = "soporte@example.test", Role = "Soporte" });
         await db.SaveChangesAsync();
         using var manager = factory.CreateClient();
@@ -35,6 +35,14 @@ public class ActionPlanTests
         var saved = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("displayName").GetString() == "Ana Objetivos");
         Assert.Equal(input.strategies, saved.GetProperty("strategies").GetString());
         Assert.Equal(input.metrics, saved.GetProperty("metrics").GetString());
+        var expectations = new[] { new { objective = "Ejecutar calendario de visitas",
+            indicator = "Visitas realizadas versus calendario", target = "10 visitas", due = "2027-03-31" } };
+        (await manager.PutAsJsonAsync(userPath, new { input.strategies, input.metrics, version = 1, expectations })).EnsureSuccessStatusCode();
+        var personal = await seller.GetFromJsonAsync<JsonElement>("/api/planes/mis-objetivos/2027");
+        var objective = Assert.Single(personal.GetProperty("expectations").EnumerateArray());
+        Assert.Equal("2027-03-31", objective.GetProperty("due").GetString());
+        Assert.Equal("Visitas realizadas versus calendario", objective.GetProperty("indicator").GetString());
+
     }
 
     [Fact]

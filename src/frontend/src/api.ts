@@ -81,14 +81,16 @@ export type ImportPreview={
     visit:boolean;client:string;plant:string;brand:string;sellers:string[]}[]
 }
 export type ImportResult={id:number;repeated:boolean}
+export type ObjectiveExpectation = { objective: string; indicator: string; target: string; due: string | null };
 export type UserPlanObjectives = {
+  expectations?: ObjectiveExpectation[];
   id:number; appUserId?:number|null; displayName:string; role?:string|null; strategies:string; metrics:string; version:number
 }
 export const planApi = {
-  myObjectives:(year:number)=>request<Pick<UserPlanObjectives,'strategies'|'metrics'>>(`/planes/mis-objetivos/${year}`),
+  myObjectives:(year:number)=>request<Pick<UserPlanObjectives,'strategies'|'metrics'|'expectations'>>(`/planes/mis-objetivos/${year}`),
   objectives:(year:number)=>request<UserPlanObjectives[]>(`/planes/objetivos/${year}`),
-  saveObjectives:(year:number,{id,strategies,metrics,version}:UserPlanObjectives)=>
-    request<{version:number}>(`/planes/objetivos/${year}/${id}`,{method:'PUT',body:JSON.stringify({strategies,metrics,version})}),
+  saveObjectives:(year:number,{id,strategies,metrics,version,expectations}:UserPlanObjectives)=>
+    request<{version:number}>(`/planes/objetivos/${year}/${id}`,{method:'PUT',body:JSON.stringify({strategies,metrics,version,expectations})}),
   portfolios:()=>request<PortfolioClient[]>('/planes/carteras'),
   businessTemplate:()=>requestBlob('/planes/importar/negocios'),
   references:(id:number)=>request<{name:string;headers:string[];rows:string[][];notes:string[]}[]>('/planes/'+id+'/referencias'),

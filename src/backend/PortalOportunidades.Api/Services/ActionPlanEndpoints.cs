@@ -12,7 +12,7 @@ public static class ActionPlanEndpoints
     public record Draft(string Name,string Zone,string Objective,string Indicator,DateOnly Start,DateOnly End,Initiative[] Initiatives,int Version=0,PlanDeliverable[]? Deliverables=null);
     public record Initiative(string Name, Activity[] Actions, long? Id = null);
     public record Expansion(int Version, Initiative[] Initiatives);
-    public record ObjectivesEdit(string Strategies, string Metrics, int Version);
+    public record ObjectivesEdit(string Strategies, string Metrics, int Version, ObjectiveExpectation[]? Expectations = null);
     public record PlanDetails(int Version, string Name, string Zone, string Objective, string Indicator, DateOnly Start, DateOnly End, PlanDeliverable[]? Deliverables=null);
     public record InitiativeEdit(int Version, string Name, ActionEdit[] Actions);
     public record ActionEdit(long Id, string Title, string Deliverable, string Priority, DateOnly Due, string? Plant, string? Brand,
@@ -53,8 +53,12 @@ public static class ActionPlanEndpoints
             var personal = await (from entry in db.Set<UserPlanObjectives>()
                                   join user in db.DirectoryUsers on entry.DirectoryUserId equals user.Id
                                   where user.IsActive && user.AppUserId == sellerId && entry.Year == year
-                                  select new { entry.Strategies, entry.Metrics }).FirstOrDefaultAsync(ct);
-            return Results.Ok(personal ?? new { Strategies = "", Metrics = "" });
+                                  select new { entry.Strategies, entry.Metrics, entry.ExpectationsJson }).FirstOrDefaultAsync(ct);
+            return Results.Ok(new {
+                Strategies = personal?.Strategies ?? "",
+                Metrics = personal?.Metrics ?? "",
+                Expectations = ReadExpectations(personal?.ExpectationsJson)
+            });
         }).AllowRoles(Seller);
         objectives.MapPut("/{userId:long}", SaveObjectives);
         group.MapGet("/carteras",async (AppDbContext db,CancellationToken ct)=>
@@ -94,16 +98,32 @@ public static class ActionPlanEndpoints
                        user.Id, user.AppUserId, user.DisplayName, Role = user.AccessRole ?? user.Role,
                        Strategies = entry == null ? "" : entry.Strategies,
                        Metrics = entry == null ? "" : entry.Metrics,
+                       ExpectationsJson = entry == null ? "[]" : entry.ExpectationsJson,
                        Version = entry == null ? 0 : entry.Version
                    };
-        return Results.Ok(await rows.ToListAsync(ct));
+        var result = await rows.ToListAsync(ct);
+        return Results.Ok(result.Select(row => new {
+            row.Id, row.AppUserId, row.DisplayName, row.Role, row.Strategies, row.Metrics, row.Version,
+            Expectations = ReadExpectations(row.ExpectationsJson)
+        }));
     }
+
+    static ObjectiveExpectation[] ReadExpectations(string? json) =>
+        json is null ? [] : JsonSerializer.Deserialize<ObjectiveExpectation[]>(json) ?? [];
 
     static async Task<IResult> SaveObjectives(int year, long userId, ObjectivesEdit input, AppDbContext db, CancellationToken ct)
     {
         if (input.Strategies is null || input.Metrics is null || input.Strategies.Length > 8000 || input.Metrics.Length > 8000)
             return Results.ValidationProblem(new Dictionary<string, string[]> {
                 ["strategies"] = ["Cada campo admite hasta 8000 caracteres."]
+            });
+        if (input.Expectations is { } expectations &&
+            (expectations.Length > 50 || expectations.Any(item => item is null ||
+                string.IsNullOrWhiteSpace(item.Objective) || item.Objective.Length > 1000 ||
+                item.Indicator is null || item.Indicator.Length > 1000 ||
+                item.Target is null || item.Target.Length > 500)))
+            return Results.ValidationProblem(new Dictionary<string, string[]> {
+                ["expectations"] = ["Registra hasta 50 objetivos. Cada uno requiere un objetivo de hasta 1000 caracteres."]
             });
         if (!await db.DirectoryUsers.AnyAsync(user => user.Id == userId && user.IsActive, ct))
             return Results.NotFound();
@@ -117,6 +137,8 @@ public static class ActionPlanEndpoints
         }
         entry.Strategies = input.Strategies;
         entry.Metrics = input.Metrics;
+        if (input.Expectations is not null)
+            entry.ExpectationsJson = JsonSerializer.Serialize(input.Expectations);
         entry.Version++;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Results.Conflict(); }

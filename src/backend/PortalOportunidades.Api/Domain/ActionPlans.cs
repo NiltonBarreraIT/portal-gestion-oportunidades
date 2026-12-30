@@ -2,12 +2,15 @@ namespace PortalOportunidades.Api.Domain;
 
 public record PlanDeliverable(string Name, int? Days, DateOnly Due, string? Comment, long[]? ActionIds = null);
 
+public sealed record ObjectiveExpectation(string Objective, string Indicator, string Target, DateOnly? Due);
+
 public sealed class UserPlanObjectives
 {
     public long DirectoryUserId { get; set; }
     public int Year { get; set; }
     public string Strategies { get; set; } = "";
     public string Metrics { get; set; } = "";
+    public string ExpectationsJson { get; set; } = "[]";
     [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
     public int Version { get; set; }
 }
