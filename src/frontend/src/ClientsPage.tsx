@@ -24,10 +24,11 @@ const blank: ClientInput = {
 };
 const blankContact = { fullName: "", position: "", email: "", phone: "" };
 
-function ClientHistory({ client, onClose, onOpen }: {
+function ClientHistory({ client, onClose, onOpen, seller }: {
   client: Client;
   onClose: () => void;
-  onOpen?: (id: number) => void;
+  seller: boolean;
+  onOpen?: (id: number, startClosure: boolean) => void;
 }) {
   const dialog = useDialogFocus();
   const [visits, setVisits] = useState<Visit[]>();
@@ -64,17 +65,24 @@ function ClientHistory({ client, onClose, onOpen }: {
           <div role="alert">{error} <button onClick={() => setRetry(retry + 1)}>Reintentar</button></div>
         ) : !visits ? <p role="status">Cargando visitas…</p>
           : !visits.length ? <p>Sin visitas disponibles para este cliente.</p>
-          : visits.map(visit => (
-            <article key={visit.id}>
-              <div>
-                <small>{followUpDate.format(new Date(visit.startsAt))} · {visit.sellerName}</small>
-                <strong>{visit.objective || "Visita #" + visit.id}</strong>
-                <span>{visitState(visit.status)[1]}</span>
-              </div>
-              {onOpen && <button className="ghost-border" onClick={() => onOpen(visit.id)}
-                aria-label={"Ver detalle de visita #" + visit.id}>Ver detalle</button>}
-            </article>
-          ))}
+          : visits.map(visit => {
+            const [state, label] = visitState(visit.status);
+            const pending = state === "ReportPending";
+            const canComplete = pending && seller && !visit.isAttendee;
+            const action = canComplete ? "Completar informe" : "Ver detalle";
+            return (
+              <article key={visit.id}>
+                <div>
+                  <small>{followUpDate.format(new Date(visit.startsAt))} · {visit.sellerName}</small>
+                  <strong>{visit.objective || "Visita #" + visit.id}</strong>
+                  <span className={pending ? "pending-report" : undefined}>{label}</span>
+                </div>
+                {onOpen && <button className={canComplete ? "primary" : "ghost-border"}
+                  onClick={() => onOpen(visit.id, canComplete)}
+                  aria-label={action + " de visita #" + visit.id}>{action}</button>}
+              </article>
+            );
+          })}
       </section>
     </div>, document.body
   );
@@ -155,10 +163,12 @@ function ClientFollowUpForm({ item, onSaved, onCancel }: {
 export default function ClientsPage({
   onProgramVisit,
   onOpenVisit,
+  seller = false,
   onOpenOpportunity,
   readOnly = false,
 }: {
-  onOpenVisit?: (id: number) => void;
+  seller?: boolean;
+  onOpenVisit?: (id: number, startClosure: boolean) => void;
   onProgramVisit?: (client: Client) => void;
   onOpenOpportunity?: (id: number) => void;
   readOnly?: boolean;
@@ -571,10 +581,10 @@ export default function ClientsPage({
         </section>
       </div>
       {historyOpen && selected && (
-        <ClientHistory client={selected} onClose={() => setHistoryOpen(false)}
-          onOpen={onOpenVisit && ((id) => {
+        <ClientHistory seller={seller} client={selected} onClose={() => setHistoryOpen(false)}
+          onOpen={onOpenVisit && ((id, startClosure) => {
             setHistoryOpen(false);
-            onOpenVisit(id);
+            onOpenVisit(id, startClosure);
           })} />
       )}
       {clientModal && (

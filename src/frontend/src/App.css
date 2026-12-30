@@ -1076,6 +1076,14 @@ legend {
 .client-history article div { display: grid; gap: 4px; }
 .client-history article small { color: #465f74; }
 .client-history article span { font-size: 13px; color: #006b91; }
+.client-history article .pending-report {
+  justify-self: start;
+  color: #854600;
+  background: #fff0d5;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
 .client-history article button { flex-shrink: 0; }
 @media (max-width: 520px) {
   .client-history article { flex-direction: column; align-items: start; }
