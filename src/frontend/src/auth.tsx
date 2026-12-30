@@ -50,22 +50,28 @@ function SessionProvider({children}:{children:React.ReactNode}){
 export function AuthenticationProvider({children}:{children:React.ReactNode}){if(!entraConfigured)return children;const content=<SessionProvider>{children}</SessionProvider>;return msal?<MsalProvider instance={msal}>{content}</MsalProvider>:content}
 
 function LoginScreen() {
+  const [showPassword, setShowPassword] = useState(false)
   const {instance,accounts,inProgress}=useMsal(),{setActor,expired}=useContext(SessionContext)
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[changeRequired,setChangeRequired]=useState(false),[error,setError]=useState(''),[manualBusy,setManualBusy]=useState(false)
   if(accounts[0])return null
   const submit=async(event:React.FormEvent)=>{event.preventDefault();setError('');setManualBusy(true);try{setActor(changeRequired?await authApi.changeInitialPassword(email,password,newPassword,confirmation):await authApi.login(email,password))}catch(reason){if(reason instanceof ApiError&&reason.code==='password_change_required'){setChangeRequired(true);setError('Define una contraseña definitiva para continuar.')}else setError(apiErrorMessage(reason))}finally{setManualBusy(false)}}
   return <main className="login-page">
     <section className="login-brand-panel" aria-label="Portal de Oportunidades">
-      <div className="login-brand"><span>O</span><div><strong>Oportunidades</strong><small>Gestión comercial</small></div></div>
-      <div className="login-message"><p>Tu gestión comercial, en un solo lugar.</p><h1>Convierte cada visita en una oportunidad concreta.</h1><span>Planifica, realiza seguimiento y avanza cada negocio con información compartida.</span></div>
-      <div className="login-route" aria-hidden="true"><i/><i/><i/><i/></div>
+      <img src="/its-solutions-logo.png" alt="IT Solutions" />
+      <h1>Portal de Oportunidades</h1>
+      <p>Planifica visitas, registra oportunidades y sigue el avance de cada negocio.</p>
     </section>
     <section className="login-access-panel"><div className="login-card">
-      <div className="login-mark">O</div><h2>{expired?'Tu sesión venció':'Ingresa al portal'}</h2>
+      <h2>{expired?'Tu sesión venció':'Ingresa al portal'}</h2>
       <p>{expired?'Vuelve a ingresar con la misma cuenta para continuar donde quedaste.':'Usa tu cuenta corporativa o las credenciales del Portal de Cotizaciones.'}</p>
       <form className="manual-login" onSubmit={submit}>
         <label>Correo<input type="email" autoFocus={expired} autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-        <label>{changeRequired?'Contraseña temporal':'Contraseña'}<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <label>{changeRequired?'Contraseña temporal':'Contraseña'}<span className="password-field">
+          <input type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/>
+          <button type="button" onClick={() => setShowPassword(!showPassword)}>
+            {showPassword ? 'Ocultar' : 'Mostrar'}
+          </button>
+        </span></label>
         {changeRequired&&<><label>Nueva contraseña<input type="password" minLength={12} autoComplete="new-password" required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirmar nueva contraseña<input type="password" minLength={12} autoComplete="new-password" required value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></>}
         {error&&<div className="login-error" role="alert">{error}</div>}
         <button type="submit" disabled={manualBusy}>{manualBusy?'Validando…':changeRequired?'Cambiar contraseña e ingresar':'Ingresar con correo y contraseña'}</button>

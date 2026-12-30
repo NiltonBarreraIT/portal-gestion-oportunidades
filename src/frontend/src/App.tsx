@@ -234,7 +234,7 @@ function Workspace() {
         }}
       >
         <div className="brand">
-          <span>O</span>
+          <img src="/its-solutions-logo.png" alt="IT Solutions" />
           <div>
             <strong>Oportunidades</strong>
             <small>Gestión comercial</small>
