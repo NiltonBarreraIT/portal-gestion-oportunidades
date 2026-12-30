@@ -519,3 +519,24 @@ test("el detalle reúne datos comunes y enfoca la acción seleccionada", async (
   expect(within(panel).getAllByText("Pendiente")).toHaveLength(1);
   expect(within(panel).getByText(/resultado de 2 acciones/)).toBeVisible();
 });
+
+test("una visita cerrada sin oportunidades permite salir y reabrir el detalle", async () => {
+  vi.spyOn(visitApi, "getDetail").mockResolvedValue({
+    ...detail,
+    status: "Closed",
+    capabilities: { ...detail.capabilities, canCreateOpportunity: true },
+  });
+  vi.spyOn(opportunityApi, "list").mockResolvedValue([]);
+  const onClose = vi.fn();
+  const user = userEvent.setup();
+  const first = render(<VisitDetailModal visitId={4} onClose={onClose} />);
+  await screen.findByText("Sin oportunidades vinculadas.");
+  await user.click(screen.getByRole("button", { name: "Salir", exact: true }));
+  expect(onClose).toHaveBeenCalledOnce();
+  first.unmount();
+
+  render(<VisitDetailModal visitId={4} onClose={onClose} />);
+  expect(await screen.findByText("Sin oportunidades vinculadas.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Nueva oportunidad" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Finalizar sin oportunidad" })).toBeNull();
+});

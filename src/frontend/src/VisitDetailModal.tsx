@@ -904,7 +904,7 @@ export default function VisitDetailModal({
                           <strong>
                             {opportunityOpen
                               ? "Registra la necesidad comercial detectada"
-                              : opportunities.length ? "Abre una oportunidad para continuar la gestión." : "¿Detectaste una necesidad comercial?"}
+                              : opportunities.length ? "Abre una oportunidad para continuar la gestión." : "Sin oportunidades vinculadas."}
                           </strong>
                         </div>
                         {detail.capabilities.canCreateOpportunity && !opportunityOpen &&
@@ -1845,7 +1845,7 @@ export default function VisitDetailModal({
                   </button>
                 )}
                 <button type="button" className="secondary" onClick={onClose}>
-                  {detail?.capabilities.canCreateOpportunity && links==="ready" && !opportunities.length ? "Finalizar sin oportunidad" : "Salir"}
+                  Salir
                 </button>
               </>
             )}
