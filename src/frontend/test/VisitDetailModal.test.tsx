@@ -227,6 +227,9 @@ test("assigned seller manages attendees from the visit detail", async () => {
   const user = userEvent.setup();
   render(<VisitDetailModal visitId={4} onClose={vi.fn()} />);
   await screen.findByRole("heading", { name: "El Abra" });
+  const attendees = screen.getByRole("button", { name: /^Asistentes\s*0$/ });
+  expect(attendees).toHaveAttribute("aria-expanded", "false");
+  await user.click(attendees);
   await user.selectOptions(screen.getByLabelText("Agregar asistente"), "12");
   await user.click(screen.getByRole("button", { name: "Agregar asistente" }));
   expect(add).toHaveBeenCalledWith(4, 12);

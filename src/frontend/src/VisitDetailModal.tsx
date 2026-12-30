@@ -194,7 +194,7 @@ export default function VisitDetailModal({
     });
   const [sections, setSections] = useState({
     info: true,
-    attendees: true,
+    attendees: false,
     report: true,
     attachments: true,
     tasks: true,
@@ -1172,68 +1172,106 @@ export default function VisitDetailModal({
                   </div>
                 </Accordion>
                 <Accordion
-                  id="visit-attendees"
-                  title="Asistentes"
-                  count={detail.attendees.length}
-                  open={sections.attendees}
-                  onToggle={() => toggle("attendees")}
+                  id="visit-attachments"
+                  title={`Evidencias para el informe · ${photos.length}/10 fotos`}
+                  count={attachments.length}
+                  open={sections.attachments}
+                  onToggle={() => toggle("attachments")}
                 >
-                  <div className="visit-attendee-list">
-                    {detail.attendees.map((item) => (
+                  <div className="attachment-list">
+                    {attachments.map((item) => (
                       <article key={item.id}>
-                        <div>
-                          <strong>{item.displayName}</strong>
-                          <span>{item.role || item.email}</span>
+                        <div className="attachment-icon" aria-hidden="true">
+                          {item.contentType === "application/pdf" ? "PDF" : "IMG"}
                         </div>
-                        {detail.capabilities.canManageAttendees && (
+                        <div>
+                          <strong>{item.originalName}</strong>
+                          <span>
+                            {fileSize(item.sizeBytes)} ·{" "}
+                            {item.uploadedBy.displayName}
+                          </span>
+                          {item.description && <p>{item.description}</p>}
+                        </div>
+                        <div className="attachment-actions">
+                          {canPreviewAttachment(item.contentType) && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewAttachment(item)}
+                            >
+                              Ver
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={busy === `attendee-${item.id}`}
+                            disabled={busy === `download-${item.id}`}
                             onClick={() =>
-                              removeAttendee(item.id, item.displayName)
+                              downloadAttachment(item.id, item.originalName)
                             }
                           >
-                            Quitar
+                            Descargar
                           </button>
-                        )}
+                          {detail.capabilities.canUploadAttachment && (
+                            <button
+                              type="button"
+                              className="danger-link"
+                              disabled={busy === `delete-${item.id}`}
+                              onClick={() =>
+                                deleteAttachment(item.id, item.originalName)
+                              }
+                            >
+                              Eliminar
+                            </button>
+                          )}
+                        </div>
                       </article>
                     ))}
-                    {!detail.attendees.length && (
+                    {!attachments.length && (
                       <p className="empty-copy">
-                        Aún no hay asistentes confirmados.
+                        Aún no hay evidencias adjuntas.
                       </p>
                     )}
                   </div>
-                  {detail.capabilities.canManageAttendees && (
-                    <div className="visit-attendee-add">
-                      <select
-                        aria-label="Agregar asistente"
-                        value={attendeeChoice}
-                        onChange={(e) =>
-                          setAttendeeChoice(Number(e.target.value))
-                        }
-                      >
-                        <option value={0}>Selecciona una persona</option>
-                        {directory
-                          .filter(
-                            (user) =>
-                              !detail.attendees.some(
-                                (item) => item.id === user.id,
-                              ),
-                          )
-                          .map((user) => (
-                            <option key={user.id} value={user.id}>
-                              {user.displayName} — {user.role || user.email}
-                            </option>
-                          ))}
-                      </select>
+                  {detail.capabilities.canUploadAttachment && (
+                    <div className="attachment-upload">
+                      <label>
+                        Archivo
+                        <input
+                          ref={attachmentInput}
+                          id="attachment-input"
+                          aria-label="Archivo"
+                          type="file"
+                          multiple
+                          accept="image/jpeg,image/png,application/pdf"
+                          onChange={(e) => setAttachmentFiles(Array.from(e.target.files??[]))}
+                        />
+                      </label>
+                      <label>
+                        Descripción opcional
+                        <input
+                          aria-label="Descripción opcional"
+                          value={attachmentDescription}
+                          onChange={(e) =>
+                            setAttachmentDescription(e.target.value)
+                          }
+                          placeholder="Ej. Placa del equipo inspeccionado"
+                          maxLength={500}
+                        />
+                      </label>
                       <button
                         type="button"
-                        disabled={!attendeeChoice || busy === "attendee"}
-                        onClick={addAttendee}
+                        className="primary"
+                        aria-label="Adjuntar archivo"
+                        disabled={!attachmentFiles.length || busy === "attachment"}
+                        onClick={uploadAttachment}
                       >
-                        Agregar asistente
+                        {busy === "attachment"
+                          ? "Adjuntando…"
+                          : `Adjuntar ${attachmentFiles.length||""} archivo${attachmentFiles.length===1?"":"s"}`}
                       </button>
+                      <small>
+                        Puedes seleccionar varios archivos. Máximo 10 fotos por visita y 10 MB por archivo.
+                        La descripción ayuda a identificar cada evidencia en el informe.
+                      </small>
                     </div>
                   )}
                 </Accordion>
@@ -1371,110 +1409,6 @@ export default function VisitDetailModal({
                       )}
                     </Accordion>
                   )}
-                <Accordion
-                  id="visit-attachments"
-                  title={`Evidencias para el informe · ${photos.length}/10 fotos`}
-                  count={attachments.length}
-                  open={sections.attachments}
-                  onToggle={() => toggle("attachments")}
-                >
-                  <div className="attachment-list">
-                    {attachments.map((item) => (
-                      <article key={item.id}>
-                        <div className="attachment-icon" aria-hidden="true">
-                          {item.contentType === "application/pdf" ? "PDF" : "IMG"}
-                        </div>
-                        <div>
-                          <strong>{item.originalName}</strong>
-                          <span>
-                            {fileSize(item.sizeBytes)} ·{" "}
-                            {item.uploadedBy.displayName}
-                          </span>
-                          {item.description && <p>{item.description}</p>}
-                        </div>
-                        <div className="attachment-actions">
-                          {canPreviewAttachment(item.contentType) && (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewAttachment(item)}
-                            >
-                              Ver
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={busy === `download-${item.id}`}
-                            onClick={() =>
-                              downloadAttachment(item.id, item.originalName)
-                            }
-                          >
-                            Descargar
-                          </button>
-                          {detail.capabilities.canUploadAttachment && (
-                            <button
-                              type="button"
-                              className="danger-link"
-                              disabled={busy === `delete-${item.id}`}
-                              onClick={() =>
-                                deleteAttachment(item.id, item.originalName)
-                              }
-                            >
-                              Eliminar
-                            </button>
-                          )}
-                        </div>
-                      </article>
-                    ))}
-                    {!attachments.length && (
-                      <p className="empty-copy">
-                        Aún no hay evidencias adjuntas.
-                      </p>
-                    )}
-                  </div>
-                  {detail.capabilities.canUploadAttachment && (
-                    <div className="attachment-upload">
-                      <label>
-                        Archivo
-                        <input
-                          ref={attachmentInput}
-                          id="attachment-input"
-                          aria-label="Archivo"
-                          type="file"
-                          multiple
-                          accept="image/jpeg,image/png,application/pdf"
-                          onChange={(e) => setAttachmentFiles(Array.from(e.target.files??[]))}
-                        />
-                      </label>
-                      <label>
-                        Descripción opcional
-                        <input
-                          aria-label="Descripción opcional"
-                          value={attachmentDescription}
-                          onChange={(e) =>
-                            setAttachmentDescription(e.target.value)
-                          }
-                          placeholder="Ej. Placa del equipo inspeccionado"
-                          maxLength={500}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="primary"
-                        aria-label="Adjuntar archivo"
-                        disabled={!attachmentFiles.length || busy === "attachment"}
-                        onClick={uploadAttachment}
-                      >
-                        {busy === "attachment"
-                          ? "Adjuntando…"
-                          : `Adjuntar ${attachmentFiles.length||""} archivo${attachmentFiles.length===1?"":"s"}`}
-                      </button>
-                      <small>
-                        Puedes seleccionar varios archivos. Máximo 10 fotos por visita y 10 MB por archivo.
-                        La descripción ayuda a identificar cada evidencia en el informe.
-                      </small>
-                    </div>
-                  )}
-                </Accordion>
               </div>
               <div className="visit-work">
                 <Accordion
@@ -1629,6 +1563,72 @@ export default function VisitDetailModal({
                           Agregar acción
                         </button>
                       </div>
+                    </div>
+                  )}
+                </Accordion>
+                <Accordion
+                  id="visit-attendees"
+                  title="Asistentes"
+                  count={detail.attendees.length}
+                  open={sections.attendees}
+                  onToggle={() => toggle("attendees")}
+                >
+                  <div className="visit-attendee-list">
+                    {detail.attendees.map((item) => (
+                      <article key={item.id}>
+                        <div>
+                          <strong>{item.displayName}</strong>
+                          <span>{item.role || item.email}</span>
+                        </div>
+                        {detail.capabilities.canManageAttendees && (
+                          <button
+                            type="button"
+                            disabled={busy === `attendee-${item.id}`}
+                            onClick={() =>
+                              removeAttendee(item.id, item.displayName)
+                            }
+                          >
+                            Quitar
+                          </button>
+                        )}
+                      </article>
+                    ))}
+                    {!detail.attendees.length && (
+                      <p className="empty-copy">
+                        Aún no hay asistentes confirmados.
+                      </p>
+                    )}
+                  </div>
+                  {detail.capabilities.canManageAttendees && (
+                    <div className="visit-attendee-add">
+                      <select
+                        aria-label="Agregar asistente"
+                        value={attendeeChoice}
+                        onChange={(e) =>
+                          setAttendeeChoice(Number(e.target.value))
+                        }
+                      >
+                        <option value={0}>Selecciona una persona</option>
+                        {directory
+                          .filter(
+                            (user) =>
+                              !detail.attendees.some(
+                                (item) => item.id === user.id,
+                              ),
+                          )
+                          .map((user) => (
+                            <option key={user.id} value={user.id}>
+                              {user.displayName} — {user.role || user.email}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!attendeeChoice || busy === "attendee"}
+                        onClick={addAttendee}
+                      >
+                        Agregar asistente
+                      </button>
                     </div>
                   )}
                 </Accordion>
