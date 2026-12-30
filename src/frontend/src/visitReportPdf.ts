@@ -44,8 +44,7 @@ export async function buildVisitReportPdf(
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const left = 17, right = 193, width = right - left, bottom = 275;
   const client = detail.client.tradeName || detail.client.businessName;
-  const files = new Map(detail.attachments.map(file => [file.id, file]));
-  const linked = new Set<number>();
+  const references = new Map(detail.attachments.map((file, index) => [file.id, "E" + (index + 1)]));
   const images = new Map<number, Promise<string | undefined>>();
   doc.setProperties({ title: "Informe de visita #" + detail.id, author: "IT Solutions" });
   let y = 0;
@@ -100,22 +99,67 @@ export async function buildVisitReportPdf(
     doc.setFillColor(colors.blue);
     doc.rect(left, y, 1, 9, "F");
     y += 2;
-    write(title, { size: 12, bold: true });
-    y += 4;
+    doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(colors.navy);
+    doc.text(title, left + 4, y + 4);
+    y += 7;
+    y += 3;
   }
 
-  function field(label: string, value?: string | null) {
-    if (!value?.trim()) return;
-    ensure(13);
-    write(label, { size: 9, bold: true, color: colors.muted });
-    write(value);
-  }
-
-  async function evidence(file: VisitAttachment, context?: string) {
-    if (!isPhoto(file)) {
-      field("Documento adjunto", file.originalName);
-      return;
+  function table(headers: string[], widths: number[], rows: string[][]) {
+    const lineHeight = 4.3;
+    const padding = 3;
+    function cells(values: string[][], height: number, heading: boolean, alternate = false) {
+      let x = left;
+      doc.setFillColor(heading ? colors.navy : alternate ? colors.paper : "#ffffff");
+      doc.rect(left, y, width, height, "F");
+      values.forEach((lines, column) => {
+        doc.setFont("helvetica", heading || column === 0 ? "bold" : "normal").setFontSize(9);
+        doc.setTextColor(heading ? "#ffffff" : colors.navy);
+        doc.text(lines, x + padding, y + padding + 2.8, { lineHeightFactor: lineHeight / (9 * 25.4 / 72) });
+        x += widths[column];
+      });
+      y += height;
+      doc.setDrawColor(colors.rule).line(left, y, right, y);
     }
+    const repeatHeader = () => cells(headers.map(label => [label]), 9, true);
+    ensure(21);
+    repeatHeader();
+    rows.forEach((row, index) => {
+      const lines = row.map((value, column) => {
+        doc.setFont("helvetica", column === 0 ? "bold" : "normal").setFontSize(9);
+        return doc.splitTextToSize(value || "—", widths[column] - 2 * padding) as string[];
+      });
+      const count = Math.max(...lines.map(cell => cell.length));
+      for (let start = 0; start < count;) {
+        const remaining = Math.floor((bottom - y - 2 * padding) / lineHeight);
+        const maximum = Math.floor((bottom - 25 - 9 - 2 * padding) / lineHeight);
+        if (remaining < 1 || (start === 0 && count > remaining && count <= maximum)) {
+          doc.addPage();
+          header();
+          repeatHeader();
+          continue;
+        }
+        const length = Math.min(remaining, count - start);
+        cells(lines.map(cell => cell.slice(start, start + length)), length * lineHeight + 2 * padding,
+          false, index % 2 === 1);
+        start += length;
+      }
+    });
+    y += 3;
+  }
+
+  function fields(rows: [string, string | null | undefined][]) {
+    const populated = rows.filter((row): row is [string, string] => Boolean(row[1]?.trim()));
+    if (populated.length) table(["Campo", "Detalle"], [47, 129], populated);
+  }
+
+  function attachmentCaption(file: VisitAttachment) {
+    write(reference(file.id) + " · " + file.originalName, { size: 11, bold: true, color: colors.blue });
+    write([file.description, "Adjuntado por " + file.uploadedBy.displayName].filter(Boolean).join(" · "),
+      { size: 9, color: colors.muted });
+  }
+
+  async function evidence(file: VisitAttachment) {
     if (!images.has(file.id)) {
       images.set(file.id, loadAttachment
         ? loadAttachment(file.id).then(dataUrl).catch(() => undefined)
@@ -125,81 +169,78 @@ export async function buildVisitReportPdf(
     if (source) {
       try {
         const size = doc.getImageProperties(source);
-        const scale = Math.min(width / size.width, 105 / size.height);
+        const scale = Math.min(width / size.width, 85 / size.height);
         const imageWidth = size.width * scale, imageHeight = size.height * scale;
-        ensure(imageHeight + 18);
-        if (context) write("Evidencia de " + context, { size: 9, bold: true, color: colors.blue });
-        ensure(imageHeight + 9);
+        ensure(imageHeight + 25);
+        attachmentCaption(file);
+        ensure(imageHeight + 3);
         doc.addImage(source, size.fileType, left + (width - imageWidth) / 2,
           y, imageWidth, imageHeight, "evidence-" + file.id, "FAST");
         y += imageHeight + 3;
-        write(file.description || file.originalName, { size: 9, color: colors.muted });
+
         return;
       } catch { /* Record the missing image in the exported document. */ }
     }
-    write("Foto no disponible: " + file.originalName, { size: 9, color: colors.muted });
+    attachmentCaption(file);
+    write("No se pudo incorporar la foto.", { size: 9, color: colors.muted });
   }
 
-  async function linkedEvidence(id?: number | null, title?: string) {
-    const file = id != null ? files.get(id) : undefined;
-    if (!file) return;
-    linked.add(file.id);
-    await evidence(file, title);
+  function reference(id?: number | null) {
+    return id == null ? "" : references.get(id) ?? "No disponible";
   }
 
   header();
   write("Informe de visita", { size: 25, bold: true });
   write(client, { size: 17, bold: true, color: colors.blue });
-  write(stamp(detail.startsAt) + " a " + stamp(detail.endsAt), { color: colors.muted });
-  field("Lugar", detail.location);
-  field("Contacto del cliente", detail.contact?.fullName);
-  field("Vendedor responsable", detail.seller.displayName);
-  field("Asistentes", detail.attendees.map(item => item.displayName).join(", "));
+  fields([
+    ["Fecha y horario", stamp(detail.startsAt) + " a " + stamp(detail.endsAt)],
+    ["Lugar", detail.location],
+    ["Contacto del cliente", detail.contact?.fullName],
+    ["Vendedor responsable", detail.seller.displayName],
+    ["Asistentes", detail.attendees.map(item => item.displayName).join(", ")],
+  ]);
 
   section("Resultado de la visita");
-  field("Resumen", detail.report?.summary);
-  field("Actividades realizadas", detail.report?.activitiesPerformed);
-  field("Necesidades detectadas", detail.report?.needs);
-  field("Acuerdos", detail.report?.agreements);
-  field("Próximos pasos", detail.report?.nextSteps);
-  field("Observaciones", detail.report?.observations);
+  fields([
+    ["Resumen", detail.report?.summary],
+    ["Actividades realizadas", detail.report?.activitiesPerformed],
+    ["Necesidades detectadas", detail.report?.needs],
+    ["Acuerdos", detail.report?.agreements],
+    ["Próximos pasos", detail.report?.nextSteps],
+    ["Observaciones", detail.report?.observations],
+  ]);
 
   section("Resolución de tareas");
   if (!detail.tasks.length) write("No se registraron tareas.");
-  for (const task of detail.tasks) {
-    ensure(21);
-    write(task.title, { size: 11, bold: true });
-    write(resolutionLabel[String(task.status)] || String(task.status), { size: 9, bold: true, color: colors.blue });
-    if (task.resolutionNote) write(task.resolutionNote);
-    if (task.followUpTask) field("Seguimiento", task.followUpTask.title +
-      (task.followUpTask.dueAt ? " · " + stamp(task.followUpTask.dueAt) : ""));
-    if (task.evidenceNotApplicable) write("Evidencia: no aplica", { size: 9, color: colors.muted });
-    await linkedEvidence(task.evidenceId, task.title);
-    y += 2;
-  }
+  else table(["Tarea", "Estado", "Resultado y seguimiento", "Evidencia"], [53, 30, 69, 24],
+    detail.tasks.map(task => [
+      task.title,
+      resolutionLabel[String(task.status)] || String(task.status),
+      [task.resolutionNote, task.followUpTask && ("Seguimiento: " + task.followUpTask.title +
+        (task.followUpTask.dueAt ? " · " + stamp(task.followUpTask.dueAt) : ""))].filter(Boolean).join("\n"),
+      task.evidenceNotApplicable ? "No aplica" : reference(task.evidenceId),
+    ]));
 
   for (const plan of groupPlanActions(detail.planActions).values()) {
     section("Plan de acción");
     write(plan.name, { size: 11, bold: true });
-    for (const action of plan.actions) {
-      ensure(18);
-      write(action.title, { size: 11, bold: true });
-      write(action.resultProgress == null ? "Sin resultado en esta visita" :
-        action.resultProgress === 0 ? "Pendiente" : action.resultProgress + " % de avance acumulado");
-      if (action.comment) write(action.comment);
-      await linkedEvidence(action.attachmentId, action.title);
-    }
+    table(["Acción", "Avance", "Resultado", "Evidencia"], [53, 30, 69, 24], plan.actions.map(action => [
+      action.title,
+      action.resultProgress == null ? "Sin resultado" : action.resultProgress === 0 ? "Pendiente" : action.resultProgress + " %",
+      action.comment ?? "",
+      reference(action.attachmentId),
+    ]));
   }
 
   section("Planificación");
-  field("Objetivo", detail.objective);
-  field("Actividades planificadas", detail.plannedActivities);
+  fields([["Objetivo", detail.objective], ["Actividades planificadas", detail.plannedActivities]]);
 
   if (detail.attachments.length) {
     section("Evidencias y documentos");
     for (const file of detail.attachments) {
-      field(file.originalName, [file.description, file.uploadedBy.displayName].filter(Boolean).join(" · "));
-      if (isPhoto(file) && !linked.has(file.id)) await evidence(file);
+      ensure(25);
+      if (isPhoto(file)) await evidence(file);
+      else attachmentCaption(file);
     }
   }
 
