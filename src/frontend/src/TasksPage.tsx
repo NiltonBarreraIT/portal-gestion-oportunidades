@@ -65,6 +65,12 @@ export default function TasksPage({
   onOpenQuote,
 }: Props) {
   const [filter, setFilter] = useState<(typeof filters)[number][0]>("all");
+  const state = (task: PendingTask) =>
+    filter === "followup"
+      ? "Seguimiento"
+      : task.inProgress
+        ? "En curso"
+        : "Por hacer";
   const [page, setPage] = useState(0);
   const [followUp, setFollowUp] = useState<PendingTask>();
   const [notice, setNotice] = useState("");
@@ -176,10 +182,24 @@ export default function TasksPage({
           {groupTasks(data.rows).map(({ source, overdue, tasks }, index) => {
             const { dueAt, assignee, contactName, contactPosition, quotes } =
               tasks[0];
+            const sharedState =
+              tasks[0].visitId != null &&
+              tasks.every((t) => t.inProgress === tasks[0].inProgress);
             return (
               <section className="task-group" key={index}>
                 <div className="task-group-head">
                   <h2>{source}</h2>
+                  {sharedState && (
+                    <span
+                      className={
+                        tasks[0].inProgress
+                          ? "task-active"
+                          : "task-shared-state"
+                      }
+                    >
+                      {state(tasks[0])}
+                    </span>
+                  )}
                   {!personal && (
                     <span>{assignee || "Responsable no disponible"}</span>
                   )}
@@ -215,7 +235,21 @@ export default function TasksPage({
                       key={(task.visitId == null ? "plan" : "visit") + task.id}
                     >
                       <div className="task-title">
-                        <h3>{task.title}</h3>
+                        <h3>
+                          {task.visitId == null ? (
+                            task.title
+                          ) : (
+                            <button
+                              className="task-link"
+                              aria-label={
+                                "Ver tarea en la visita: " + task.title
+                              }
+                              onClick={() => onOpen(task.visitId!, task.id)}
+                            >
+                              {task.title}
+                            </button>
+                          )}
+                        </h3>
                         {task.original && (
                           <small>Tarea original: {task.original}</small>
                         )}
@@ -237,15 +271,13 @@ export default function TasksPage({
                           </>
                         ) : (
                           <>
-                            <span
-                              className={task.inProgress ? "task-active" : ""}
-                            >
-                              {filter === "followup"
-                                ? "Seguimiento"
-                                : task.inProgress
-                                  ? "En curso"
-                                  : "Por hacer"}
-                            </span>
+                            {!sharedState && (
+                              <span
+                                className={task.inProgress ? "task-active" : ""}
+                              >
+                                {state(task)}
+                              </span>
+                            )}
                             {task.dueAt && (
                               <time dateTime={task.dueAt}>
                                 {toChileFormParts(task.dueAt).time}
@@ -262,28 +294,19 @@ export default function TasksPage({
                           Registrar avance
                         </button>
                       ) : (
-                        <div className="task-actions">
-                          {personal && task.version != null && (
-                            <button
-                              aria-label={
-                                "Registrar seguimiento: " + task.title
-                              }
-                              onClick={() => {
-                                setNotice("");
-                                setFollowUp(task);
-                              }}
-                            >
-                              Seguimiento
-                            </button>
-                          )}
+                        personal &&
+                        task.version != null && (
                           <button
-                            className="task-open"
-                            aria-label={"Ver tarea en la visita: " + task.title}
-                            onClick={() => onOpen(task.visitId!, task.id)}
+                            className="task-open task-follow-button"
+                            aria-label={"Registrar seguimiento: " + task.title}
+                            onClick={() => {
+                              setNotice("");
+                              setFollowUp(task);
+                            }}
                           >
-                            Ver tarea
+                            Seguimiento
                           </button>
-                        </div>
+                        )
                       )}
                     </li>
                   ))}
