@@ -357,11 +357,12 @@
 }
 .sidebar nav button:hover,
 .sidebar nav button.active {
-  background: #28433e;
+  background: #104968;
   color: white;
 }
 .sidebar nav button.active {
-  box-shadow: inset 3px 0 #87cbb8;
+  background: var(--green);
+  box-shadow: inset 3px 0 #8edcff;
 }
 @media (min-width: 901px) {
   .sidebar nav button:nth-child(4) { margin-top: 18px; }
@@ -371,7 +372,7 @@
 }
 .profile {
   margin-top: auto;
-  border-top: 1px solid #36504b;
+  border-top: 1px solid #34617b;
   padding: 20px 8px 0;
   display: flex;
   align-items: center;
@@ -382,7 +383,7 @@
   height: 34px;
   display: grid;
   place-items: center;
-  background: #42615a;
+  background: #195575;
   border-radius: 50%;
   font-size: 12px;
 }
@@ -396,7 +397,7 @@
 .demo-profile select {
   margin: 2px 0 0;
   padding: 2px 4px;
-  background: #28433e;
+  background: #104968;
   border: 0;
   color: #c9d8d4;
   font-size: 11px;
@@ -511,15 +512,15 @@
   color: #879792;
 }
 main {
-  padding: 38px 48px 56px;
-  max-width: 1500px;
+  padding: 24px clamp(20px, 2vw, 40px);
+  max-width: none;
   width: 100%;
 }
 header {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-bottom: 38px;
+  margin-bottom: 20px;
 }
 header p,
 .heading p {

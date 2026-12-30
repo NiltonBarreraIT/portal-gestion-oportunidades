@@ -14,12 +14,12 @@ body:has([aria-modal="true"]) {
     summary,
     [role="button"]
   ):focus-visible {
-  outline: 3px solid #155b50;
+  outline: 3px solid #005f89;
   outline-offset: 2px;
   box-shadow: 0 0 0 2px white;
 }
 .app-shell .sidebar :focus-visible {
-  outline-color: #aae8d5;
+  outline-color: #8edcff;
   box-shadow: none;
 }
 .connection-note {
@@ -29,7 +29,7 @@ body:has([aria-modal="true"]) {
   border-left: 4px solid #995515;
 }
 .app-shell main > header p {
-  color: #4e6660;
+  color: #52697a;
 }
 .app-shell :is(.form-error, .connection-note) {
   overflow-wrap: anywhere;

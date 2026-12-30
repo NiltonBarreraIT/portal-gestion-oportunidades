@@ -165,3 +165,92 @@
     display: none;
   }
 }
+.day-summary {
+  display: none;
+  width: 100%;
+  height: 26px;
+  color: #005f89;
+  background: var(--mint);
+  border: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.day-dialog {
+  width: min(440px, 90vw);
+  max-height: 85dvh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 20px;
+}
+.day-dialog::backdrop { background: rgb(7 51 77 / 45%); }
+.day-dialog form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.current-day { background: #e5f3fb; }
+.period-hint, .period-calendar .weekday-row span { color: var(--muted); }
+
+@media (min-width: 1101px) and (min-height: 540px) {
+  .app-shell:has(.calendar-page) {
+    min-height: 0;
+    height: 100dvh;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-shell:has(.calendar-page) main {
+    display: flex;
+    flex-direction: column;
+    padding-block: clamp(10px, 2vh, 24px);
+    overflow: auto;
+  }
+  .app-shell:has(.calendar-page) .sidebar { overflow: auto; }
+  .app-shell:has(.calendar-page) header { margin-bottom: 12px; }
+  .calendar-page {
+    flex: 1;
+    min-height: 305px;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .period-calendar.panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .period-calendar .weekday-row span { padding-block: 6px; }
+  .period-calendar .month-grid { grid-auto-rows: minmax(0, 1fr); }
+  .period-calendar .period-day, .period-calendar .date-spacer {
+    min-height: 0;
+    padding: 2px 5px;
+  }
+  .period-calendar .period-day { container-type: size; }
+  .period-day-head { height: 30px; }
+  .period-day-head button { min-height: 30px; height: 30px; padding: 0; }
+  .day-visits .period-event {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+    min-height: 0;
+    height: 26px;
+    padding: 3px 6px;
+    margin-bottom: 3px;
+    align-items: center;
+  }
+  .day-visits b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .day-visits span { display: none; }
+  .period-day[data-count="3"] .day-visits { display: none; }
+  .period-day[data-count="3"] .day-summary { display: block; }
+  @container (height < 86px) {
+    .period-day[data-count="2"] .day-visits { display: none; }
+    .period-day[data-count="2"] .day-summary { display: block; }
+  }
+  @container (height < 56px) {
+    .period-day-head { height: 22px; }
+    .period-day-head button { min-height: 22px; height: 22px; }
+    .day-summary, .day-visits .period-event { height: 20px; padding-block: 0; }
+  }
+  @container (height >= 112px) {
+    .day-visits .period-event { height: 38px; row-gap: 0; }
+    .day-visits span { display: block; grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  }
+}

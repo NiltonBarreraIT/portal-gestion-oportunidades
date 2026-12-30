@@ -41,6 +41,7 @@ export default function CalendarPage({
   onNewVisit?: (date: string) => void;
   onOpenVisit: (visit: Visit) => void;
 }) {
+  const [openDay, setOpenDay] = useState<string>();
   const [mode, setMode] = useState<"month" | "week">("month");
   const [today, setToday] = useState(todayInChile);
   const [cursor, setCursor] = useState<string>();
@@ -214,9 +215,49 @@ export default function CalendarPage({
               key = keyOf(day),
               name = longDate.format(day);
             const entries = grouped.get(key) ?? [];
+            const renderVisits = () =>
+              entries
+                .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+                .map((v) => {
+                  const [state, label, hint] = visitState(v.status);
+                  const client =
+                    v.client?.tradeName || v.client?.businessName || "Cliente";
+                  const hour = toChileFormParts(v.startsAt).time;
+                  return (
+                    <button
+                      key={v.id}
+                      className="period-event"
+                      data-state={state}
+                      title={
+                        hour + " · " + client + " · " + label + " — " + hint
+                      }
+                      aria-label={
+                        "Abrir visita de " +
+                        client +
+                        ", " +
+                        name +
+                        " a las " +
+                        hour +
+                        ", " +
+                        label
+                      }
+                      onClick={(event) => {
+                        event.currentTarget.closest("dialog")?.close();
+                        onOpenVisit(v);
+                      }}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                    >
+                      <time>{hour}</time>
+                      <b>{client}</b>
+                      <span>{label}</span>
+                    </button>
+                  );
+                });
+
             return (
               <div
                 className={"period-day" + (today === key ? " current-day" : "")}
+                data-count={Math.min(entries.length, 3)}
                 key={key}
                 onDoubleClick={() => onNewVisit?.(key)}
               >
@@ -240,42 +281,37 @@ export default function CalendarPage({
                     </button>
                   )}
                 </div>
-                {entries
-                  .sort(
-                    (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
-                  )
-                  .map((v) => {
-                    const [state, label, hint] = visitState(v.status);
-                    const client =
-                      v.client?.tradeName ||
-                      v.client?.businessName ||
-                      "Cliente";
-                    const hour = toChileFormParts(v.startsAt).time;
-                    return (
-                      <button
-                        key={v.id}
-                        className="period-event"
-                        data-state={state}
-                        title={hint}
-                        aria-label={
-                          "Abrir visita de " +
-                          client +
-                          ", " +
-                          name +
-                          " a las " +
-                          hour +
-                          ", " +
-                          label
-                        }
-                        onClick={() => onOpenVisit(v)}
-                        onDoubleClick={(e) => e.stopPropagation()}
-                      >
-                        <time>{hour}</time>
-                        <b>{client}</b>
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
+                <div className="day-visits">{renderVisits()}</div>
+                {entries.length > 0 && (
+                  <>
+                    <button
+                      className="day-summary"
+                      onClick={(event) => {
+                        event.currentTarget.parentElement
+                          ?.querySelector("dialog")
+                          ?.showModal();
+                        setOpenDay(key);
+                      }}
+                      onDoubleClick={(event) => event.stopPropagation()}
+                      aria-label={`Ver ${entries.length} visitas del ${name}`}
+                    >
+                      {entries.length}{" "}
+                      {entries.length === 1 ? "visita" : "visitas"}
+                    </button>
+                    <dialog
+                      className="day-dialog"
+                      aria-label={name}
+                      onClose={() => setOpenDay(undefined)}
+                      onDoubleClick={(event) => event.stopPropagation()}
+                    >
+                      <form method="dialog">
+                        <strong>{name}</strong>
+                        <button className="secondary">Cerrar</button>
+                      </form>
+                      {openDay === key && renderVisits()}
+                    </dialog>
+                  </>
+                )}
               </div>
             );
           })}
