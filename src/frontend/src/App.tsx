@@ -313,7 +313,7 @@ function Workspace() {
                 }
               />
             )}
-            {canCreateVisit(role) && (
+            {active !== "Clientes" && canCreateVisit(role) && (
               <button className="primary" onClick={() => openNewVisit()}>
                 + Nueva visita
               </button>

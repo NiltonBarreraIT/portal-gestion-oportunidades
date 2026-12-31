@@ -322,6 +322,8 @@ test("a manager can review and open delegated visit planning", async () => {
   expect(screen.getByRole("button", { name: "+ Nueva visita" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Clientes" }));
   await screen.findByRole("heading", { name: client.businessName });
+  expect(screen.queryByRole("button", { name: "+ Nueva visita" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Ver historial" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Programar visita" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Programar visita" }));
   expect(await screen.findByRole("dialog")).toBeVisible();
