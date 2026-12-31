@@ -190,3 +190,22 @@
   gap: 8px;
 }
 .origin-report-actions button { margin-top: 0; }
+
+.visit-report-preview {
+  width: min(760px, 100%);
+}
+.visit-report-preview-body {
+  padding: 20px;
+  min-height: 0;
+  overflow: auto;
+  background: white;
+}
+.visit-report-preview-body section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.visit-report-preview-body p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

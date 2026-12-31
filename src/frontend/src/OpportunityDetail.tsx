@@ -17,6 +17,7 @@ import {
 } from "./api";
 import { buildVisitReportPdf } from "./visitReportPdf";
 import AttachmentPreview from "./AttachmentPreview";
+import VisitReportPreview from "./VisitReportPreview";
 import { canPreviewAttachment } from "./attachmentPreviewSupport";
 
 const priority: Record<string, string> = {
@@ -792,10 +793,8 @@ export default function OpportunityDetail({
         </>
       )}
       {reportPreview && item && (
-        <AttachmentPreview
-          name={`informe-visita-${item.visitId}.pdf`}
-          contentType="application/pdf"
-          load={() => loadReport(item.visitId)}
+        <VisitReportPreview
+          visitId={item.visitId}
           onClose={() => setReportPreview(false)}
         />
       )}
