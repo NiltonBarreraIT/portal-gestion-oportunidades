@@ -147,6 +147,20 @@ body:has([aria-modal="true"]) {
     grid-template-rows: minmax(min-content, 1fr);
   }
   .app-shell main .client-list { contain: size; }
+  .clients-page .client-detail {
+    padding-block: clamp(14px, 2vh, 20px);
+  }
+  .clients-page .detail-actions,
+  .clients-page .client-detail hr {
+    margin-block: clamp(10px, 1.6vh, 16px);
+  }
+  .clients-page .client-opportunities {
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+  .clients-page .client-opportunities ul { margin-top: 6px; }
+  .clients-page .client-opportunities li > button { padding-block: 9px; }
+  .clients-page .client-opportunity-facts { margin-bottom: 8px; }
   .app-shell main > .commercial-plans {
     flex: 1;
     min-height: 0;
@@ -159,7 +173,7 @@ body:has([aria-modal="true"]) {
     background: var(--surface-muted);
     padding-bottom: 10px;
   }
-  .app-shell main :is(.client-layout, .approval-layout, .home-columns, .task-groups, .pipeline-board) {
+  .app-shell main :is(.approval-layout, .home-columns, .task-groups, .pipeline-board) {
     min-height: 0;
     flex: 1;
     gap: 14px;
