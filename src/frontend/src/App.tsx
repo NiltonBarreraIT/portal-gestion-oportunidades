@@ -82,13 +82,14 @@ type Navigation = {
   review?: { id: number; version: number };
   detailId?: number;
   taskId?: number;
+  focusReport?: boolean;
   startClosure?:boolean;
   opportunityId?: number;
 };
 
 function Workspace() {
   const [
-    { role, active, editor, review, detailId, opportunityId, taskId, startClosure },
+    { role, active, editor, review, detailId, opportunityId, taskId, startClosure, focusReport },
     setNavigation,
   ] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
@@ -382,6 +383,9 @@ function Workspace() {
         ) : active === "Oportunidades" ? (
           <OpportunitiesPage
             key={`${role}:${opportunityVersion}`}
+            onReport={detailId => setNavigation(current => ({
+              ...current, detailId, focusReport: true, startClosure: false, taskId: undefined,
+            }))}
             onOpen={(id) =>
               setNavigation((current) => ({ ...current, opportunityId: id }))
             }
@@ -454,6 +458,7 @@ function Workspace() {
           readOnlyCommercial={role === "Board"}
           onCommercialChange={() => setOpportunityVersion(version=>version+1)}
           visitId={detailId}
+          focusReport={focusReport}
           startClosure={startClosure}
           taskId={taskId}
           onEditPlanning={(detail) =>
@@ -473,6 +478,7 @@ function Workspace() {
             setNavigation((current) => ({
               ...current,
               detailId: undefined,
+              focusReport: undefined,
               taskId: undefined,
               startClosure:undefined,
             }));

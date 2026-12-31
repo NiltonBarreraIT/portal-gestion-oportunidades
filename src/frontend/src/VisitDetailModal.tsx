@@ -117,6 +117,7 @@ function Accordion({
 export default function VisitDetailModal({
   visitId,
   taskId,
+  focusReport,
   startClosure=false,
   readOnlyCommercial=false,
   onCommercialChange,
@@ -125,6 +126,7 @@ export default function VisitDetailModal({
 }: {
   visitId: number;
   taskId?: number;
+  focusReport?: boolean;
   startClosure?:boolean;
   readOnlyCommercial?:boolean;
   onCommercialChange?:()=>void;
@@ -279,11 +281,19 @@ export default function VisitDetailModal({
   const selectedTask = useRef<HTMLElement>(null);
   useEffect(() => {
     if(closureOpen)return;
+    if (!loading && focusReport) {
+      const reportButton = document.querySelector<HTMLButtonElement>('[aria-controls="visit-report-panel"]');
+      if (reportButton) {
+        reportButton.focus({ preventScroll: true });
+        reportButton.scrollIntoView?.({ block: "start" });
+        return;
+      }
+    }
     if (!loading && selectedTask.current) {
       selectedTask.current.focus();
       selectedTask.current.scrollIntoView?.({ block: "nearest" });
     } else closeButton.current?.focus();
-  }, [loading, taskId,closureOpen]);
+  }, [loading, taskId,closureOpen,focusReport]);
   const groups =
     detail?.tasks.reduce<Record<string, VisitTaskDetail[]>>((all, task) => {
       const key = String(task.origin);

@@ -3432,6 +3432,18 @@ legend {
   color: #63786f;
 }
 
+.pipeline-card .pipeline-report {
+  justify-self: start;
+  font-size: 13px;
+  color: #006b91;
+  text-decoration: underline;
+}
+.pipeline-card .pipeline-need {
+  color: var(--ink);
+  border-left: 3px solid #b6d5e5;
+  padding-left: 8px;
+  white-space: pre-line;
+}
 .client-opportunity-facts {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.1fr);

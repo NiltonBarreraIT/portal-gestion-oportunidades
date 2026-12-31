@@ -30,9 +30,11 @@ const when = (value: string) =>
 function Card({
   item,
   onOpen,
+  onReport,
   now,
 }: {
   item: Opportunity;
+  onReport?: (visitId: number) => void;
   onOpen?: (id: number) => void;
   now: number;
 }) {
@@ -62,11 +64,24 @@ function Card({
       </h3>
       <p>{item.clientName}</p>
       <p>Contacto cliente: {item.contactName || "Sin contacto específico"}</p>
+      {!transferred && stageNumber(item.stage) < 5 && (
+        <>
+          <p>Visita #{item.visitId}{item.visitStartsAt && " · " + new Date(item.visitStartsAt).toLocaleDateString("es-CL", {
+            timeZone: "America/Santiago", day: "numeric", month: "short", year: "numeric",
+          })}</p>
+          {onReport && <button className="pipeline-report" type="button" onClick={event => {
+            event.stopPropagation();
+            onReport(item.visitId);
+          }}>Ver informe</button>}
+          <p className="pipeline-need">{item.needs?.trim() || item.description?.trim() || "Necesidad sin registrar"}</p>
+        </>
+      )}
       <strong>
         {transferred
           ? [item.quoteNumber, quoteLabel(item)].filter(Boolean).join(" · ")
           : item.nextAction || "Definir próximo paso comercial"}
       </strong>
+      {!transferred && stageNumber(item.stage) < 5 && !item.followUpAt && <span>Sin fecha de seguimiento</span>}
       {!transferred && item.followUpAt && (
         <time
           className={overdue ? "is-overdue" : ""}
@@ -82,7 +97,9 @@ function Card({
 
 export default function OpportunitiesPage({
   onOpen,
+  onReport,
 }: {
+  onReport?: (visitId: number) => void;
   onOpen?: (id: number) => void;
 }) {
   const [items, setItems] = useState<Opportunity[]>([]),
@@ -163,7 +180,7 @@ export default function OpportunitiesPage({
                 </header>
                 <div>
                   {cards.map((item) => (
-                    <Card key={item.id} item={item} onOpen={onOpen} now={now} />
+                    <Card key={item.id} item={item} onOpen={onOpen} onReport={onReport} now={now} />
                   ))}
                 </div>
               </section>

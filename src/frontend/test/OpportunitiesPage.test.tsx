@@ -69,7 +69,13 @@ test("opens the selected opportunity", async () => {
   };
   vi.spyOn(opportunityApi, "list").mockResolvedValue([item]);
   const open = vi.fn();
-  render(<OpportunitiesPage onOpen={open} />);
+  const report = vi.fn();
+  render(<OpportunitiesPage onOpen={open} onReport={report} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Ver informe" }));
+  expect(report).toHaveBeenCalledWith(4);
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getByText("Visita #4")).toBeVisible();
+  expect(screen.getByText("Cambio de impulsión")).toBeVisible();
   await userEvent.click(
     await screen.findByRole("button", { name: "Modernización de bombeo" }),
   );
