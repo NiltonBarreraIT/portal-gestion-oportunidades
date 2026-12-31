@@ -83,6 +83,12 @@ test("reutiliza el informe y mantiene la clave si se interrumpe la creación", a
     await screen.findByRole("button", { name: /Renovar bomba/ }),
   );
   await user.click(await screen.findByText("Preparar solicitud"));
+  await user.click(screen.getByRole("button", {name:"Continuar"}));
+  expect(screen.getByRole("button", {name:"Continuar"})).toBeDisabled();
+  await user.type(screen.getByLabelText("Nombre y apellido"), "Ana Perez");
+  await user.type(screen.getByLabelText("Cargo"), "Compras");
+  await user.type(screen.getByLabelText("Correo del cliente"), "ana@cliente.cl");
+  await user.click(screen.getByRole("button", {name:"Continuar"}));
   expect(screen.getByLabelText("Requerimiento o comentarios")).toHaveValue(
     "Renovar bomba",
   );

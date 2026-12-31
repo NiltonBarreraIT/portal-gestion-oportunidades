@@ -1,6 +1,7 @@
 import OpportunityFollowUpForm from "./OpportunityFollowUpForm";
 import { chileStamp } from "./visitDateTime";
 import {
+  chileInput,
   stageNumber,
   opportunityStageLabel,
   quoteState,
@@ -74,6 +75,8 @@ export default function OpportunityDetail({
     [syncError, setSyncError] = useState(false),
     [editing, setEditing] = useState<"tracking" | "quote" | null>(null),
     [quoteOpen, setQuoteOpen] = useState(false),
+    [quoteStep, setQuoteStep] = useState(0),
+    [quoteReview, setQuoteReview] = useState(false),
     [quoteForm, setQuoteForm] = useState({
       quoteType: "Comercial",
       dueDate: "",
@@ -153,7 +156,7 @@ export default function OpportunityDetail({
         ?.closest(".visit-detail-scroll,.opportunity-detail-modal")
         ?.scrollTo?.(0, 0);
     }
-  }, [quoteOpen]);
+  }, [quoteOpen, quoteStep, quoteReview]);
   useEffect(() => {
     if (error) errorBox.current?.focus();
   }, [error]);
@@ -250,14 +253,26 @@ export default function OpportunityDetail({
       setChecking(false);
     }
   };
-  const quoteMissing = [
+  const contactMissing = [
     quoteForm.contactName.trim().split(/\s+/).length < 2 && "nombre y apellido",
     !quoteForm.contactPosition.trim() && "cargo",
     !/^[^@\s]+@[^@\s]+$/.test(quoteForm.contactEmail.trim()) && "correo válido",
+  ].filter(Boolean);
+  const requestMissing = [
     !quoteForm.description.trim() && "requerimiento",
     quoteForm.description.trim().length > 5000 &&
       "requerimiento de hasta 5.000 caracteres",
   ].filter(Boolean);
+  const quoteSteps = ["Cliente", "Contacto", "Pedido"];
+  const requestDate = chileInput(new Date(now).toISOString()).slice(0, 10);
+  const invalidDueDate = Boolean(quoteForm.dueDate && quoteForm.dueDate < requestDate);
+  const quoteMissing = quoteStep === 1 ? contactMissing : quoteStep === 2 ? requestMissing
+    : invalidDueDate ? ["una fecha límite igual o posterior a la fecha de solicitud"] : [];
+  const startQuote = () => {
+    setQuoteStep(0);
+    setQuoteReview(false);
+    setQuoteOpen(true);
+  };
   const appliedQuoteStatusHistory = (
     item?.quoteStatusHistory?.filter((event) => event.result === "applied") ??
     []
@@ -501,7 +516,7 @@ export default function OpportunityDetail({
                 !quoteOpen &&
                 stage !== 6 &&
                 (stage === 4 ? (
-                  <button type="button" onClick={() => setQuoteOpen(true)}>
+                  <button type="button" onClick={startQuote}>
                     Preparar solicitud
                   </button>
                 ) : (
@@ -560,8 +575,7 @@ export default function OpportunityDetail({
                       Nueva solicitud de cotización
                     </h3>
                     <p>
-                      Revisa el contacto y el requerimiento antes de enviar. La
-                      fecha límite es opcional.
+                      Paso {quoteStep + 1} de {quoteSteps.length} · {quoteSteps[quoteStep]}
                     </p>
                   </div>
                   <aside>
@@ -570,6 +584,14 @@ export default function OpportunityDetail({
                     <small>{item.title}</small>
                   </aside>
                 </header>
+                <ol className="quote-steps" aria-label="Pasos de la solicitud">
+                  {quoteSteps.map((label, index) => (
+                    <li key={label} aria-current={index === quoteStep ? "step" : undefined}
+                      className={index < quoteStep ? "completed" : undefined}>{label}</li>
+                  ))}
+                </ol>
+                {quoteStep === 0 && (
+
                 <fieldset>
                   <legend>Datos de la solicitud</legend>
                   <div className="quote-request-grid">
@@ -599,9 +621,14 @@ export default function OpportunityDetail({
                       <input value={item.clientName} readOnly />
                     </label>
                     <label>
+                      Fecha de solicitud
+                      <input type="date" value={requestDate} readOnly />
+                    </label>
+                    <label>
                       Fecha límite de entrega (opcional)
                       <input
                         type="date"
+                        min={requestDate}
                         value={quoteForm.dueDate}
                         onChange={(e) =>
                           setQuoteForm({
@@ -613,6 +640,8 @@ export default function OpportunityDetail({
                     </label>
                   </div>
                 </fieldset>
+                )}
+                {quoteStep === 1 && (
                 <fieldset>
                   <legend>Persona de contacto</legend>
                   <div className="quote-request-grid">
@@ -671,6 +700,8 @@ export default function OpportunityDetail({
                     </label>
                   </div>
                 </fieldset>
+                )}
+                {quoteStep === 2 && !quoteReview && (
                 <fieldset>
                   <legend>Requerimiento</legend>
                   <label>
@@ -687,28 +718,65 @@ export default function OpportunityDetail({
                       }
                     />
                   </label>
+                  <div className="quote-library">
+                    <a href="https://cotizaciones.its-dataforge.online/biblioteca/" target="_blank" rel="noopener noreferrer">
+                      Ver biblioteca de formularios técnicos
+                    </a>
+                  </div>
                 </fieldset>
+                )}
+                {quoteStep === 2 && (
+                  <details className="quote-transfer-files">
+                    <summary>Documentos que se enviarán ({item.attachments.length + 1})</summary>
+                    <ul>
+                      <li>Informe de visita #{item.visitId}</li>
+                      {item.attachments.map(file => <li key={file.id}>{file.originalName}</li>)}
+                    </ul>
+                  </details>
+                )}
+                {quoteReview && (
+                  <section className="quote-review" aria-label="Revisión de la solicitud">
+                    <h4>Revisa antes de enviar</h4>
+                    <dl>
+                      <dt>Cliente</dt><dd>{item.clientName}</dd>
+                      <dt>Vendedor</dt><dd>{item.sellerName}</dd>
+                      <dt>Tipo de cotización</dt><dd>{quoteForm.quoteType}</dd>
+                      <dt>Fecha límite</dt><dd>{quoteForm.dueDate || "Sin fecha límite"}</dd>
+                      <dt>Contacto</dt><dd>{quoteForm.contactName} · {quoteForm.contactPosition}</dd>
+                      <dt>Correo</dt><dd>{quoteForm.contactEmail}</dd>
+                      {quoteForm.contactPhone && <><dt>Teléfono</dt><dd>{quoteForm.contactPhone}</dd></>}
+                      <dt>Requerimiento</dt><dd>{quoteForm.description}</dd>
+                    </dl>
+                  </section>
+                )}
                 {quoteMissing.length > 0 && (
                   <p className="quote-request-hint" role="status">
                     Revisa estos datos: {quoteMissing.join(", ")}.
                   </p>
                 )}
                 <div className="quote-request-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={!!busy}
-                    onClick={() => setQuoteOpen(false)}
-                  >
-                    Cancelar
+                  <button type="button" className="secondary" disabled={!!busy}
+                    onClick={() => {
+                      if (quoteReview) setQuoteReview(false);
+                      else if (quoteStep > 0) setQuoteStep(step => step - 1);
+                      else setQuoteOpen(false);
+                    }}>
+                    {quoteStep === 0 ? "Cancelar" : "Atrás"}
                   </button>
-                  <button
-                    type="button"
-                    disabled={!!busy || !!quoteMissing.length}
-                    onClick={requestQuote}
-                  >
-                    {busy === "quote" ? "Enviando…" : "Enviar a cotización"}
-                  </button>
+                  {quoteReview ? (
+                    <button type="button" disabled={!!busy || invalidDueDate || !!contactMissing.length || !!requestMissing.length}
+                      onClick={requestQuote}>
+                      {busy === "quote" ? "Enviando…" : "Enviar a cotización"}
+                    </button>
+                  ) : (
+                    <button type="button" disabled={!!busy || !!quoteMissing.length}
+                      onClick={() => {
+                        if (quoteStep === 2) setQuoteReview(true);
+                        else setQuoteStep(step => step + 1);
+                      }}>
+                      {quoteStep === 2 ? "Revisar solicitud" : "Continuar"}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

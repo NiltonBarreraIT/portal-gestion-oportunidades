@@ -137,8 +137,11 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
   await user.click(await screen.findByRole("button",{name:"Preparar solicitud"}));
   expect(screen.getByLabelText("Vendedor")).toHaveValue("Nilton Barrera");
   expect(screen.getByLabelText("Cliente")).toHaveValue("AMSA Puerto Michilla");
+  await user.click(screen.getByRole("button", {name:"Continuar"}));
   expect(screen.getByLabelText("Nombre y apellido")).toHaveValue("Mauricio Perez");
+  await user.click(screen.getByRole("button", {name:"Continuar"}));
   expect((screen.getByLabelText("Requerimiento o comentarios") as HTMLTextAreaElement).value).toContain("Cotizar sensores de pH");
+  await user.click(screen.getByRole("button",{name:"Revisar solicitud"}));
   await user.click(screen.getByRole("button",{name:"Enviar a cotización"}));
   expect(submit).toHaveBeenCalledWith(9,expect.objectContaining({quoteType:"Comercial",contactEmail:"mauricio@cliente.cl",version:2}));
   expect((await screen.findAllByText("Pendiente de envío")).length).toBeGreaterThan(0);

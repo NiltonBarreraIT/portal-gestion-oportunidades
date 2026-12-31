@@ -244,3 +244,50 @@
 @media (max-width: 540px) {
   .report-fields > div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+.quote-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 16px;
+}
+.quote-steps li {
+  padding: 8px 4px;
+  text-align: center;
+  border-bottom: 3px solid var(--line);
+  color: var(--muted);
+}
+.quote-steps li.completed { border-color: #0079ad; }
+.quote-steps li[aria-current="step"] {
+  border-color: #0079ad;
+  background: #e5f1f8;
+  color: var(--ink);
+  font-weight: 700;
+}
+.quote-review {
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: white;
+}
+.quote-review h4 { margin-top: 0; }
+.quote-review dl {
+  display: grid;
+  grid-template-columns: minmax(100px, auto) minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+}
+.quote-review dt { font-weight: 600; }
+.quote-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.quote-library { margin-top: 12px; }
+.quote-transfer-files {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: white;
+  overflow-wrap: anywhere;
+}
+.quote-transfer-files summary { cursor: pointer; font-weight: 600; }
+.quote-transfer-files ul { margin-bottom: 0; }
