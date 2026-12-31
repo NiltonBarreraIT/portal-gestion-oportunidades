@@ -42,6 +42,50 @@ public sealed class IntegrationOutboxProcessorTests
     }
 
     [Fact]
+    public async Task Rejected_contact_reference_is_recovered_and_both_documents_are_uploaded()
+    {
+        await using var db = Database("outbox-contact-recovery");
+        var opportunity = Opportunity();
+        var outbox = Outbox(opportunity);
+        var payload = JsonSerializer.Deserialize<QuotePortalRequest>(outbox.PayloadJson)!;
+        outbox.PayloadJson = JsonSerializer.Serialize(payload with { Contact = payload.Contact with { Id = 73 } });
+        outbox.Status = IntegrationDeliveryStatus.PermanentError;
+        outbox.LastErrorCode = "contact_not_found";
+        db.IntegrationOutbox.Add(outbox);
+        await db.SaveChangesAsync();
+        var uploads = new List<string>();
+        using var http = new HttpClient(new Handler(request =>
+        {
+            if (request.Content is MultipartFormDataContent multipart)
+            {
+                uploads.Add(Assert.Single(multipart, part => part.Headers.ContentDisposition?.FileName is not null)
+                    .Headers.ContentDisposition!.FileName!.Trim('"'));
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"contractVersion":"1.0","attachmentId":7,"originalName":"informe.pdf","replayed":false}""", Encoding.UTF8, "application/json")
+                };
+            }
+
+            using var data = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var contact = data.RootElement.GetProperty("contact");
+            Assert.True(!contact.TryGetProperty("id", out var contactId) || contactId.ValueKind == JsonValueKind.Null);
+            Assert.Equal(49, data.RootElement.GetProperty("clientId").GetInt64());
+            Assert.Equal("mario@cliente.cl", contact.GetProperty("email").GetString());
+            Assert.Equal(outbox.IdempotencyKey, Assert.Single(request.Headers.GetValues("Idempotency-Key")));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"contractVersion":"1.0","internalId":44,"number":"ITS-SOL-004016","status":"pendiente_asignacion","receivedAt":"Sun, 13 Dec 2026 03:02:05 GMT","correlationId":"corr-1","replayed":false}""", Encoding.UTF8, "application/json")
+            };
+        }));
+
+        Assert.True(await Processor(db, http).ProcessNextAsync(CancellationToken.None));
+        Assert.Equal(new[] { "informe.pdf", "evidencia.png" }, uploads);
+        Assert.Equal(IntegrationDeliveryStatus.Received, outbox.Status);
+        Assert.Equal("attachments_transferred", outbox.LastErrorCode);
+        Assert.Equal(44, opportunity.QuoteRequestId);
+    }
+
+    [Fact]
     public async Task Temporary_failure_is_persisted_and_scheduled_for_retry()
     {
         await using var db=Database("outbox-retry");
@@ -103,6 +147,6 @@ public sealed class IntegrationOutboxProcessorTests
     }
     private sealed class StubFiles:IQuoteTransferFileBuilder
     {
-        public Task<IReadOnlyList<QuoteTransferFile>> BuildAsync(long opportunityId,CancellationToken cancellationToken)=>Task.FromResult<IReadOnlyList<QuoteTransferFile>>([new("visit-report-5","informe.pdf","application/pdf","pdf"u8.ToArray(),"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed")]);
+        public Task<IReadOnlyList<QuoteTransferFile>> BuildAsync(long opportunityId,CancellationToken cancellationToken)=>Task.FromResult<IReadOnlyList<QuoteTransferFile>>([new("visit-report-5","informe.pdf","application/pdf","pdf"u8.ToArray(),"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"), new("visit-attachment-1","evidencia.png","image/png","image"u8.ToArray(),"test-sha")]);
     }
 }

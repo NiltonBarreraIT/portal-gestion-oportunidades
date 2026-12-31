@@ -11,6 +11,7 @@ import {
 import "./CommercialFlow.css";
 import { useEffect, useState, useRef } from "react";
 import {
+  ApiError,
   apiErrorMessage,
   opportunityApi,
   visitApi,
@@ -79,6 +80,7 @@ export default function OpportunityDetail({
     [quoteOpen, setQuoteOpen] = useState(prepareQuoteOnOpen && !readOnly),
     [quoteStep, setQuoteStep] = useState(0),
     [quoteReview, setQuoteReview] = useState(false),
+    [quoteError, setQuoteError] = useState<{ message: string; retry: boolean }>(),
     [quoteForm, setQuoteForm] = useState({
       quoteType: "Comercial",
       dueDate: "",
@@ -215,6 +217,7 @@ export default function OpportunityDetail({
       return;
     setBusy("quote");
     setError("");
+    setQuoteError(undefined);
     try {
       const result = await opportunityApi.requestQuote(item.id, {
         ...quoteForm,
@@ -235,7 +238,9 @@ export default function OpportunityDetail({
       onUpdated?.(updated);
       setQuoteOpen(false);
     } catch (e) {
-      setError(apiErrorMessage(e));
+      const retry = e instanceof ApiError && e.status === 503;
+      const fields = e instanceof ApiError ? Object.values(e.errors ?? {}).flat() : [];
+      setQuoteError({ message: retry ? "No se pudo validar con Cotizaciones. Reintenta la validación." : fields.join(" ") || apiErrorMessage(e), retry });
     } finally {
       setBusy("");
     }
@@ -274,6 +279,7 @@ export default function OpportunityDetail({
   const startQuote = () => {
     setQuoteStep(0);
     setQuoteReview(false);
+    setQuoteError(undefined);
     setQuoteOpen(true);
   };
   const appliedQuoteStatusHistory = (
@@ -757,10 +763,11 @@ export default function OpportunityDetail({
                     Revisa estos datos: {quoteMissing.join(", ")}.
                   </p>
                 )}
+                {quoteReview && quoteError && <p className="form-error" role="alert">{quoteError.message}</p>}
                 <div className="quote-request-actions">
                   <button type="button" className="secondary" disabled={!!busy}
                     onClick={() => {
-                      if (quoteReview) setQuoteReview(false);
+                      if (quoteReview) { setQuoteReview(false); setQuoteError(undefined); }
                       else if (quoteStep > 0) setQuoteStep(step => step - 1);
                       else setQuoteOpen(false);
                     }}>
@@ -769,7 +776,7 @@ export default function OpportunityDetail({
                   {quoteReview ? (
                     <button type="button" disabled={!!busy || invalidDueDate || !!contactMissing.length || !!requestMissing.length}
                       onClick={requestQuote}>
-                      {busy === "quote" ? "Enviando…" : "Enviar a cotización"}
+                      {busy === "quote" ? "Validando y enviando…" : quoteError?.retry ? "Reintentar validación" : "Enviar a cotización"}
                     </button>
                   ) : (
                     <button type="button" disabled={!!busy || !!quoteMissing.length}

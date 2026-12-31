@@ -7,20 +7,34 @@ namespace PortalOportunidades.Api.Services;
 
 public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatalog quotes,IQuoteTransferFileBuilder files,ILogger<IntegrationOutboxProcessor> logger)
 {
+    private const string ContactNotFound = "contact_not_found";
+    private const string ContactRetryRejected = "contact_retry_rejected";
+
     public async Task<bool> ProcessNextAsync(CancellationToken cancellationToken)
     {
         var now=DateTimeOffset.UtcNow;
         var abandonedBefore=now-TimeSpan.FromMinutes(5);
         var item=await db.IntegrationOutbox.Include(x=>x.Opportunity)
-            .Where(x=>((x.Status==IntegrationDeliveryStatus.Pending||x.Status==IntegrationDeliveryStatus.TemporaryError)&&x.NextAttemptAt<=now)||(x.Status==IntegrationDeliveryStatus.Processing&&x.UpdatedAt<abandonedBefore)||(x.Status==IntegrationDeliveryStatus.Received&&x.LastErrorCode!="attachments_transferred"))
+            .Where(x=>((x.Status==IntegrationDeliveryStatus.Pending||x.Status==IntegrationDeliveryStatus.TemporaryError)&&x.NextAttemptAt<=now)||(x.Status==IntegrationDeliveryStatus.Processing&&x.UpdatedAt<abandonedBefore)||(x.Status==IntegrationDeliveryStatus.Received&&x.LastErrorCode!="attachments_transferred") ||
+                (x.Status==IntegrationDeliveryStatus.PermanentError && x.LastErrorCode==ContactNotFound))
             .OrderBy(x=>x.NextAttemptAt).ThenBy(x=>x.Id).FirstOrDefaultAsync(cancellationToken);
         if(item is null)return false;
+        var recoverContact = item.Status == IntegrationDeliveryStatus.PermanentError;
         item.Status=IntegrationDeliveryStatus.Processing;item.Attempts++;item.UpdatedAt=now;
         await db.SaveChangesAsync(cancellationToken);
+        var hasContactReference = false;
         try
         {
             var payload=JsonSerializer.Deserialize<QuotePortalRequest>(item.PayloadJson)??throw new JsonException("Invalid outbox payload.");
+            if (recoverContact && payload.Contact.Id is not null)
+            {
+                payload = payload with { Contact = payload.Contact with { Id = null } };
+                item.PayloadJson = JsonSerializer.Serialize(payload);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            hasContactReference = payload.Contact.Id.HasValue;
             var response=await quotes.CreateQuoteRequestAsync(payload,item.IdempotencyKey,item.CorrelationId,cancellationToken);
+            hasContactReference = false;
             foreach(var file in await files.BuildAsync(item.OpportunityId,cancellationToken))await quotes.UploadQuoteAttachmentAsync(response.InternalId,file,cancellationToken);
             item.Status=IntegrationDeliveryStatus.Received;item.LastError=null;item.LastErrorCode="attachments_transferred";item.UpdatedAt=DateTimeOffset.UtcNow;
             if(item.Opportunity is not null)
@@ -32,7 +46,8 @@ public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatal
         catch(QuotePortalRequestException exception) when(exception.StatusCode is >= 400 and < 500 and not (408 or 429))
         {
             logger.LogError("Cotizaciones rechazó el envío {OutboxId} para la oportunidad {OpportunityId} con HTTP {Status}. Requiere revisión.", item.Id, item.OpportunityId, exception.StatusCode);
-            item.Status=IntegrationDeliveryStatus.PermanentError;item.LastErrorCode=exception.Code??"quotes_request_rejected";item.LastError=SafeError(exception.Message);item.UpdatedAt=DateTimeOffset.UtcNow;
+            item.Status=IntegrationDeliveryStatus.PermanentError;item.LastErrorCode=exception.Code == ContactNotFound && !hasContactReference
+                ? ContactRetryRejected : exception.Code ?? "quotes_request_rejected";item.LastError=SafeError(exception.Message);item.UpdatedAt=DateTimeOffset.UtcNow;
             if(item.Opportunity is not null){item.Opportunity.QuoteStatus="validation_error";item.Opportunity.QuoteLastError=item.LastError;}
         }
         catch(Exception exception) when(!cancellationToken.IsCancellationRequested && exception is (QuotePortalRequestException or HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException))

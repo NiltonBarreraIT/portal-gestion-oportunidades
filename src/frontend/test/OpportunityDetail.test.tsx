@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import OpportunityDetail from "../src/OpportunityDetail";
-import { opportunityApi } from "../src/api";
+import { ApiError, opportunityApi } from "../src/api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -131,7 +131,7 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
     attachments: [], stageHistory: [],
   };
   vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
-  const submit=vi.spyOn(opportunityApi,"requestQuote").mockResolvedValue({internalId:null,number:null,status:"pending",receivedAt:null,correlationId:"corr-9",replayed:false});
+  const submit=vi.spyOn(opportunityApi,"requestQuote").mockRejectedValueOnce(new ApiError(503, "Servicio no disponible")).mockResolvedValue({internalId:null,number:null,status:"pending",receivedAt:null,correlationId:"corr-9",replayed:false});
   const user=userEvent.setup();
   render(<OpportunityDetail opportunityId={9} prepareQuoteOnOpen onBack={vi.fn()}/>);
   await screen.findByRole("heading", {name:"Nueva solicitud de cotización"});
@@ -143,6 +143,9 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
   expect((screen.getByLabelText("Requerimiento o comentarios") as HTMLTextAreaElement).value).toContain("Cotizar sensores de pH");
   await user.click(screen.getByRole("button",{name:"Revisar solicitud"}));
   await user.click(screen.getByRole("button",{name:"Enviar a cotización"}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo validar con Cotizaciones");
+  expect(screen.getByText("Mauricio Perez · Mantenedor eléctrico")).toBeVisible();
+  await user.click(screen.getByRole("button",{name:"Reintentar validación"}));
   expect(submit).toHaveBeenCalledWith(9,expect.objectContaining({quoteType:"Comercial",contactEmail:"mauricio@cliente.cl",version:2}));
   expect((await screen.findAllByText("Pendiente de envío")).length).toBeGreaterThan(0);
 });

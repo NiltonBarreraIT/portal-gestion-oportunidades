@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PortalOportunidades.Api.Data;
 using PortalOportunidades.Api.Domain;
+using PortalOportunidades.Api.Services;
 
 namespace PortalOportunidades.Api.Tests;
 
@@ -73,7 +74,18 @@ public sealed class OpportunityTests
     [Fact]
     public async Task Detected_opportunity_can_move_directly_to_ready_to_quote()
     {
-        await using var factory=new ApiFactory();var seeded=await Seed(factory,VisitStatus.Closed);var seller=As(factory,"Seller","direct-quote-create");
+        using var remote = new QuoteValidationStub();
+        await using var factory = new ApiFactory(configureServices: services =>
+        {
+            services.Configure<QuotesPortalOptions>(options =>
+            {
+                options.BaseUrl = "https://cotizaciones.test/api/integration";
+                options.ApiToken = "test-token";
+            });
+            services.AddHttpClient<QuotesPortalCatalog>().ConfigurePrimaryHttpMessageHandler(() => remote);
+        });
+        var seeded = await Seed(factory, VisitStatus.Closed);
+        var seller = As(factory, "Seller", "direct-quote-create");
         var created=await seller.PostAsJsonAsync($"/api/oportunidades/desde-visita/{seeded.VisitId}",new { title="Repuesto urgente",description="Cliente solicita cotización",estimatedAmount=(decimal?)null,priority=2,estimatedCloseDate=(string?)null,nextAction="Contactar",followUpAt=DateTimeOffset.UtcNow.AddDays(1),attachmentIds=Array.Empty<long>() });
         var opportunity=(await created.Content.ReadFromJsonAsync<TrackingResponse>())!;
 
@@ -92,6 +104,17 @@ public sealed class OpportunityTests
         var quote = new { quoteType="Comercial", description="Repuesto urgente", contactName="Pedro Soto",
             contactPosition="Compras", contactEmail="pedro@example.test", version=updated.Version };
         var path = $"/api/oportunidades/{updated.Id}/solicitar-cotizacion";
+        var unavailable = await seller.PostAsJsonAsync(path,quote);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+        remote.Status = HttpStatusCode.OK;
+        var unassigned = await seller.PostAsJsonAsync(path,quote);
+        Assert.Equal(HttpStatusCode.Conflict, unassigned.StatusCode);
+        var invalidContact = await seller.PostAsJsonAsync(path,new { quote.quoteType, quote.description, quote.contactName,
+            quote.contactPosition, contactEmail="pedro@cliente", quote.version });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidContact.StatusCode);
+        using (var before = factory.Services.CreateScope())
+            Assert.Empty(await before.ServiceProvider.GetRequiredService<AppDbContext>().IntegrationOutbox.ToListAsync());
+        remote.Assigned = true;
         var first = await seller.PostAsJsonAsync(path,quote);
         var repeated = await seller.PostAsJsonAsync(path,quote);
         Assert.Equal(HttpStatusCode.Accepted,first.StatusCode);
@@ -147,4 +170,22 @@ public sealed class OpportunityTests
     private sealed record TrackingResponse(long Id,int Stage,long Version,List<StageHistoryResponse> StageHistory);
     private sealed record StageHistoryResponse(long Id,int FromStage,int ToStage);
     private sealed record AttachmentResponse(long Id,string OriginalName);
+
+    private sealed class QuoteValidationStub : HttpMessageHandler
+    {
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.ServiceUnavailable;
+        public bool Assigned { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/api/integration/v1/snapshot", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(Status)
+            {
+                Content = JsonContent.Create(new MasterSnapshot("1.0", DateTimeOffset.UtcNow,
+                    [new(48, "Cliente Prueba", "", true, [])],
+                    [new(1, "Vendedor Prueba", "seller@example.test", null, null, null, true)],
+                    Assigned ? [new("seller@example.test", [48])] : []))
+            });
+        }
+    }
 }

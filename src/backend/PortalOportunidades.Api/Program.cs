@@ -726,7 +726,7 @@ opportunities.MapPatch("/{id:long}/seguimiento",async(long id,UpdateOpportunityT
     try{await db.SaveChangesAsync(http.RequestAborted);return Results.Ok(ToOpportunityDto(item));}
     catch(DbUpdateConcurrencyException){return ApiProblem.Create(409,"opportunity_concurrent_update","La oportunidad cambió mientras la editabas. Actualiza la ficha e inténtalo nuevamente.");}
 }).AllowRoles(Seller,CommercialManager,Administrator);
-opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuoteRequest request,HttpContext http,AppDbContext db)=>{
+opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuoteRequest request,HttpContext http,AppDbContext db,QuotesPortalCatalog quotes)=>{
     var actor=http.Actor();
     var item=await db.Opportunities.Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
     if(item is null)return Results.NotFound();
@@ -739,8 +739,33 @@ opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuot
     if(errors.Count>0)return Results.ValidationProblem(errors);
     if(!item.Client!.ExternalId.HasValue)return ApiProblem.Create(409,"client_not_synchronized","El cliente aún no está sincronizado con Cotizaciones.");
     if(string.IsNullOrWhiteSpace(item.Seller?.Email)||item.Seller.Email.EndsWith("@local",StringComparison.OrdinalIgnoreCase))return ApiProblem.Create(409,"seller_identity_not_linked","Vincula el vendedor con su usuario real de Cotizaciones antes de enviar la solicitud.");
+    var sellerEmail = item.Seller.Email.Trim();
+    MasterSnapshot snapshot;
+    try
+    {
+        snapshot = await quotes.GetQuoteValidationSnapshotAsync(http.RequestAborted);
+    }
+    catch (Exception ex) when (!http.RequestAborted.IsCancellationRequested &&
+        ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+    {
+        return ApiProblem.Create(503, "quote_validation_unavailable",
+            "No se pudo validar con Cotizaciones. Reintenta la validación.");
+    }
+
+    if (!snapshot.Users.Any(user => user.IsActive && string.Equals(user.Email, sellerEmail, StringComparison.OrdinalIgnoreCase)))
+        return ApiProblem.Create(409, "seller_not_found",
+            "El vendedor no está activo en Cotizaciones. Revisa la vinculación de su correo.");
+    var clientId = item.Client.ExternalId.Value;
+    if (!snapshot.Clients.Any(client => client.Id == clientId && client.IsActive))
+        return ApiProblem.Create(409, "quote_client_inactive",
+            "El cliente no está activo en Cotizaciones. Revisa su ficha y sincronización.");
+    if (!snapshot.Portfolios.Any(portfolio => string.Equals(portfolio.SellerEmail, sellerEmail, StringComparison.OrdinalIgnoreCase)
+        && portfolio.ClientIds.Contains(clientId)))
+        return ApiProblem.Create(409, "client_outside_portfolio",
+            "Asigna el cliente a la cartera del vendedor en Cotizaciones antes de enviar.");
+
     var correlationId=item.QuoteCorrelationId??Guid.NewGuid().ToString("N");
-    var payload=new QuotePortalRequest("1.0",item.Id,item.Client.ExternalId.Value,request.QuoteType.Trim(),request.DueDate,item.Seller.Email,request.Description.Trim(),new QuotePortalContact(item.Contact?.ExternalId,request.ContactName.Trim(),request.ContactPosition.Trim(),request.ContactEmail.Trim(),request.ContactPhone?.Trim()));
+    var payload=new QuotePortalRequest("1.0",item.Id,item.Client.ExternalId.Value,request.QuoteType.Trim(),request.DueDate,sellerEmail,request.Description.Trim(),new QuotePortalContact(null,request.ContactName.Trim(),request.ContactPosition.Trim(),request.ContactEmail.Trim(),request.ContactPhone?.Trim()));
     item.QuoteStatus="pending";item.QuoteCorrelationId=correlationId;item.QuoteLastError=null;item.UpdatedAt=DateTimeOffset.UtcNow;item.Version++;
     db.IntegrationOutbox.Add(new IntegrationOutbox { OpportunityId=item.Id,PayloadJson=JsonSerializer.Serialize(payload),IdempotencyKey=$"opportunity-{item.Id}-v1",CorrelationId=correlationId,NextAttemptAt=DateTimeOffset.UtcNow });
     db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="opportunity.quote_queued",EntityType="Opportunity",EntityId=item.Id.ToString(),VisitId=item.VisitId,Details="Solicitud guardada y pendiente de envío a Cotizaciones.",CreatedAt=DateTimeOffset.UtcNow });
@@ -793,7 +818,7 @@ static Dictionary<string,string[]> ValidateQuoteRequest(Opportunity item,SubmitQ
     if(string.IsNullOrWhiteSpace(request.Description)||request.Description.Trim().Length>5000)errors["description"]=["El requerimiento es obligatorio y admite hasta 5.000 caracteres."];
     if(string.IsNullOrWhiteSpace(request.ContactName)||request.ContactName.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).Length<2||request.ContactName.Trim().Length>150)errors["contactName"]=["Ingresa nombre y apellido del contacto."];
     if(string.IsNullOrWhiteSpace(request.ContactPosition)||request.ContactPosition.Trim().Length>150)errors["contactPosition"]=["El cargo del contacto es obligatorio."];
-    if(string.IsNullOrWhiteSpace(request.ContactEmail)||request.ContactEmail.Trim().Length>254||!request.ContactEmail.Contains('@'))errors["contactEmail"]=["Ingresa un correo de contacto válido."];
+    if(string.IsNullOrWhiteSpace(request.ContactEmail)||request.ContactEmail.Trim().Length>254||!System.Text.RegularExpressions.Regex.IsMatch(request.ContactEmail.Trim(), @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))errors["contactEmail"]=["Ingresa un correo de contacto válido."];
     if(request.ContactPhone?.Trim().Length>50)errors["contactPhone"]=["El teléfono admite hasta 50 caracteres."];
     return errors;
 }

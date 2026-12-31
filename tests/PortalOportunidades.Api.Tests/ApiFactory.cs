@@ -16,14 +16,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string databaseName = $"portal-tests-{Guid.NewGuid()}";
     private readonly bool throwFromActorAccessor;
+    private readonly Action<IServiceCollection>? configureServices;
     private readonly Microsoft.Data.Sqlite.SqliteConnection? sqlite;
 
     private readonly Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? interceptor;
 
-    public ApiFactory(bool throwFromActorAccessor = false, Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? interceptor = null)
+    public ApiFactory(bool throwFromActorAccessor = false, Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor? interceptor = null, Action<IServiceCollection>? configureServices = null)
     {
         this.throwFromActorAccessor = throwFromActorAccessor;
         this.interceptor = interceptor;
+        this.configureServices = configureServices;
         if (interceptor is not null)
         {
             sqlite = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={databaseName};Mode=Memory;Cache=Shared;Pooling=False");
@@ -43,6 +45,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string,string?> { ["Authentication:Mode"]="Development", ["AttachmentStorage:RootPath"]=Path.Combine(Path.GetTempPath(),databaseName,"attachments"), ["QuoteStatusWebhook:Secret"]="webhook-secret", ["QuoteStatusWebhook:AllowedBaseUrl"]="https://cotizaciones.example.test", ["QuoteStatusWebhook:MaxAgeMinutes"]="5" }));
         builder.ConfigureServices(services =>
         {
+            configureServices?.Invoke(services);
             if (throwFromActorAccessor)
             {
                 services.RemoveAll<ICurrentActorAccessor>();

@@ -70,6 +70,15 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
             ?? throw new System.Text.Json.JsonException("Empty password change response.");
     }
 
+    public async Task<MasterSnapshot> GetQuoteValidationSnapshotAsync(CancellationToken cancellationToken)
+    {
+        if (!IsConfigured) throw new InvalidOperationException("Quotes portal integration is not configured.");
+        var snapshot = await GetAsync<MasterSnapshot>("v1/snapshot", cancellationToken);
+        if (snapshot is not { ContractVersion: "1.0", Clients: not null, Users: not null, Portfolios: not null })
+            throw new System.Text.Json.JsonException("Invalid master snapshot.");
+        return snapshot;
+    }
+
     public async Task<QuotePortalResponse> CreateQuoteRequestAsync(QuotePortalRequest payload,string idempotencyKey,string correlationId,CancellationToken cancellationToken)
     {
         if(!IsConfigured)throw new InvalidOperationException("Quotes portal integration is not configured.");
