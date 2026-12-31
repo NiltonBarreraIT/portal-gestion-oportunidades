@@ -27,6 +27,11 @@ const when = (value: string) =>
     minute: "2-digit",
   });
 
+function followUpTime(item: Opportunity) {
+  const time = Date.parse(item.followUpAt);
+  return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
+}
+
 function Card({
   item,
   onOpen,
@@ -38,9 +43,8 @@ function Card({
   onOpen?: (id: number) => void;
   now: number;
 }) {
-  const overdue =
-      stageNumber(item.stage) !== 6 &&
-      new Date(item.followUpAt).getTime() < now;
+  const deadline = followUpTime(item);
+  const overdue = stageNumber(item.stage) !== 6 && deadline < now;
   return (
     <article className="pipeline-card" onClick={() => onOpen?.(item.id)}>
       <div>
@@ -81,8 +85,8 @@ function Card({
       <strong>
         {item.nextAction || "Definir próximo paso comercial"}
       </strong>
-      {stageNumber(item.stage) < 5 && !item.followUpAt && <span>Sin fecha de seguimiento</span>}
-      {item.followUpAt && (
+      {stageNumber(item.stage) < 5 && !Number.isFinite(deadline) && <span>Sin fecha de seguimiento</span>}
+      {Number.isFinite(deadline) && (
         <time
           className={overdue ? "is-overdue" : ""}
           dateTime={item.followUpAt}
@@ -132,7 +136,7 @@ export default function OpportunitiesPage({
     paused = items.filter((x) => !quoteState(x) && stageNumber(x.stage) === 5),
     lost = items.filter((x) => !quoteState(x) && stageNumber(x.stage) === 6),
     overdue = active.filter(
-      (x) => new Date(x.followUpAt).getTime() < now,
+      (x) => followUpTime(x) < now,
     ).length;
   return (
     <section className="opportunities-page">
@@ -166,9 +170,9 @@ export default function OpportunitiesPage({
       {!!active.length && (
         <div className="pipeline-board">
           {columns.map((column) => {
-            const cards = active.filter(
-              (x) => stageNumber(x.stage) === column.id,
-            );
+            const cards = active
+              .filter(item => stageNumber(item.stage) === column.id)
+              .sort((a, b) => followUpTime(a) - followUpTime(b) || a.id - b.id);
             return (
               <section key={column.id} className="pipeline-column">
                 <header>

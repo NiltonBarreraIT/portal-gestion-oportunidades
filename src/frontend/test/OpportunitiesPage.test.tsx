@@ -89,6 +89,30 @@ test("opens the selected opportunity", async () => {
   expect(open).toHaveBeenCalledWith(8);
 });
 
+test("ordena cada etapa por seguimiento y deja al final las oportunidades sin fecha", async () => {
+  const now = Date.now();
+  const item = {
+    visitId: 4, clientId: 1, clientName: "Cliente", sellerId: 1, sellerName: "Vendedor",
+    description: "", needs: "", priority: 1, stage: 0, nextAction: "Llamar", version: 0,
+    createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    attachments: [], stageHistory: [], quoteStatusHistory: [],
+  };
+  vi.spyOn(opportunityApi, "list").mockResolvedValue([
+    {...item, id: 1, title: "Sin fecha", followUpAt: ""},
+    {...item, id: 2, title: "Después", followUpAt: new Date(now + 86400000).toISOString()},
+    {...item, id: 3, title: "Vencida", followUpAt: new Date(now - 86400000).toISOString()},
+    {...item, id: 4, title: "Pronto", followUpAt: new Date(now + 3600000).toISOString()},
+    {...item, id: 5, title: "Otra etapa", stage: 1, followUpAt: new Date(now - 172800000).toISOString()},
+  ]);
+  render(<OpportunitiesPage />);
+  await screen.findByText("Sin fecha");
+  expect(screen.getAllByRole("heading", {level: 3}).map(node => node.textContent)
+    .filter(name => ["Sin fecha", "Después", "Vencida", "Pronto", "Otra etapa"].includes(name ?? "")))
+    .toEqual(["Vencida", "Pronto", "Después", "Sin fecha", "Otra etapa"]);
+  expect(screen.getByText("Sin fecha de seguimiento")).toBeVisible();
+  expect(screen.getByText("2", {selector: ".has-overdue strong"})).toBeVisible();
+});
+
 test("marks a follow-up overdue without reloading the module", async()=>{
   const now=Date.now();
   vi.spyOn(opportunityApi,"list").mockResolvedValue([{id:8,visitId:4,clientId:1,clientName:"Cliente",contactName:"Contacto",sellerId:1,sellerName:"Vendedor",title:"Prueba alerta",description:"",needs:"",priority:1,stage:1,nextAction:"Llamar",followUpAt:new Date(now+20_000).toISOString(),version:0,createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),attachments:[],stageHistory:[]}]);
