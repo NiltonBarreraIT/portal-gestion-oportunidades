@@ -82,6 +82,7 @@ export default function OpportunityDetail({
       contactEmail: "",
       contactPhone: "",
     }),
+    [reportPreview, setReportPreview] = useState(false),
     [preview, setPreview] = useState<Opportunity["attachments"][number] | null>(
       null,
     );
@@ -167,18 +168,16 @@ export default function OpportunityDetail({
       setBusy("");
     }
   };
+  const loadReport = async (visitId: number) => {
+    const detail = await visitApi.getDetail(visitId);
+    return buildVisitReportPdf(detail, id => visitApi.downloadAttachment(visitId, id));
+  };
   const downloadReport = async () => {
     if (!item) return;
     setBusy("report");
     setError("");
     try {
-      const detail = await visitApi.getDetail(item.visitId);
-      saveBlob(
-        await buildVisitReportPdf(detail, (id) =>
-          visitApi.downloadAttachment(item.visitId, id),
-        ),
-        `informe-visita-${item.visitId}.pdf`,
-      );
+      saveBlob(await loadReport(item.visitId), `informe-visita-${item.visitId}.pdf`);
     } catch (e) {
       setError(apiErrorMessage(e));
     } finally {
@@ -420,15 +419,18 @@ export default function OpportunityDetail({
               </div>}
               <span>Vendedor: {item.sellerName}</span>
               <span>Registrada el {date.format(new Date(item.createdAt))}</span>
-              <button
-                type="button"
-                disabled={busy === "report"}
-                onClick={downloadReport}
-              >
-                {busy === "report"
-                  ? "Generando…"
-                  : "Descargar informe de visita"}
-              </button>
+              <div className="origin-report-actions">
+                <button type="button" onClick={() => setReportPreview(true)}>Ver informe</button>
+                <button
+                  type="button"
+                  disabled={busy === "report"}
+                  onClick={downloadReport}
+                >
+                  {busy === "report"
+                    ? "Generando…"
+                    : "Descargar informe de visita"}
+                </button>
+              </div>
             </aside>
           </div>
           <section
@@ -788,6 +790,14 @@ export default function OpportunityDetail({
             )}
           </details>
         </>
+      )}
+      {reportPreview && item && (
+        <AttachmentPreview
+          name={`informe-visita-${item.visitId}.pdf`}
+          contentType="application/pdf"
+          load={() => loadReport(item.visitId)}
+          onClose={() => setReportPreview(false)}
+        />
       )}
       {preview && item && (
         <AttachmentPreview

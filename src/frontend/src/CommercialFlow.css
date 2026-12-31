@@ -183,3 +183,10 @@
   transform: rotate(90deg);
 }
 .opportunity-evidence ul { margin-top: 0; }
+
+.origin-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.origin-report-actions button { margin-top: 0; }
