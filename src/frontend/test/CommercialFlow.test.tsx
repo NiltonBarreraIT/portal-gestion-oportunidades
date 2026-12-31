@@ -58,7 +58,7 @@ test("permite terminar sin crear una oportunidad", async () => {
   const exit = vi.fn();
   const create = vi.spyOn(opportunityApi, "createFromVisit");
   render(<VisitDetailModal visitId={27} onClose={exit} />);
-  await userEvent.click(await screen.findByText("Finalizar sin oportunidad"));
+  await userEvent.click(await screen.findByRole("button", { name: "Salir" }));
   expect(exit).toHaveBeenCalledOnce();
   expect(create).not.toHaveBeenCalled();
 });
