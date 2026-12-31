@@ -1,4 +1,5 @@
 import { quoteState, quoteLabel, stageNumber } from "./commercialFlow";
+import OpportunityFollowUpForm from "./OpportunityFollowUpForm";
 import { useEffect, useState } from "react";
 import { apiErrorMessage, opportunityApi, type Opportunity } from "./api";
 
@@ -38,8 +39,10 @@ function Card({
   onReport,
   now,
   compact = false,
+  onEdit,
 }: {
   compact?: boolean;
+  onEdit?: (item: Opportunity) => void;
   item: Opportunity;
   onReport?: (visitId: number) => void;
   onOpen?: (id: number) => void;
@@ -79,6 +82,12 @@ function Card({
       )}
     </>
   );
+  const edit = onEdit && (
+    <button className="pipeline-report" type="button" onClick={event => {
+      event.stopPropagation();
+      onEdit(item);
+    }}>Actualizar seguimiento</button>
+  );
   if (compact) {
     return (
       <details className="pipeline-card compact-card">
@@ -89,6 +98,7 @@ function Card({
         </summary>
         <div className="compact-details">
           {origin}
+          {edit}
           <button type="button" onClick={() => onOpen?.(item.id)}>Ver oportunidad</button>
         </div>
       </details>
@@ -122,14 +132,17 @@ function Card({
         </>
       )}
       {followUp}
+      {edit}
     </article>
   );
 }
 
 export default function OpportunitiesPage({
+  readOnly = false,
   onOpen,
   onReport,
 }: {
+  readOnly?: boolean;
   onReport?: (visitId: number) => void;
   onOpen?: (id: number) => void;
 }) {
@@ -137,6 +150,8 @@ export default function OpportunitiesPage({
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
   const [retry,setRetry]=useState(0);
+  const [editing, setEditing] = useState<Opportunity>();
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [compact, setCompact] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -163,9 +178,8 @@ export default function OpportunitiesPage({
     active = items.filter((x) => !quoteState(x) && stageNumber(x.stage) < 5),
     paused = items.filter((x) => !quoteState(x) && stageNumber(x.stage) === 5),
     lost = items.filter((x) => !quoteState(x) && stageNumber(x.stage) === 6),
-    overdue = active.filter(
-      (x) => followUpTime(x) < now,
-    ).length;
+    overdue = active.filter(item => followUpTime(item) < now),
+    visible = onlyOverdue ? overdue : active;
   return (
     <section className="opportunities-page">
       <div className="pipeline-heading">
@@ -182,9 +196,12 @@ export default function OpportunitiesPage({
           <strong>{active.length}</strong>
           <span>abiertas</span>
         </div>
-        <div className={overdue ? "has-overdue" : ""}>
-          <strong>{overdue}</strong>
-          <span>vencidas</span>
+        <div className={overdue.length ? "has-overdue" : ""}>
+          <button type="button" className="pipeline-overdue-filter" aria-pressed={onlyOverdue}
+            onClick={() => setOnlyOverdue(value => !value)}>
+            <strong>{overdue.length}</strong>
+            <span>Vencidas</span>
+          </button>
         </div>
       </div>
       {loading && <p role="status">Cargando oportunidades…</p>}
@@ -199,10 +216,13 @@ export default function OpportunitiesPage({
           <p>Crea una desde una visita cerrada para comenzar el seguimiento.</p>
         </div>
       )}
+      {onlyOverdue && !loading && !error && !overdue.length && (
+        <p role="status">No hay seguimientos vencidos.</p>
+      )}
       {!!active.length && (
         <div className="pipeline-board">
           {columns.map((column) => {
-            const cards = active
+            const cards = visible
               .filter(item => stageNumber(item.stage) === column.id)
               .sort((a, b) => followUpTime(a) - followUpTime(b) || a.id - b.id);
             return (
@@ -216,7 +236,7 @@ export default function OpportunitiesPage({
                 </header>
                 <div>
                   {cards.map((item) => (
-                    <Card key={item.id} item={item} onOpen={onOpen} onReport={onReport} now={now} compact={compact} />
+                    <Card key={item.id} item={item} onOpen={onOpen} onReport={onReport} now={now} compact={compact} onEdit={readOnly ? undefined : setEditing} />
                   ))}
                 </div>
               </section>
@@ -224,6 +244,14 @@ export default function OpportunitiesPage({
           })}
         </div>
       )}
+      {editing && <OpportunityFollowUpForm item={editing} onCancel={() => setEditing(undefined)}
+        onSaved={saved => {
+          setItems(current => current.map(item => item.id === saved.id
+            ? { ...item, ...saved, visitStartsAt: saved.visitStartsAt ?? item.visitStartsAt }
+            : item));
+          setNow(Date.now());
+          setEditing(undefined);
+        }} />}
       {!!transferred.length && (
         <section className="pipeline-closed pipeline-transferred">
           <h3>Solicitudes de cotización</h3>

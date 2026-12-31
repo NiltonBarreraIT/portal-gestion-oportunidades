@@ -122,6 +122,14 @@ test("ordena cada etapa por seguimiento y deja al final las oportunidades sin fe
     .toEqual(["Vencida", "Pronto", "Después", "Sin fecha", "Otra etapa"]);
   expect(screen.getByText("Sin fecha de seguimiento")).toBeVisible();
   expect(screen.getByText("2", {selector: ".has-overdue strong"})).toBeVisible();
+  const filter = screen.getByRole("button", {name: /vencidas/i});
+  await userEvent.click(filter);
+  expect(filter).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("Pronto")).toBeNull();
+  expect(screen.getByText("Vencida")).toBeVisible();
+  expect(screen.getByText("Otra etapa")).toBeVisible();
+  await userEvent.click(filter);
+  expect(screen.getByText("Pronto")).toBeVisible();
 });
 
 test("marks a follow-up overdue without reloading the module", async()=>{

@@ -382,6 +382,7 @@ function Workspace() {
           />
         ) : active === "Oportunidades" ? (
           <OpportunitiesPage
+            readOnly={role === "Board"}
             key={`${role}:${opportunityVersion}`}
             onReport={detailId => setNavigation(current => ({
               ...current, detailId, focusReport: true, startClosure: false, taskId: undefined,

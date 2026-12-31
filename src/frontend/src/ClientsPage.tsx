@@ -5,10 +5,10 @@ import { createPortal } from "react-dom";
 import { visitState } from "./visitGuide";
 import type { Visit } from "./api";
 import { apiErrorMessage, clientApi, opportunityApi, visitApi } from "./api";
-import type { Client, ClientInput, Contact, Opportunity } from "./api";
-import { opportunityStageLabel, quoteLabel, quoteState, stageNumber, followUpUtc } from "./commercialFlow";
+import type { Client, ClientInput, Contact } from "./api";
+import { opportunityStageLabel, quoteLabel, quoteState, stageNumber } from "./commercialFlow";
 
-import { DateTime24 } from "./Time24";
+import OpportunityFollowUpForm from "./OpportunityFollowUpForm";
 
 const followUpDate = new Intl.DateTimeFormat("es-CL", {
   day: "numeric", month: "short", year: "numeric",
@@ -92,78 +92,6 @@ function ClientHistory({ client, onClose, onOpen, seller }: {
           })}
       </section>
     </div>, document.body
-  );
-}
-
-function ClientFollowUpForm({ item, onSaved, onCancel }: {
-  item: Opportunity;
-  onSaved: (item: Opportunity) => void;
-  onCancel: () => void;
-}) {
-  const dialog = useDialogFocus();
-  const [action, setAction] = useState("");
-  const [date, setDate] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    const followUpAt = followUpUtc(date);
-    const nextAction = action.trim();
-    if (!nextAction || /^preparar (?:la )?solicitud\b/i.test(nextAction)) {
-      setError("Describe el próximo paso tras la emisión de la cotización.");
-      return;
-    }
-    if (!followUpAt || Date.parse(followUpAt) <= Date.now()) {
-      setError("Elige una fecha y hora futuras para el seguimiento.");
-      return;
-    }
-    setError("");
-    setBusy(true);
-    try {
-      onSaved(await opportunityApi.updateTracking(item.id, {
-        stage: stageNumber(item.stage), nextAction, followUpAt, version: item.version,
-      }));
-    } catch (failure) {
-      setError(apiErrorMessage(failure));
-      setBusy(false);
-    }
-  }
-
-  return createPortal(
-    <div className="backdrop" onMouseDown={event => {
-      if (event.target === event.currentTarget && !busy) onCancel();
-    }}>
-      <section className="modal client-follow-up-modal" role="dialog" aria-modal="true"
-        aria-labelledby="client-follow-up-title" ref={dialog} tabIndex={-1}
-        onKeyDown={event => {
-          if (event.key === "Escape" && !busy) {
-            event.stopPropagation();
-            onCancel();
-          }
-        }}>
-        <header>
-          <h2 id="client-follow-up-title">Actualizar seguimiento</h2>
-          <p>{item.title}</p>
-        </header>
-        <form className="client-follow-up-form" onSubmit={save}>
-          <fieldset disabled={busy}>
-            <label>Próxima acción
-              <input required maxLength={500} value={action} onChange={event => setAction(event.target.value)}
-                placeholder="Ej. Confirmar recepción de la cotización"/>
-            </label>
-            <DateTime24 label="Fecha de seguimiento" value={date} onValue={setDate}/>
-            {error && <p role="alert">{error}</p>}
-            <div className="client-follow-up-actions">
-              <button className="secondary" type="button" onClick={onCancel}>Cancelar</button>
-              <button className="primary" type="submit">{busy ? "Guardando…" : "Guardar seguimiento"}</button>
-            </div>
-          </fieldset>
-        </form>
-      </section>
-    </div>,
-    document.body,
   );
 }
 
@@ -558,7 +486,7 @@ export default function ClientsPage({
                                 : "Sin fecha programada"}</dd>
                             </div>
                           </dl>
-                          {editable && editing && <ClientFollowUpForm item={item}
+                          {editable && editing && <OpportunityFollowUpForm item={item}
                             onCancel={() => setEditingFollowUp(undefined)}
                             onSaved={updated => {
                               setLinks(current => current?.id === item.clientId ? {

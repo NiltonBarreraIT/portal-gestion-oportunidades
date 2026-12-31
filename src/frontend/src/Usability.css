@@ -308,3 +308,18 @@ body:has([aria-modal="true"]) {
   font-size: 14px;
 }
 .compact-details > button { justify-self: start; color: #006b91; font-size: 13px; }
+
+.pipeline-overdue-filter {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+.pipeline-overdue-filter[aria-pressed="true"] {
+  border-color: #a23e38;
+  background: #fcebed;
+}
+.pipeline-card > .pipeline-report { justify-self: start; }
