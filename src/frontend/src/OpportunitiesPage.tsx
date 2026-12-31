@@ -38,9 +38,7 @@ function Card({
   onOpen?: (id: number) => void;
   now: number;
 }) {
-  const transferred = Boolean(quoteState(item)),
-    overdue =
-      !transferred &&
+  const overdue =
       stageNumber(item.stage) !== 6 &&
       new Date(item.followUpAt).getTime() < now;
   return (
@@ -64,7 +62,7 @@ function Card({
       </h3>
       <p>{item.clientName}</p>
       <p>Contacto cliente: {item.contactName || "Sin contacto específico"}</p>
-      {!transferred && stageNumber(item.stage) < 5 && (
+      {stageNumber(item.stage) < 5 && (
         <>
           <div className="pipeline-visit">
             <p>Visita #{item.visitId}{item.visitStartsAt && " · " + new Date(item.visitStartsAt).toLocaleDateString("es-CL", {
@@ -81,12 +79,10 @@ function Card({
         </>
       )}
       <strong>
-        {transferred
-          ? [item.quoteNumber, quoteLabel(item)].filter(Boolean).join(" · ")
-          : item.nextAction || "Definir próximo paso comercial"}
+        {item.nextAction || "Definir próximo paso comercial"}
       </strong>
-      {!transferred && stageNumber(item.stage) < 5 && !item.followUpAt && <span>Sin fecha de seguimiento</span>}
-      {!transferred && item.followUpAt && (
+      {stageNumber(item.stage) < 5 && !item.followUpAt && <span>Sin fecha de seguimiento</span>}
+      {item.followUpAt && (
         <time
           className={overdue ? "is-overdue" : ""}
           dateTime={item.followUpAt}
@@ -195,13 +191,16 @@ export default function OpportunitiesPage({
       {!!transferred.length && (
         <section className="pipeline-closed pipeline-transferred">
           <h3>Solicitudes de cotización</h3>
-          <p>
-            Abre una solicitud para consultar su estado o revisar una
-            incidencia.
-          </p>
-          <div>
-            {transferred.map((item) => (
-              <Card key={item.id} item={item} onOpen={onOpen} now={now} />
+          <div className="quote-rows">
+            {transferred.map(item => (
+              <button key={item.id} type="button" className="quote-row"
+                aria-label={[item.clientName, item.title, item.quoteNumber || "Número pendiente", quoteLabel(item)].join(" ")}
+                onClick={() => onOpen?.(item.id)}>
+                <span>{item.clientName}</span>
+                <strong>{item.title}</strong>
+                <span>{item.quoteNumber || "Número pendiente"}</span>
+                <span>{quoteLabel(item)}</span>
+              </button>
             ))}
           </div>
         </section>

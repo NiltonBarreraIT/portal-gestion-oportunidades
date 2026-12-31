@@ -67,7 +67,10 @@ test("opens the selected opportunity", async () => {
     createdAt: "2026-12-12T12:00:00Z",
     attachments: [],
   };
-  vi.spyOn(opportunityApi, "list").mockResolvedValue([item]);
+  vi.spyOn(opportunityApi, "list").mockResolvedValue([
+    item,
+    {...item, id: 8, title: "Bomba auxiliar", quoteNumber: "ITS-SOL-004016", quoteStatus: "issued"},
+  ]);
   const open = vi.fn();
   const report = vi.fn();
   render(<OpportunitiesPage onOpen={open} onReport={report} />);
@@ -82,6 +85,8 @@ test("opens the selected opportunity", async () => {
     await screen.findByRole("button", { name: "Modernización de bombeo" }),
   );
   expect(open).toHaveBeenCalledWith(7);
+  await userEvent.click(screen.getByRole("button", { name: /AMSA Centinela Bomba auxiliar ITS-SOL-004016 Emitida/ }));
+  expect(open).toHaveBeenCalledWith(8);
 });
 
 test("marks a follow-up overdue without reloading the module", async()=>{
