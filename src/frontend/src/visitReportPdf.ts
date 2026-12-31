@@ -1,5 +1,5 @@
 import type { VisitAttachment, VisitDetail } from "./api";
-import { groupPlanActions } from "./visitPlanActions";
+import { visitReportContent, isPhoto } from "./visitReportContent";
 
 const colors = {
   navy: "#07334d",
@@ -8,16 +8,6 @@ const colors = {
   muted: "#52697a",
   rule: "#d4e1ea",
 };
-const resolutionLabel: Record<string, string> = {
-  Completed: "Completada", Rescheduled: "Reprogramada", Replaced: "Reemplazada",
-  ClosedUnfulfilled: "Cerrada sin cumplir", 2: "Completada", 3: "Reprogramada",
-  4: "Reemplazada", 5: "Cerrada sin cumplir",
-};
-const chileDate = new Intl.DateTimeFormat("es-CL", {
-  dateStyle: "medium", timeStyle: "short", hourCycle: "h23", timeZone: "America/Santiago",
-});
-const stamp = (value: string) => chileDate.format(new Date(value));
-const isPhoto = (file: VisitAttachment) => /^image\/(jpeg|png)$/i.test(file.contentType);
 
 function dataUrl(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
@@ -44,7 +34,7 @@ export async function buildVisitReportPdf(
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const left = 17, right = 193, width = right - left, bottom = 275;
   const client = detail.client.tradeName || detail.client.businessName;
-  const references = new Map(detail.attachments.map((file, index) => [file.id, "E" + (index + 1)]));
+  const content = visitReportContent(detail);
   const images = new Map<number, Promise<string | undefined>>();
   doc.setProperties({ title: "Informe de visita #" + detail.id, author: "IT Solutions" });
   let y = 0;
@@ -154,7 +144,7 @@ export async function buildVisitReportPdf(
   }
 
   function attachmentCaption(file: VisitAttachment) {
-    write(reference(file.id) + " · " + file.originalName, { size: 11, bold: true, color: colors.blue });
+    write(content.reference(file.id) + " · " + file.originalName, { size: 11, bold: true, color: colors.blue });
     write([file.description, "Adjuntado por " + file.uploadedBy.displayName].filter(Boolean).join(" · "),
       { size: 9, color: colors.muted });
   }
@@ -185,55 +175,26 @@ export async function buildVisitReportPdf(
     write("No se pudo incorporar la foto.", { size: 9, color: colors.muted });
   }
 
-  function reference(id?: number | null) {
-    return id == null ? "" : references.get(id) ?? "No disponible";
-  }
-
   header();
   write("Informe de visita", { size: 25, bold: true });
   write(client, { size: 17, bold: true, color: colors.blue });
-  fields([
-    ["Fecha y horario", stamp(detail.startsAt) + " a " + stamp(detail.endsAt)],
-    ["Lugar", detail.location],
-    ["Contacto del cliente", detail.contact?.fullName],
-    ["Vendedor responsable", detail.seller.displayName],
-    ["Asistentes", detail.attendees.map(item => item.displayName).join(", ")],
-  ]);
+  fields(content.metadata);
 
   section("Resultado de la visita");
-  fields([
-    ["Resumen", detail.report?.summary],
-    ["Actividades realizadas", detail.report?.activitiesPerformed],
-    ["Necesidades detectadas", detail.report?.needs],
-    ["Acuerdos", detail.report?.agreements],
-    ["Próximos pasos", detail.report?.nextSteps],
-    ["Observaciones", detail.report?.observations],
-  ]);
+  fields(content.results);
 
   section("Resolución de tareas");
-  if (!detail.tasks.length) write("No se registraron tareas.");
-  else table(["Tarea", "Estado", "Resultado y seguimiento", "Evidencia"], [53, 30, 69, 24],
-    detail.tasks.map(task => [
-      task.title,
-      resolutionLabel[String(task.status)] || String(task.status),
-      [task.resolutionNote, task.followUpTask && ("Seguimiento: " + task.followUpTask.title +
-        (task.followUpTask.dueAt ? " · " + stamp(task.followUpTask.dueAt) : ""))].filter(Boolean).join("\n"),
-      task.evidenceNotApplicable ? "No aplica" : reference(task.evidenceId),
-    ]));
+  if (!content.tasks.length) write("No se registraron tareas.");
+  else table(content.taskHeaders, [53, 30, 69, 24], content.tasks);
 
-  for (const plan of groupPlanActions(detail.planActions).values()) {
+  for (const plan of content.plans) {
     section("Plan de acción");
     write(plan.name, { size: 11, bold: true });
-    table(["Acción", "Avance", "Resultado", "Evidencia"], [53, 30, 69, 24], plan.actions.map(action => [
-      action.title,
-      action.resultProgress == null ? "Sin resultado" : action.resultProgress === 0 ? "Pendiente" : action.resultProgress + " %",
-      action.comment ?? "",
-      reference(action.attachmentId),
-    ]));
+    table(content.planHeaders, [53, 30, 69, 24], plan.rows);
   }
 
   section("Planificación");
-  fields([["Objetivo", detail.objective], ["Actividades planificadas", detail.plannedActivities]]);
+  fields(content.planning);
 
   if (detail.attachments.length) {
     section("Evidencias y documentos");

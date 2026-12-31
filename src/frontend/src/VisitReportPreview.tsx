@@ -1,7 +1,31 @@
 import { useEffect, useState } from "react";
-import { apiErrorMessage, visitApi, type VisitDetail } from "./api";
+import { apiErrorMessage, visitApi, type VisitAttachment, type VisitDetail } from "./api";
 import { useDialogFocus } from "./useDialogFocus";
-import { chileStamp } from "./visitDateTime";
+import AttachmentPreview from "./AttachmentPreview";
+import { isPhoto, visitReportContent } from "./visitReportContent";
+
+function ReportFields({ rows }: { rows: ReturnType<typeof visitReportContent>["results"] }) {
+  return (
+    <dl className="report-fields">
+      {rows.filter(([, value]) => value?.trim()).map(([label, value]) => (
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+function ReportTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  return (
+    <div className="report-table-scroll">
+      <table>
+        <thead><tr>{headers.map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{rows.map((cells, index) => (
+          <tr key={index}>{cells.map((cell, column) => <td key={column}>{cell || "—"}</td>)}</tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
 
 export default function VisitReportPreview({ visitId, onClose }: {
   visitId: number;
@@ -11,6 +35,7 @@ export default function VisitReportPreview({ visitId, onClose }: {
   const [detail, setDetail] = useState<VisitDetail>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [photo, setPhoto] = useState<VisitAttachment>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -32,15 +57,7 @@ export default function VisitReportPreview({ visitId, onClose }: {
     };
   }, [visitId, attempt]);
 
-  const report = detail?.report;
-  const fields = report ? [
-    ["Resumen", report.summary],
-    ["Actividades realizadas", report.activitiesPerformed],
-    ["Necesidades detectadas", report.needs],
-    ["Acuerdos", report.agreements],
-    ["Próximos pasos", report.nextSteps],
-    ["Observaciones", report.observations],
-  ].filter(([, value]) => value?.trim()) : [];
+  const content = detail && visitReportContent(detail);
 
   return (
     <div className="attachment-preview-backdrop" onMouseDown={event => {
@@ -56,7 +73,7 @@ export default function VisitReportPreview({ visitId, onClose }: {
         }}>
         <header>
           <div>
-            <span>Visita #{visitId}</span>
+            <span>IT Solutions · Visita #{visitId}</span>
             <h2 id="visit-report-preview-title">Informe de visita</h2>
           </div>
           <button type="button" aria-label="Cerrar informe" onClick={onClose}>×</button>
@@ -68,20 +85,59 @@ export default function VisitReportPreview({ visitId, onClose }: {
               setError("");
               setAttempt(value => value + 1);
             }}>Reintentar</button>
-          </div> : !detail ? <p role="status">Cargando informe…</p> : (
+          </div> : !detail || !content ? <p role="status">Cargando informe…</p> : (
             <>
               <h3>{detail.client.tradeName || detail.client.businessName}</h3>
-              <p>{chileStamp(detail.startsAt)} · {detail.seller.displayName}</p>
-              {fields.length ? fields.map(([label, value]) => (
-                <section key={label}>
-                  <h4>{label}</h4>
-                  <p>{value}</p>
+              <ReportFields rows={content.metadata} />
+              <section>
+                <h4>Resultado de la visita</h4>
+                <ReportFields rows={content.results} />
+              </section>
+              <section>
+                <h4>Resolución de tareas</h4>
+                {content.tasks.length
+                  ? <ReportTable headers={content.taskHeaders} rows={content.tasks} />
+                  : <p>No se registraron tareas.</p>}
+              </section>
+              {content.plans.map(plan => (
+                <section key={plan.name}>
+                  <h4>Plan de acción</h4>
+                  <p>{plan.name}</p>
+                  <ReportTable headers={content.planHeaders} rows={plan.rows} />
                 </section>
-              )) : <p>No hay contenido de informe registrado para esta visita.</p>}
+              ))}
+              <section>
+                <h4>Planificación</h4>
+                <ReportFields rows={content.planning} />
+              </section>
+              {!!detail.attachments.length && (
+                <section>
+                  <h4>Evidencias y documentos</h4>
+                  <ul className="report-evidence">
+                    {detail.attachments.map(file => (
+                      <li key={file.id}>
+                        <strong>{content.reference(file.id)} · {file.originalName}</strong>
+                        <p>{[file.description, "Adjuntado por " + file.uploadedBy.displayName].filter(Boolean).join(" · ")}</p>
+                        {isPhoto(file) && (
+                          <button type="button" className="secondary" onClick={() => setPhoto(file)}>Ver foto</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </>
           )}
         </div>
       </section>
+      {photo && (
+        <AttachmentPreview
+          name={photo.originalName}
+          contentType={photo.contentType}
+          load={() => visitApi.downloadAttachment(visitId, photo.id)}
+          onClose={() => setPhoto(undefined)}
+        />
+      )}
     </div>
   );
 }
