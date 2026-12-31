@@ -3133,7 +3133,7 @@ legend {
   z-index: 80;
 }
 .opportunity-detail-modal {
-  width: min(850px, calc(100vw - 32px));
+  width: min(1120px, calc(100vw - 32px));
   max-height: min(850px, calc(100vh - 32px));
   overflow: auto;
   padding: 0;

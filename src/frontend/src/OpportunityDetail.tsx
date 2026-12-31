@@ -384,6 +384,53 @@ export default function OpportunityDetail({
               </div>
             </section>
           ) : null}
+          <div className="opportunity-detail-body">
+            <section>
+              <h3>Necesidad comercial</h3>
+              <p>{item.description}</p>
+              {item.needs && item.needs.trim() !== item.description.trim() && (
+                <>
+                  <h4>Necesidades registradas en la visita</h4>
+                  <p>{item.needs}</p>
+                </>
+              )}
+            </section>
+            <aside>
+              <h3>Origen</h3>
+              <p>Visita #{item.visitId}</p>
+              {!!item.planActions?.length&&<div className="opportunity-links">
+                <strong>Acciones de origen</strong>
+                {selection&&!readOnly?<>
+                  {item.planActions.map(a=><label key={a.assignmentId}>
+                    <input type="checkbox" checked={selection.ids.includes(a.assignmentId)} disabled={!!busy}
+                      onChange={e=>selectActions({...selection,ids:e.target.checked
+                        ?[...selection.ids,a.assignmentId]:selection.ids.filter(id=>id!==a.assignmentId)})}/>
+                    <span>{a.planName} · {a.initiative} · {a.title}</span>
+                  </label>)}
+                  {!selection.ids.length&&<p>Al guardar, la oportunidad quedará sin acciones vinculadas.</p>}
+                  <button type="button" disabled={!!busy} onClick={saveLinks}>Guardar vínculos</button>
+                  <button type="button" disabled={!!busy} onClick={()=>selectActions(null)}>Cancelar edición</button>
+                </>:<>
+                  {item.planActions.filter(a=>a.linked).map(a=><p key={a.assignmentId}>{a.planName} · {a.initiative} · {a.title}</p>)}
+                  {!item.planActions.some(a=>a.linked)&&<p>Sin acciones vinculadas</p>}
+                  {!readOnly&&<button type="button" disabled={!!busy}
+                    onClick={()=>selectActions({version:item.version,ids:item.planActions!.filter(a=>a.linked).map(a=>a.assignmentId)})}>
+                    Editar vínculos</button>}
+                </>}
+              </div>}
+              <span>Vendedor: {item.sellerName}</span>
+              <span>Registrada el {date.format(new Date(item.createdAt))}</span>
+              <button
+                type="button"
+                disabled={busy === "report"}
+                onClick={downloadReport}
+              >
+                {busy === "report"
+                  ? "Generando…"
+                  : "Descargar informe de visita"}
+              </button>
+            </aside>
+          </div>
           <section
             className={`quote-request-panel${item.quoteStatus === "requires_information" ? " requires-information" : ""}`}
           >
@@ -501,12 +548,6 @@ export default function OpportunityDetail({
                   ))}
                 </ul>
               </details>
-            )}
-            {!state && !readOnly && stage !== 4 && stage !== 6 && (
-              <p className="quote-request-hint">
-                Si el cliente solicitó una cotización, revisa la etapa y guarda
-                el seguimiento. Luego podrás preparar la solicitud.
-              </p>
             )}
             {quoteOpen && !state && !readOnly && stage === 4 && (
               <div className="quote-request-form">
@@ -669,53 +710,6 @@ export default function OpportunityDetail({
               </div>
             )}
           </section>
-          <div className="opportunity-detail-body">
-            <section>
-              <h3>Necesidad comercial</h3>
-              <p>{item.description}</p>
-              {item.needs && item.needs.trim() !== item.description.trim() && (
-                <>
-                  <h4>Necesidades registradas en la visita</h4>
-                  <p>{item.needs}</p>
-                </>
-              )}
-            </section>
-            <aside>
-              <h3>Origen</h3>
-              <p>Visita #{item.visitId}</p>
-              {!!item.planActions?.length&&<div className="opportunity-links">
-                <strong>Acciones de origen</strong>
-                {selection&&!readOnly?<>
-                  {item.planActions.map(a=><label key={a.assignmentId}>
-                    <input type="checkbox" checked={selection.ids.includes(a.assignmentId)} disabled={!!busy}
-                      onChange={e=>selectActions({...selection,ids:e.target.checked
-                        ?[...selection.ids,a.assignmentId]:selection.ids.filter(id=>id!==a.assignmentId)})}/>
-                    <span>{a.planName} · {a.initiative} · {a.title}</span>
-                  </label>)}
-                  {!selection.ids.length&&<p>Al guardar, la oportunidad quedará sin acciones vinculadas.</p>}
-                  <button type="button" disabled={!!busy} onClick={saveLinks}>Guardar vínculos</button>
-                  <button type="button" disabled={!!busy} onClick={()=>selectActions(null)}>Cancelar edición</button>
-                </>:<>
-                  {item.planActions.filter(a=>a.linked).map(a=><p key={a.assignmentId}>{a.planName} · {a.initiative} · {a.title}</p>)}
-                  {!item.planActions.some(a=>a.linked)&&<p>Sin acciones vinculadas</p>}
-                  {!readOnly&&<button type="button" disabled={!!busy}
-                    onClick={()=>selectActions({version:item.version,ids:item.planActions!.filter(a=>a.linked).map(a=>a.assignmentId)})}>
-                    Editar vínculos</button>}
-                </>}
-              </div>}
-              <span>Vendedor: {item.sellerName}</span>
-              <span>Registrada el {date.format(new Date(item.createdAt))}</span>
-              <button
-                type="button"
-                disabled={busy === "report"}
-                onClick={downloadReport}
-              >
-                {busy === "report"
-                  ? "Generando…"
-                  : "Descargar informe de visita"}
-              </button>
-            </aside>
-          </div>
           {!!item.stageHistory?.length && (
             <details className="opportunity-history">
               <summary>
@@ -753,15 +747,11 @@ export default function OpportunityDetail({
               </ol>
             </details>
           )}
-          <section className="opportunity-evidence">
-            <div>
-              <h3>Evidencias vinculadas</h3>
-              <span>
-                {item.attachments.length} archivo
-                {item.attachments.length === 1 ? "" : "s"} seleccionado
-                {item.attachments.length === 1 ? "" : "s"} para esta oportunidad
-              </span>
-            </div>
+          <details className="opportunity-evidence">
+            <summary>
+              <span>Evidencias vinculadas</span>
+              <small>{item.attachments.length} {item.attachments.length === 1 ? "archivo" : "archivos"}</small>
+            </summary>
             {item.attachments.length ? (
               <ul>
                 {item.attachments.map((file) => (
@@ -796,7 +786,7 @@ export default function OpportunityDetail({
                 Esta oportunidad no tiene evidencias vinculadas.
               </p>
             )}
-          </section>
+          </details>
         </>
       )}
       {preview && item && (
