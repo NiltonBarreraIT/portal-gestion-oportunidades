@@ -53,11 +53,13 @@ const saveBlob = (blob: Blob, name: string) => {
 
 export default function OpportunityDetail({
   opportunityId,
+  prepareQuoteOnOpen = false,
   onBack,
   onUpdated,
   readOnly = false,
 }: {
   opportunityId: number;
+  prepareQuoteOnOpen?: boolean;
   onBack: () => void;
   readOnly?: boolean;
   onUpdated?: (opportunity: Opportunity) => void;
@@ -74,7 +76,7 @@ export default function OpportunityDetail({
     [checking, setChecking] = useState(false),
     [syncError, setSyncError] = useState(false),
     [editing, setEditing] = useState<"tracking" | "quote" | null>(null),
-    [quoteOpen, setQuoteOpen] = useState(false),
+    [quoteOpen, setQuoteOpen] = useState(prepareQuoteOnOpen && !readOnly),
     [quoteStep, setQuoteStep] = useState(0),
     [quoteReview, setQuoteReview] = useState(false),
     [quoteForm, setQuoteForm] = useState({
@@ -97,6 +99,7 @@ export default function OpportunityDetail({
       .then((value) => {
         if (active) {
           setItem(value);
+          if (quoteState(value) || stageNumber(value.stage) !== 4) setQuoteOpen(false);
           setQuoteForm({
             quoteType: "Comercial",
             dueDate: "",
@@ -156,7 +159,7 @@ export default function OpportunityDetail({
         ?.closest(".visit-detail-scroll,.opportunity-detail-modal")
         ?.scrollTo?.(0, 0);
     }
-  }, [quoteOpen, quoteStep, quoteReview]);
+  }, [loading, quoteOpen, quoteStep, quoteReview]);
   useEffect(() => {
     if (error) errorBox.current?.focus();
   }, [error]);

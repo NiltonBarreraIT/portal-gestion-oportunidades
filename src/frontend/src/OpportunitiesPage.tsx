@@ -45,7 +45,7 @@ function Card({
   onEdit?: (item: Opportunity) => void;
   item: Opportunity;
   onReport?: (visitId: number) => void;
-  onOpen?: (id: number) => void;
+  onOpen?: (id: number, prepareQuote?: boolean) => void;
   now: number;
 }) {
   const deadline = followUpTime(item);
@@ -82,11 +82,13 @@ function Card({
       )}
     </>
   );
+  const readyToQuote = stageNumber(item.stage) === 4;
   const edit = onEdit && (
     <button className="pipeline-report" type="button" onClick={event => {
       event.stopPropagation();
-      onEdit(item);
-    }}>Actualizar seguimiento</button>
+      if (readyToQuote) onOpen?.(item.id, true);
+      else onEdit(item);
+    }}>{readyToQuote ? "Preparar solicitud" : "Actualizar seguimiento"}</button>
   );
   if (compact) {
     return (
@@ -144,7 +146,7 @@ export default function OpportunitiesPage({
 }: {
   readOnly?: boolean;
   onReport?: (visitId: number) => void;
-  onOpen?: (id: number) => void;
+  onOpen?: (id: number, prepareQuote?: boolean) => void;
 }) {
   const [items, setItems] = useState<Opportunity[]>([]),
     [loading, setLoading] = useState(true),

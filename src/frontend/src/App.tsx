@@ -85,11 +85,12 @@ type Navigation = {
   focusReport?: boolean;
   startClosure?:boolean;
   opportunityId?: number;
+  prepareOpportunityQuote?: boolean;
 };
 
 function Workspace() {
   const [
-    { role, active, editor, review, detailId, opportunityId, taskId, startClosure, focusReport },
+    { role, active, editor, review, detailId, opportunityId, taskId, startClosure, focusReport, prepareOpportunityQuote },
     setNavigation,
   ] = useState<Navigation>({
     role: entraConfigured ? null : "Seller",
@@ -387,8 +388,8 @@ function Workspace() {
             onReport={detailId => setNavigation(current => ({
               ...current, detailId, focusReport: true, startClosure: false, taskId: undefined,
             }))}
-            onOpen={(id) =>
-              setNavigation((current) => ({ ...current, opportunityId: id }))
+            onOpen={(id, prepareOpportunityQuote) =>
+              setNavigation((current) => ({ ...current, opportunityId: id, prepareOpportunityQuote }))
             }
           />
         ) : (
@@ -494,23 +495,26 @@ function Workspace() {
             setNavigation((current) => ({
               ...current,
               opportunityId: undefined,
+              prepareOpportunityQuote: undefined,
             }))
           }
         >
           <section
             ref={opportunityDialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Oportunidad"
-            onKeyDown={event=>{if(event.key==="Escape"&&!event.defaultPrevented)setNavigation(current=>({...current,opportunityId:undefined}))}}
+            onKeyDown={event=>{if(event.key==="Escape"&&!event.defaultPrevented)setNavigation(current=>({...current,opportunityId:undefined,prepareOpportunityQuote:undefined}))}}
             className="modal opportunity-detail-modal"
             onMouseDown={(e) => e.stopPropagation()}
           >
             <OpportunityDetail
               readOnly={role === "Board"}
               opportunityId={opportunityId}
+              prepareQuoteOnOpen={prepareOpportunityQuote}
               onUpdated={() => setOpportunityVersion((version) => version + 1)}
               onBack={() =>
                 setNavigation((current) => ({
                   ...current,
                   opportunityId: undefined,
+              prepareOpportunityQuote: undefined,
                 }))
               }
             />

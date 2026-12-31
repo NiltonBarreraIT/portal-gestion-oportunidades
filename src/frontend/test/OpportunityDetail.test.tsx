@@ -133,8 +133,8 @@ test("uses the Cotizaciones fields and submits the prefilled opportunity", async
   vi.spyOn(opportunityApi,"get").mockResolvedValue(opportunity);
   const submit=vi.spyOn(opportunityApi,"requestQuote").mockResolvedValue({internalId:null,number:null,status:"pending",receivedAt:null,correlationId:"corr-9",replayed:false});
   const user=userEvent.setup();
-  render(<OpportunityDetail opportunityId={9} onBack={vi.fn()}/>);
-  await user.click(await screen.findByRole("button",{name:"Preparar solicitud"}));
+  render(<OpportunityDetail opportunityId={9} prepareQuoteOnOpen onBack={vi.fn()}/>);
+  await screen.findByRole("heading", {name:"Nueva solicitud de cotización"});
   expect(screen.getByLabelText("Vendedor")).toHaveValue("Nilton Barrera");
   expect(screen.getByLabelText("Cliente")).toHaveValue("AMSA Puerto Michilla");
   await user.click(screen.getByRole("button", {name:"Continuar"}));
