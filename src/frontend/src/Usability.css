@@ -138,6 +138,15 @@ body:has([aria-modal="true"]) {
     min-height: 0;
     gap: 12px;
   }
+  .app-shell main > .clients-page {
+    flex: 1 0 auto;
+  }
+  .app-shell main .client-layout {
+    flex: 1;
+    gap: 14px;
+    grid-template-rows: minmax(min-content, 1fr);
+  }
+  .app-shell main .client-list { contain: size; }
   .app-shell main > .commercial-plans {
     flex: 1;
     min-height: 0;
@@ -155,11 +164,11 @@ body:has([aria-modal="true"]) {
     flex: 1;
     gap: 14px;
   }
-  .app-shell main :is(.client-layout, .approval-layout, .home-columns, .pipeline-board) {
+  .app-shell main :is(.approval-layout, .home-columns, .pipeline-board) {
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
-  .app-shell main :is(.client-list, .client-detail, .approval-list, .approval-review, .home-columns > *, .task-groups) {
+  .app-shell main :is(.client-list, .approval-list, .approval-review, .home-columns > *, .task-groups) {
     min-height: 0;
     overflow: auto;
   }
