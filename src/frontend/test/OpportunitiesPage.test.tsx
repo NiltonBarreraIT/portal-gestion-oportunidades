@@ -75,7 +75,9 @@ test("opens the selected opportunity", async () => {
   expect(report).toHaveBeenCalledWith(4);
   expect(open).not.toHaveBeenCalled();
   expect(screen.getByText("Visita #4")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Necesidad" })).toBeVisible();
   expect(screen.getByText("Cambio de impulsión")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Próxima acción" })).toBeVisible();
   await userEvent.click(
     await screen.findByRole("button", { name: "Modernización de bombeo" }),
   );

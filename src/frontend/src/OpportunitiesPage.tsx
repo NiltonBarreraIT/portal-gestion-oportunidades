@@ -66,14 +66,18 @@ function Card({
       <p>Contacto cliente: {item.contactName || "Sin contacto específico"}</p>
       {!transferred && stageNumber(item.stage) < 5 && (
         <>
-          <p>Visita #{item.visitId}{item.visitStartsAt && " · " + new Date(item.visitStartsAt).toLocaleDateString("es-CL", {
-            timeZone: "America/Santiago", day: "numeric", month: "short", year: "numeric",
-          })}</p>
-          {onReport && <button className="pipeline-report" type="button" onClick={event => {
-            event.stopPropagation();
-            onReport(item.visitId);
-          }}>Ver informe</button>}
+          <div className="pipeline-visit">
+            <p>Visita #{item.visitId}{item.visitStartsAt && " · " + new Date(item.visitStartsAt).toLocaleDateString("es-CL", {
+              timeZone: "America/Santiago", day: "numeric", month: "short", year: "numeric",
+            })}</p>
+            {onReport && <button className="pipeline-report" type="button" onClick={event => {
+              event.stopPropagation();
+              onReport(item.visitId);
+            }}>Ver informe</button>}
+          </div>
+          <h4>Necesidad</h4>
           <p className="pipeline-need">{item.needs?.trim() || item.description?.trim() || "Necesidad sin registrar"}</p>
+          <h4>Próxima acción</h4>
         </>
       )}
       <strong>

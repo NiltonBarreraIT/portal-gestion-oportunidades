@@ -3432,8 +3432,19 @@ legend {
   color: #63786f;
 }
 
+.pipeline-card .pipeline-visit {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.pipeline-card h4 {
+  margin: 2px 0 -4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
 .pipeline-card .pipeline-report {
-  justify-self: start;
+  white-space: nowrap;
   font-size: 13px;
   color: #006b91;
   text-decoration: underline;
