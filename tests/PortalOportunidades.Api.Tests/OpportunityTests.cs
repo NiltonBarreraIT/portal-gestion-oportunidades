@@ -121,6 +121,31 @@ public sealed class OpportunityTests
         Assert.Equal(HttpStatusCode.OK,repeated.StatusCode);
         var result = await repeated.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
         Assert.True(result.GetProperty("replayed").GetBoolean());
+        var reviewPath = $"/api/oportunidades/{updated.Id}/revisar-envio";
+        async Task MarkRejected()
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var outbox = await db.IntegrationOutbox.Include(x => x.Opportunity).SingleAsync();
+            outbox.Status = IntegrationDeliveryStatus.PermanentError;
+            outbox.LastErrorCode = "idempotency_conflict";
+            outbox.Opportunity!.QuoteStatus = "validation_error";
+            await db.SaveChangesAsync();
+        }
+
+        await MarkRejected();
+        var review = await seller.PostAsync(reviewPath, null);
+        var draft = await review.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Repuesto urgente", draft.GetProperty("draft").GetProperty("description").GetString());
+        var corrected = await seller.PostAsJsonAsync(path, new { quote.quoteType, description = "Repuesto corregido",
+            quote.contactName, quote.contactPosition, quote.contactEmail, version = updated.Version + 1 });
+        Assert.Equal(HttpStatusCode.Accepted, corrected.StatusCode);
+
+        await MarkRejected();
+        remote.Found = true;
+        var recovery = await seller.PostAsync(reviewPath, null);
+        Assert.True((await recovery.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("recovered").GetBoolean());
+
         using var check = factory.Services.CreateScope();
         Assert.Equal(1,await check.ServiceProvider.GetRequiredService<AppDbContext>()
             .IntegrationOutbox.CountAsync(x=>x.OpportunityId==updated.Id));
@@ -175,10 +200,22 @@ public sealed class OpportunityTests
     {
         public HttpStatusCode Status { get; set; } = HttpStatusCode.ServiceUnavailable;
         public bool Assigned { get; set; }
+        public bool Found { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.Equal("/api/integration/v1/snapshot", request.RequestUri!.AbsolutePath);
+            if (request.RequestUri!.AbsolutePath == "/api/integration/v1/quote-requests/by-key")
+            {
+                Assert.Contains("key=opportunity-", request.RequestUri.Query);
+                return Task.FromResult(Found
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new {
+                        contractVersion = "1.0", internalId = 44, number = "ITS-SOL-004016",
+                        status = "received", receivedAt = DateTimeOffset.UtcNow.ToString("O"),
+                        correlationId = "corr-1", replayed = true }) }
+                    : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = JsonContent.Create(new {
+                        code = "quote_request_not_found" }) });
+            }
+            Assert.Equal("/api/integration/v1/snapshot", request.RequestUri.AbsolutePath);
             return Task.FromResult(new HttpResponseMessage(Status)
             {
                 Content = JsonContent.Create(new MasterSnapshot("1.0", DateTimeOffset.UtcNow,

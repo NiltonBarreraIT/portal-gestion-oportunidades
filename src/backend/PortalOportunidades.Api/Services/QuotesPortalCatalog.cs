@@ -88,6 +88,24 @@ public sealed class QuotesPortalCatalog(HttpClient http, IOptions<QuotesPortalOp
         message.Content=JsonContent.Create(payload);
         using var response=await http.SendAsync(message,cancellationToken);
         await CheckDeliveryResponseAsync(response, cancellationToken);
+        return await ReadQuoteResponseAsync(response, cancellationToken);
+    }
+
+    public async Task<QuotePortalResponse?> FindQuoteRequestAsync(string key, CancellationToken cancellationToken)
+    {
+        if (!IsConfigured) throw new InvalidOperationException("Quotes portal integration is not configured.");
+        using var message = Request(HttpMethod.Get, "v1/quote-requests/by-key?key=" + Uri.EscapeDataString(key));
+        using var response = await http.SendAsync(message, cancellationToken);
+        try { await CheckDeliveryResponseAsync(response, cancellationToken); }
+        catch (QuotePortalRequestException error) when (error.StatusCode == 404 && error.Code == "quote_request_not_found")
+        {
+            return null;
+        }
+        return await ReadQuoteResponseAsync(response, cancellationToken);
+    }
+
+    private static async Task<QuotePortalResponse> ReadQuoteResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
         var received=await response.Content.ReadFromJsonAsync<QuotePortalWireResponse>(cancellationToken)
             ?? throw new System.Text.Json.JsonException("Empty quote request response.");
         if(!DateTimeOffset.TryParse(received.ReceivedAt,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out var receivedAt))

@@ -33,7 +33,10 @@ public sealed class IntegrationOutboxProcessor(AppDbContext db,QuotesPortalCatal
                 await db.SaveChangesAsync(cancellationToken);
             }
             hasContactReference = payload.Contact.Id.HasValue;
-            var response=await quotes.CreateQuoteRequestAsync(payload,item.IdempotencyKey,item.CorrelationId,cancellationToken);
+            var linked = item.Opportunity;
+            var response = linked is { QuoteRequestId: long quoteId, QuoteNumber: string number, QuoteRequestedAt: DateTimeOffset receivedAt }
+                ? new QuotePortalResponse("1.0", quoteId, number, "received", receivedAt, item.CorrelationId, true)
+                : await quotes.CreateQuoteRequestAsync(payload,item.IdempotencyKey,item.CorrelationId,cancellationToken);
             hasContactReference = false;
             foreach(var file in await files.BuildAsync(item.OpportunityId,cancellationToken))await quotes.UploadQuoteAttachmentAsync(response.InternalId,file,cancellationToken);
             item.Status=IntegrationDeliveryStatus.Received;item.LastError=null;item.LastErrorCode="attachments_transferred";item.UpdatedAt=DateTimeOffset.UtcNow;

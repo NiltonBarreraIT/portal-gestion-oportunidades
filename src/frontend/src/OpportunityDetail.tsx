@@ -80,6 +80,8 @@ export default function OpportunityDetail({
     [quoteOpen, setQuoteOpen] = useState(prepareQuoteOnOpen && !readOnly),
     [quoteStep, setQuoteStep] = useState(0),
     [quoteReview, setQuoteReview] = useState(false),
+    [correctingQuote, setCorrectingQuote] = useState(false),
+    [reviewReason, setReviewReason] = useState(""),
     [quoteError, setQuoteError] = useState<{ message: string; retry: boolean }>(),
     [quoteForm, setQuoteForm] = useState({
       quoteType: "Comercial",
@@ -211,7 +213,7 @@ export default function OpportunityDetail({
       !item ||
       readOnly ||
       busy ||
-      quoteState(item) ||
+      (quoteState(item) && !correctingQuote) ||
       stageNumber(item.stage) !== 4
     )
       return;
@@ -237,6 +239,7 @@ export default function OpportunityDetail({
       setItem(updated);
       onUpdated?.(updated);
       setQuoteOpen(false);
+      setCorrectingQuote(false);
     } catch (e) {
       const retry = e instanceof ApiError && e.status === 503;
       const fields = e instanceof ApiError ? Object.values(e.errors ?? {}).flat() : [];
@@ -247,6 +250,30 @@ export default function OpportunityDetail({
   };
   const state = item ? quoteState(item) : "";
   const stage = item ? stageNumber(item.stage) : -1;
+  const reviewQuote = async () => {
+    if (!item || busy || readOnly) return;
+    setBusy("review-quote");
+    setError("");
+    try {
+      const result = await opportunityApi.reviewQuote(item.id);
+      if (result.draft) {
+        setQuoteForm({ ...result.draft, dueDate: result.draft.dueDate || "", contactPhone: result.draft.contactPhone || "" });
+        setReviewReason(result.reason || "");
+        setCorrectingQuote(true);
+        startQuote();
+      } else if (result.recovered) {
+        const updated = await opportunityApi.get(item.id);
+        setItem(updated);
+        onUpdated?.(updated);
+      }
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.status === 503
+        ? "No se pudo verificar el envío en Cotizaciones. Vuelve a pulsar Revisar envío."
+        : apiErrorMessage(failure));
+    } finally {
+      setBusy("");
+    }
+  };
   const refreshQuote = async () => {
     if (!item || checking) return;
     setChecking(true);
@@ -510,6 +537,11 @@ export default function OpportunityDetail({
                   Abrir en Cotizaciones
                 </a>
               )}
+              {state === "validation_error" && !readOnly && (
+                <button type="button" disabled={!!busy} onClick={reviewQuote}>
+                  {busy === "review-quote" ? "Revisando…" : "Revisar envío"}
+                </button>
+              )}
               {state && (
                 <button
                   type="button"
@@ -576,7 +608,7 @@ export default function OpportunityDetail({
                 </ul>
               </details>
             )}
-            {quoteOpen && !state && !readOnly && stage === 4 && (
+            {quoteOpen && (!state || correctingQuote) && !readOnly && stage === 4 && (
               <div className="quote-request-form">
                 <header>
                   <div>
@@ -593,6 +625,7 @@ export default function OpportunityDetail({
                     <small>{item.title}</small>
                   </aside>
                 </header>
+                {correctingQuote && reviewReason && <p className="form-error">{reviewReason}</p>}
                 <ol className="quote-steps" aria-label="Pasos de la solicitud">
                   {quoteSteps.map((label, index) => (
                     <li key={label} aria-current={index === quoteStep ? "step" : undefined}

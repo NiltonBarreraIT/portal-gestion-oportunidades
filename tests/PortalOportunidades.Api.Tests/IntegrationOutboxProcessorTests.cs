@@ -86,6 +86,32 @@ public sealed class IntegrationOutboxProcessorTests
     }
 
     [Fact]
+    public async Task Recovered_folio_only_retries_attachment_transfers()
+    {
+        await using var db = Database("outbox-recovered-folio");
+        var opportunity = Opportunity();
+        opportunity.QuoteRequestId = 44;
+        opportunity.QuoteNumber = "ITS-SOL-004016";
+        opportunity.QuoteRequestedAt = DateTimeOffset.UtcNow;
+        var outbox = Outbox(opportunity);
+        db.IntegrationOutbox.Add(outbox);
+        await db.SaveChangesAsync();
+        var uploads = 0;
+        using var http = new HttpClient(new Handler(request =>
+        {
+            Assert.EndsWith("/44/attachments", request.RequestUri!.AbsolutePath);
+            uploads++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"contractVersion":"1.0","attachmentId":7,"originalName":"informe.pdf","replayed":true}""", Encoding.UTF8, "application/json")
+            };
+        }));
+        Assert.True(await Processor(db, http).ProcessNextAsync(CancellationToken.None));
+        Assert.Equal(2, uploads);
+        Assert.Equal("attachments_transferred", outbox.LastErrorCode);
+    }
+
+    [Fact]
     public async Task Temporary_failure_is_persisted_and_scheduled_for_retry()
     {
         await using var db=Database("outbox-retry");

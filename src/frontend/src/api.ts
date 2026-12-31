@@ -342,5 +342,6 @@ export const opportunityApi = {
   get:(id:number)=>request<Opportunity>(`/oportunidades/${id}`),
   createFromVisit:(visitId:number,data:OpportunityInput,key:string)=>request<Opportunity>(`/oportunidades/desde-visita/${visitId}`,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(data)}),
   updateTracking:(id:number,data:OpportunityTrackingInput)=>request<Opportunity>(`/oportunidades/${id}/seguimiento`,{method:'PATCH',body:JSON.stringify(data)}),
+  reviewQuote:(id:number)=>request<{recovered?:boolean; draft?:Omit<QuoteRequestInput,"version">; reason?:string|null}>(`/oportunidades/${id}/revisar-envio`,{method:"POST"}),
   requestQuote:(id:number,data:QuoteRequestInput)=>request<QuoteRequestResult>(`/oportunidades/${id}/solicitar-cotizacion`,{method:'POST',body:JSON.stringify(data)}),
 }

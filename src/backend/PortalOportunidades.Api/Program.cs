@@ -726,13 +726,57 @@ opportunities.MapPatch("/{id:long}/seguimiento",async(long id,UpdateOpportunityT
     try{await db.SaveChangesAsync(http.RequestAborted);return Results.Ok(ToOpportunityDto(item));}
     catch(DbUpdateConcurrencyException){return ApiProblem.Create(409,"opportunity_concurrent_update","La oportunidad cambió mientras la editabas. Actualiza la ficha e inténtalo nuevamente.");}
 }).AllowRoles(Seller,CommercialManager,Administrator);
+opportunities.MapPost("/{id:long}/revisar-envio", async (long id, HttpContext http, AppDbContext db, QuotesPortalCatalog quotes) =>
+{
+    var actor = http.Actor();
+    var outbox = await db.IntegrationOutbox.Include(entry => entry.Opportunity)
+        .SingleOrDefaultAsync(entry => entry.OpportunityId == id &&
+            (actor.Role != Seller || entry.Opportunity!.SellerId == actor.Id), http.RequestAborted);
+    if (outbox?.Opportunity is not { } item) return Results.NotFound();
+    if (outbox.Status != IntegrationDeliveryStatus.PermanentError || outbox.LastErrorCode == "contact_not_found")
+        return ApiProblem.Create(409, "quote_review_unavailable", "El envío no está disponible para corrección. Actualiza su estado.");
+
+    try
+    {
+        var remote = await quotes.FindQuoteRequestAsync(outbox.IdempotencyKey, http.RequestAborted);
+        if (remote is null)
+        {
+            if (item.QuoteRequestId.HasValue || !string.IsNullOrWhiteSpace(item.QuoteNumber))
+                return ApiProblem.Create(409, "quote_already_linked", "La oportunidad ya tiene un folio vinculado. Revisa la solicitud en Cotizaciones.");
+            var payload = JsonSerializer.Deserialize<QuotePortalRequest>(outbox.PayloadJson)
+                ?? throw new System.Text.Json.JsonException("Empty quote payload.");
+            return Results.Ok(new
+            {
+                draft = new { payload.QuoteType, payload.DueDate, payload.Description,
+                    contactName = payload.Contact.Name, contactPosition = payload.Contact.Position,
+                    contactEmail = payload.Contact.Email, contactPhone = payload.Contact.Phone },
+                reason = outbox.LastError
+            });
+        }
+
+        QueueRecoveredQuote(item, outbox, remote);
+        await db.SaveChangesAsync(http.RequestAborted);
+        return Results.Ok(new { recovered = true });
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        return ApiProblem.Create(409, "quote_review_changed", "El envío cambió mientras lo revisabas. Actualiza su estado.");
+    }
+    catch (Exception ex) when (!http.RequestAborted.IsCancellationRequested && IsQuoteLookupFailure(ex))
+    {
+        return ApiProblem.Create(503, "quote_review_unavailable", "No se pudo verificar la solicitud en Cotizaciones. Reintenta la revisión.");
+    }
+}).AllowRoles(Seller, CommercialManager, Administrator);
+
 opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuoteRequest request,HttpContext http,AppDbContext db,QuotesPortalCatalog quotes)=>{
     var actor=http.Actor();
     var item=await db.Opportunities.Include(x=>x.Client).Include(x=>x.Contact).Include(x=>x.Seller).Include(x=>x.Attachments).ThenInclude(x=>x.VisitAttachment).Include(x=>x.StageHistory).ThenInclude(x=>x.ChangedBy).SingleOrDefaultAsync(x=>x.Id==id&&(actor.Role!=Seller||x.SellerId==actor.Id),http.RequestAborted);
     if(item is null)return Results.NotFound();
-    var existing=await db.IntegrationOutbox.AsNoTracking().SingleOrDefaultAsync(x=>x.OpportunityId==item.Id,http.RequestAborted);
-    if(existing is not null)return Results.Ok(new QuoteRequestDto(item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus??"pending",item.QuoteRequestedAt,item.QuoteCorrelationId??existing.CorrelationId,true,item.QuoteLastError));
-    if(item.QuoteRequestId.HasValue || item.QuoteRequestedAt.HasValue || !string.IsNullOrWhiteSpace(item.QuoteNumber) || !string.IsNullOrWhiteSpace(item.QuoteStatus))
+    var existing=await db.IntegrationOutbox.SingleOrDefaultAsync(x=>x.OpportunityId==item.Id,http.RequestAborted);
+    var correcting = existing?.Status == IntegrationDeliveryStatus.PermanentError &&
+        existing.LastErrorCode != "contact_not_found" && item.QuoteStatus == "validation_error";
+    if(existing is not null && !correcting)return Results.Ok(new QuoteRequestDto(item.QuoteRequestId,item.QuoteNumber,item.QuoteStatus??"pending",item.QuoteRequestedAt,item.QuoteCorrelationId??existing.CorrelationId,true,item.QuoteLastError));
+    if(item.QuoteRequestId.HasValue || item.QuoteRequestedAt.HasValue || !string.IsNullOrWhiteSpace(item.QuoteNumber) || (!correcting && !string.IsNullOrWhiteSpace(item.QuoteStatus)))
         return ApiProblem.Create(409,"quote_already_linked","Esta oportunidad ya tiene una solicitud. Actualiza la ficha para consultar su estado.");
     if(item.Stage!=OpportunityStage.ReadyToQuote)return ApiProblem.Create(409,"opportunity_not_ready_to_quote","La oportunidad debe estar en la etapa Lista para cotizar.");
     var errors=ValidateQuoteRequest(item,request);
@@ -764,14 +808,68 @@ opportunities.MapPost("/{id:long}/solicitar-cotizacion",async(long id,SubmitQuot
         return ApiProblem.Create(409, "client_outside_portfolio",
             "Asigna el cliente a la cartera del vendedor en Cotizaciones antes de enviar.");
 
-    var correlationId=item.QuoteCorrelationId??Guid.NewGuid().ToString("N");
+    if (correcting && existing is not null)
+    {
+        try
+        {
+            var remote = await quotes.FindQuoteRequestAsync(existing.IdempotencyKey, http.RequestAborted);
+            if (remote is not null)
+            {
+                QueueRecoveredQuote(item, existing, remote);
+                await db.SaveChangesAsync(http.RequestAborted);
+                return Results.Ok(new QuoteRequestDto(remote.InternalId, remote.Number, item.QuoteStatus!,
+                    remote.ReceivedAt, existing.CorrelationId, true));
+            }
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ApiProblem.Create(409, "quote_review_changed", "El envío cambió mientras lo revisabas. Actualiza su estado.");
+        }
+        catch (Exception ex) when (!http.RequestAborted.IsCancellationRequested && IsQuoteLookupFailure(ex))
+        {
+            return ApiProblem.Create(503, "quote_review_unavailable", "No se pudo verificar la solicitud en Cotizaciones. Reintenta la validación.");
+        }
+    }
+
+    var correlationId=existing?.CorrelationId??item.QuoteCorrelationId??Guid.NewGuid().ToString("N");
     var payload=new QuotePortalRequest("1.0",item.Id,item.Client.ExternalId.Value,request.QuoteType.Trim(),request.DueDate,sellerEmail,request.Description.Trim(),new QuotePortalContact(null,request.ContactName.Trim(),request.ContactPosition.Trim(),request.ContactEmail.Trim(),request.ContactPhone?.Trim()));
     item.QuoteStatus="pending";item.QuoteCorrelationId=correlationId;item.QuoteLastError=null;item.UpdatedAt=DateTimeOffset.UtcNow;item.Version++;
-    db.IntegrationOutbox.Add(new IntegrationOutbox { OpportunityId=item.Id,PayloadJson=JsonSerializer.Serialize(payload),IdempotencyKey=$"opportunity-{item.Id}-v1",CorrelationId=correlationId,NextAttemptAt=DateTimeOffset.UtcNow });
+    if (existing is null)
+        db.IntegrationOutbox.Add(new IntegrationOutbox { OpportunityId=item.Id,PayloadJson=JsonSerializer.Serialize(payload),IdempotencyKey=$"opportunity-{item.Id}-v1",CorrelationId=correlationId,NextAttemptAt=DateTimeOffset.UtcNow });
+    else
+    {
+        existing.PayloadJson = JsonSerializer.Serialize(payload);
+        ResetQuoteDelivery(existing);
+    }
     db.AuditLogs.Add(new AuditLog { ActorId=actor.Id.ToString(),ActorName=actor.DisplayName,Action="opportunity.quote_queued",EntityType="Opportunity",EntityId=item.Id.ToString(),VisitId=item.VisitId,Details="Solicitud guardada y pendiente de envío a Cotizaciones.",CreatedAt=DateTimeOffset.UtcNow });
     try{await db.SaveChangesAsync(http.RequestAborted);return Results.Accepted($"/api/oportunidades/{item.Id}",new QuoteRequestDto(null,null,"pending",null,correlationId,false));}
     catch(DbUpdateConcurrencyException){return ApiProblem.Create(409,"opportunity_concurrent_update","La oportunidad cambió mientras preparabas la solicitud. Actualiza e inténtalo nuevamente.");}
 }).AllowRoles(Seller,CommercialManager,Administrator);
+
+static bool IsQuoteLookupFailure(Exception error) =>
+    error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
+        or InvalidOperationException or QuotePortalRequestException;
+
+static void ResetQuoteDelivery(IntegrationOutbox outbox)
+{
+    outbox.Status = IntegrationDeliveryStatus.Pending;
+    outbox.LastError = null;
+    outbox.LastErrorCode = null;
+    outbox.UpdatedAt = outbox.NextAttemptAt = DateTimeOffset.UtcNow;
+}
+
+static void QueueRecoveredQuote(Opportunity item, IntegrationOutbox outbox, QuotePortalResponse remote)
+{
+    item.QuoteRequestId = remote.InternalId;
+    item.QuoteNumber = remote.Number;
+    item.QuoteRequestedAt = remote.ReceivedAt;
+    item.QuoteCorrelationId = remote.CorrelationId;
+    item.QuoteStatus = "pending";
+    item.QuoteLastError = null;
+    item.UpdatedAt = DateTimeOffset.UtcNow;
+    item.Version++;
+    ResetQuoteDelivery(outbox);
+}
 
 static IQueryable<Notification> RecipientNotifications(AppDbContext db, CurrentActor actor)
 {
