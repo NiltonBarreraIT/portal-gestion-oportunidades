@@ -70,6 +70,7 @@
     .opportunity-history,
     .opportunity-evidence
   ),
+.opportunity-detail.preparing-quote .opportunity-detail-head,
 .opportunity-detail.preparing-quote .quote-request-summary {
   display: none;
 }
@@ -115,3 +116,27 @@
 .opportunity-links legend{font-weight:600}
 .opportunity-links label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;gap:10px;padding:8px 0}
 .opportunity-links label input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none}
+
+.opportunity-detail-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: start;
+  min-width: 0;
+  margin: -26px -26px 0;
+  padding: 12px 26px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.opportunity-detail-sticky .opportunity-detail-nav {
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+.opportunity-detail-sticky .opportunity-detail-head { gap: 12px; }
+.opportunity-detail-sticky h2 { margin: 4px 0; font-size: 22px; overflow-wrap: anywhere; }
+.opportunity-detail-sticky dl div { padding: 6px 8px; }
+.opportunity-detail-sticky dl dd { margin-top: 2px; }
+.opportunity-detail > .opportunity-tracking { margin: 0; }
+@media (max-width: 720px) {
+  .opportunity-detail-sticky { margin: -18px -18px 0; padding: 10px 18px; }
+}

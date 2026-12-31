@@ -130,6 +130,14 @@ test("ordena cada etapa por seguimiento y deja al final las oportunidades sin fe
   expect(screen.getByText("Otra etapa")).toBeVisible();
   await userEvent.click(filter);
   expect(screen.getByText("Pronto")).toBeVisible();
+  const card = screen.getByRole("heading", {name: "Pronto"}).closest("article")!;
+  await userEvent.click(card.querySelector<HTMLButtonElement>(".pipeline-card > .pipeline-report")!);
+  const stage = screen.getByRole("combobox", {name: "Etapa"});
+  await userEvent.selectOptions(stage, "4");
+  expect(screen.getByRole("textbox", {name: "Próxima acción"})).toHaveValue("Preparar solicitud de cotización");
+  await userEvent.selectOptions(stage, "6");
+  expect(screen.getByRole("textbox", {name: "Motivo"})).toBeRequired();
+  expect(screen.queryByRole("textbox", {name: "Próxima acción"})).toBeNull();
 });
 
 test("marks a follow-up overdue without reloading the module", async()=>{

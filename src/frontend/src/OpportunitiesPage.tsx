@@ -244,7 +244,7 @@ export default function OpportunitiesPage({
           })}
         </div>
       )}
-      {editing && <OpportunityFollowUpForm item={editing} onCancel={() => setEditing(undefined)}
+      {editing && <OpportunityFollowUpForm editStage item={editing} onCancel={() => setEditing(undefined)}
         onSaved={saved => {
           setItems(current => current.map(item => item.id === saved.id
             ? { ...item, ...saved, visitStartsAt: saved.visitStartsAt ?? item.visitStartsAt }

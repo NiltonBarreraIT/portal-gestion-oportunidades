@@ -1,10 +1,7 @@
-import { DateTime24 } from "./Time24";
+import OpportunityFollowUpForm from "./OpportunityFollowUpForm";
 import { chileStamp } from "./visitDateTime";
 import {
-  chileInput,
-  followUpUtc,
   stageNumber,
-  stageOptions,
   opportunityStageLabel,
   quoteState,
   quoteLabel,
@@ -40,8 +37,6 @@ const date = new Intl.DateTimeFormat("es-CL", {
   month: "long",
   year: "numeric",
 });
-const localDateTime = chileInput;
-const inheritedNextAction = "Definir próximo paso comercial";
 
 const saveBlob = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob),
@@ -76,7 +71,7 @@ export default function OpportunityDetail({
     [now] = useState(() => Date.now()),
     [checking, setChecking] = useState(false),
     [syncError, setSyncError] = useState(false),
-    [editing, setEditing] = useState(false),
+    [editing, setEditing] = useState<"tracking" | "quote" | null>(null),
     [quoteOpen, setQuoteOpen] = useState(false),
     [quoteForm, setQuoteForm] = useState({
       quoteType: "Comercial",
@@ -86,12 +81,6 @@ export default function OpportunityDetail({
       contactPosition: "",
       contactEmail: "",
       contactPhone: "",
-    }),
-    [tracking, setTracking] = useState({
-      stage: 0,
-      nextAction: "",
-      followUpAt: "",
-      reason: "",
     }),
     [preview, setPreview] = useState<Opportunity["attachments"][number] | null>(
       null,
@@ -103,12 +92,6 @@ export default function OpportunityDetail({
       .then((value) => {
         if (active) {
           setItem(value);
-          setTracking({
-            stage: stageNumber(value.stage),
-            nextAction: value.nextAction,
-            followUpAt: localDateTime(value.followUpAt),
-            reason: value.outcomeReason || "",
-          });
           setQuoteForm({
             quoteType: "Comercial",
             dueDate: "",
@@ -196,42 +179,6 @@ export default function OpportunityDetail({
         ),
         `informe-visita-${item.visitId}.pdf`,
       );
-    } catch (e) {
-      setError(apiErrorMessage(e));
-    } finally {
-      setBusy("");
-    }
-  };
-  const saveTracking = async () => {
-    if (!item || readOnly || busy || quoteState(item)) return;
-    const followUpAt = followUpUtc(tracking.followUpAt);
-    if (
-      tracking.stage !== 6 &&
-      (!followUpAt || Date.parse(followUpAt) <= Date.now())
-    ) {
-      setError("Elige una fecha de seguimiento futura en hora de Santiago.");
-      return;
-    }
-    setBusy("tracking");
-    setError("");
-    try {
-      const requiresReason = tracking.stage === 5 || tracking.stage === 6;
-      const saved = await opportunityApi.updateTracking(item.id, {
-        stage: tracking.stage,
-        nextAction: tracking.nextAction.trim(),
-        followUpAt: tracking.stage === 6 ? null : followUpAt,
-        reason: requiresReason ? tracking.reason.trim() || null : null,
-        version: item.version,
-      });
-      setItem({...saved,planActions:item.planActions});
-      setTracking({
-        stage: stageNumber(saved.stage),
-        nextAction: saved.nextAction,
-        followUpAt: localDateTime(saved.followUpAt),
-        reason: saved.outcomeReason || "",
-      });
-      setEditing(false);
-      onUpdated?.(saved);
     } catch (e) {
       setError(apiErrorMessage(e));
     } finally {
@@ -327,10 +274,11 @@ export default function OpportunityDetail({
       onKeyDown={event=>{
         if(event.key==="Escape" && (quoteOpen||editing||busy)){
           event.stopPropagation();
-          if(!busy){setQuoteOpen(false);setEditing(false)}
+          if(!busy){setQuoteOpen(false);setEditing(null)}
         }
       }}
     >
+      <div className="opportunity-detail-sticky">
       <div className="opportunity-detail-nav">
         <button
           type="button"
@@ -341,15 +289,7 @@ export default function OpportunityDetail({
         </button>
         <span>Oportunidad #{opportunityId}</span>
       </div>
-      {loading && <p role="status">Cargando oportunidad…</p>}
-      {error && (
-        <div className="form-error" role="alert" ref={errorBox} tabIndex={-1}>
-          {error}
-          {!item&&!loading&&<button className="secondary" onClick={()=>{setRetry(x=>x+1);setError("");setLoading(true)}}>Reintentar</button>}
-        </div>
-      )}
-      {item && (
-        <>
+        {item && (
           <header className="opportunity-detail-head">
             <div>
               <span>
@@ -389,6 +329,32 @@ export default function OpportunityDetail({
               </div>
             </dl>
           </header>
+        )}
+      </div>
+      {editing && item && (
+        <OpportunityFollowUpForm
+          item={item}
+          editStage
+          prepareQuote={editing === "quote"}
+          onCancel={() => setEditing(null)}
+          onSaved={saved => {
+            setItem({ ...saved, planActions: item.planActions });
+            setEditing(null);
+            setError("");
+            onUpdated?.(saved);
+          }}
+        />
+      )}
+      {loading && <p role="status">Cargando oportunidad…</p>}
+      {error && (
+        <div className="form-error" role="alert" ref={errorBox} tabIndex={-1}>
+          {error}
+          {!item&&!loading&&<button className="secondary" onClick={()=>{setRetry(x=>x+1);setError("");setLoading(true)}}>Reintentar</button>}
+        </div>
+      )}
+      {item && (
+        <>
+
           {!state ? (
             <section className="opportunity-tracking">
               <div className="opportunity-tracking-head">
@@ -410,110 +376,12 @@ export default function OpportunityDetail({
                   <button
                     type="button"
                     disabled={!!busy}
-                    onClick={() => {
-                      setTracking({
-                        stage,
-                        nextAction: item.nextAction,
-                        followUpAt: chileInput(item.followUpAt),
-                        reason: item.outcomeReason || "",
-                      });
-                      setEditing(!editing);
-                    }}
+                    onClick={() => setEditing("tracking")}
                   >
-                    {editing ? "Cancelar" : "Actualizar seguimiento"}
+                    Actualizar seguimiento
                   </button>
                 )}
               </div>
-              {editing && (
-                <div className="opportunity-tracking-form">
-                  <label>
-                    Etapa
-                    <select
-                      value={tracking.stage}
-                      onChange={(e) => {
-                        const stage = Number(e.target.value),
-                          stageChanged = stage !== tracking.stage;
-                        setTracking({
-                          ...tracking,
-                          stage,
-                          nextAction: stageChanged
-                            ? stage === 4
-                              ? "Preparar solicitud de cotización"
-                              : ""
-                            : tracking.nextAction,
-                          reason:
-                            stage === 5 || stage === 6 ? tracking.reason : "",
-                        });
-                      }}
-                    >
-                      {stageOptions.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                    {tracking.stage === 4 && (
-                      <small className="opportunity-tracking-direct">
-                        Puedes pasar directamente a cotización cuando el cliente
-                        confirma su solicitud.
-                      </small>
-                    )}
-                  </label>
-                  {tracking.stage !== 6 && (
-                    <>
-                      <label>
-                        Próxima acción
-                        <input
-                          maxLength={500}
-                          value={tracking.nextAction}
-                          placeholder="Ej. Llamar al cliente para validar el alcance"
-                          onFocus={() => {
-                            if (tracking.nextAction === inheritedNextAction)
-                              setTracking({ ...tracking, nextAction: "" });
-                          }}
-                          onChange={(e) =>
-                            setTracking({
-                              ...tracking,
-                              nextAction: e.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <DateTime24
-                        label="Fecha de seguimiento (Santiago)"
-                        value={tracking.followUpAt}
-                        onValue={(followUpAt) => setTracking({ ...tracking, followUpAt })}
-                      />
-                    </>
-                  )}
-                  {(tracking.stage === 5 || tracking.stage === 6) && (
-                    <label className="wide">
-                      Motivo
-                      <textarea
-                        maxLength={2000}
-                        value={tracking.reason}
-                        onChange={(e) =>
-                          setTracking({ ...tracking, reason: e.target.value })
-                        }
-                      />
-                    </label>
-                  )}
-                  <button
-                    type="button"
-                    disabled={
-                      busy === "tracking" ||
-                      (tracking.stage !== 6 &&
-                        (!tracking.nextAction.trim() ||
-                          !tracking.followUpAt)) ||
-                      ((tracking.stage === 5 || tracking.stage === 6) &&
-                        !tracking.reason.trim())
-                    }
-                    onClick={saveTracking}
-                  >
-                    {busy === "tracking" ? "Guardando…" : "Guardar seguimiento"}
-                  </button>
-                </div>
-              )}
             </section>
           ) : null}
           <section
@@ -589,20 +457,7 @@ export default function OpportunityDetail({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditing(true);
-                      setTracking({
-                        ...tracking,
-                        stage: 4,
-                        nextAction: "Preparar solicitud de cotización",
-                        followUpAt:
-                          Date.parse(item.followUpAt) > Date.now()
-                            ? tracking.followUpAt
-                            : chileInput(
-                                new Date(Date.now() + 86400000).toISOString(),
-                              ),
-                      });
-                    }}
+                    onClick={() => setEditing("quote")}
                   >
                     Revisar paso a cotización
                   </button>
