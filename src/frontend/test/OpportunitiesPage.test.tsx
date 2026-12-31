@@ -85,6 +85,13 @@ test("opens the selected opportunity", async () => {
     await screen.findByRole("button", { name: "Modernización de bombeo" }),
   );
   expect(open).toHaveBeenCalledWith(7);
+  await userEvent.click(screen.getByRole("button", {name: "Vista compacta"}));
+  expect(screen.getByText("Cambio de impulsión")).not.toBeVisible();
+  await userEvent.click(screen.getByText("Modernización de bombeo"));
+  expect(screen.getByText("Cambio de impulsión")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", {name: "Ver informe"}));
+  expect(report).toHaveBeenCalledTimes(2);
+  await userEvent.click(screen.getByRole("button", {name: "Tarjetas"}));
   await userEvent.click(screen.getByRole("button", { name: /AMSA Centinela Bomba auxiliar ITS-SOL-004016 Emitida/ }));
   expect(open).toHaveBeenCalledWith(8);
 });

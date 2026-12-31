@@ -263,3 +263,45 @@ body:has([aria-modal="true"]) {
   .quote-row { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
   .quote-row strong { grid-column: 1 / -1; }
 }
+
+.pipeline-heading .pipeline-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pipeline-view button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pipeline-view button[aria-pressed="true"] { background: #0076a3; color: white; }
+.pipeline-card.compact-card { display: block; }
+.compact-card summary {
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  padding-right: 16px;
+  position: relative;
+}
+.compact-card summary::after {
+  content: "+";
+  position: absolute;
+  right: 0;
+  color: #006b91;
+}
+.compact-card[open] summary::after { content: "−"; }
+.compact-card summary span { color: var(--muted); font-size: 12px; }
+.compact-card summary strong { font-weight: 500; }
+.pipeline-card > .compact-details {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 14px;
+}
+.compact-details > button { justify-self: start; color: #006b91; font-size: 13px; }

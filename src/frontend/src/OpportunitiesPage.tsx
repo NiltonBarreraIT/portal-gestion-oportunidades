@@ -37,7 +37,9 @@ function Card({
   onOpen,
   onReport,
   now,
+  compact = false,
 }: {
+  compact?: boolean;
   item: Opportunity;
   onReport?: (visitId: number) => void;
   onOpen?: (id: number) => void;
@@ -45,6 +47,53 @@ function Card({
 }) {
   const deadline = followUpTime(item);
   const overdue = stageNumber(item.stage) !== 6 && deadline < now;
+  const origin = (
+    <>
+          <div className="pipeline-visit">
+            <p>Visita #{item.visitId}{item.visitStartsAt && " · " + new Date(item.visitStartsAt).toLocaleDateString("es-CL", {
+              timeZone: "America/Santiago", day: "numeric", month: "short", year: "numeric",
+            })}</p>
+            {onReport && <button className="pipeline-report" type="button" onClick={event => {
+              event.stopPropagation();
+              onReport(item.visitId);
+            }}>Ver informe</button>}
+          </div>
+          <h4>Necesidad</h4>
+          <p className="pipeline-need">{item.needs?.trim() || item.description?.trim() || "Necesidad sin registrar"}</p>
+    </>
+  );
+  const followUp = (
+    <>
+      <strong>
+        {item.nextAction || "Definir próximo paso comercial"}
+      </strong>
+      {stageNumber(item.stage) < 5 && !Number.isFinite(deadline) && <span>Sin fecha de seguimiento</span>}
+      {Number.isFinite(deadline) && (
+        <time
+          className={overdue ? "is-overdue" : ""}
+          dateTime={item.followUpAt}
+        >
+          {overdue ? "Vencida · " : "Seguimiento · "}
+          {when(item.followUpAt)}
+        </time>
+      )}
+    </>
+  );
+  if (compact) {
+    return (
+      <details className="pipeline-card compact-card">
+        <summary>
+          <span>{item.clientName}</span>
+          <b>{item.title}</b>
+          {followUp}
+        </summary>
+        <div className="compact-details">
+          {origin}
+          <button type="button" onClick={() => onOpen?.(item.id)}>Ver oportunidad</button>
+        </div>
+      </details>
+    );
+  }
   return (
     <article className="pipeline-card" onClick={() => onOpen?.(item.id)}>
       <div>
@@ -68,33 +117,11 @@ function Card({
       <p>Contacto cliente: {item.contactName || "Sin contacto específico"}</p>
       {stageNumber(item.stage) < 5 && (
         <>
-          <div className="pipeline-visit">
-            <p>Visita #{item.visitId}{item.visitStartsAt && " · " + new Date(item.visitStartsAt).toLocaleDateString("es-CL", {
-              timeZone: "America/Santiago", day: "numeric", month: "short", year: "numeric",
-            })}</p>
-            {onReport && <button className="pipeline-report" type="button" onClick={event => {
-              event.stopPropagation();
-              onReport(item.visitId);
-            }}>Ver informe</button>}
-          </div>
-          <h4>Necesidad</h4>
-          <p className="pipeline-need">{item.needs?.trim() || item.description?.trim() || "Necesidad sin registrar"}</p>
+          {origin}
           <h4>Próxima acción</h4>
         </>
       )}
-      <strong>
-        {item.nextAction || "Definir próximo paso comercial"}
-      </strong>
-      {stageNumber(item.stage) < 5 && !Number.isFinite(deadline) && <span>Sin fecha de seguimiento</span>}
-      {Number.isFinite(deadline) && (
-        <time
-          className={overdue ? "is-overdue" : ""}
-          dateTime={item.followUpAt}
-        >
-          {overdue ? "Vencida · " : "Seguimiento · "}
-          {when(item.followUpAt)}
-        </time>
-      )}
+      {followUp}
     </article>
   );
 }
@@ -110,6 +137,7 @@ export default function OpportunitiesPage({
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
   const [retry,setRetry]=useState(0);
+  const [compact, setCompact] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let active=true;
@@ -145,6 +173,10 @@ export default function OpportunitiesPage({
           <p>Gestión comercial</p>
           <h2>Embudo de oportunidades</h2>
           <span>La próxima acción mantiene cada negocio en movimiento.</span>
+        </div>
+        <div className="pipeline-view" role="group" aria-label="Vista del embudo">
+          <button type="button" aria-pressed={!compact} onClick={() => setCompact(false)}>Tarjetas</button>
+          <button type="button" aria-pressed={compact} onClick={() => setCompact(true)}>Vista compacta</button>
         </div>
         <div>
           <strong>{active.length}</strong>
@@ -184,7 +216,7 @@ export default function OpportunitiesPage({
                 </header>
                 <div>
                   {cards.map((item) => (
-                    <Card key={item.id} item={item} onOpen={onOpen} onReport={onReport} now={now} />
+                    <Card key={item.id} item={item} onOpen={onOpen} onReport={onReport} now={now} compact={compact} />
                   ))}
                 </div>
               </section>
