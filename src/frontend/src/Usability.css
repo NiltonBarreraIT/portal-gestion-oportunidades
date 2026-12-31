@@ -264,16 +264,19 @@ body:has([aria-modal="true"]) {
   .quote-row strong { grid-column: 1 / -1; }
 }
 
-.pipeline-heading .pipeline-view {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.pipeline-view button {
-  padding: 8px 12px;
+.pipeline-heading > div.pipeline-view {
+  display: inline-flex;
+  flex: 0 0 auto;
+  white-space: nowrap;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: white;
+}
+.pipeline-view button {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
   color: var(--ink);
   font-weight: 600;
 }

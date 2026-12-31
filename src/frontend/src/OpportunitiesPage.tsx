@@ -137,7 +137,7 @@ export default function OpportunitiesPage({
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
   const [retry,setRetry]=useState(0);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let active=true;

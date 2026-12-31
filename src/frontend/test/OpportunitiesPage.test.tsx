@@ -30,6 +30,7 @@ test("lists opportunities from the current commercial scope", async () => {
     },
   ]);
   render(<OpportunitiesPage />);
+  await userEvent.click(screen.getByRole("button", {name: "Tarjetas"}));
   expect(
     await screen.findByRole("heading", { name: "Modernización de bombeo" }),
   ).toBeVisible();
@@ -74,6 +75,8 @@ test("opens the selected opportunity", async () => {
   const open = vi.fn();
   const report = vi.fn();
   render(<OpportunitiesPage onOpen={open} onReport={report} />);
+  expect(screen.getByRole("button", {name: "Vista compacta", pressed: true})).toBeVisible();
+  await userEvent.click(screen.getByRole("button", {name: "Tarjetas"}));
   await userEvent.click(await screen.findByRole("button", { name: "Ver informe" }));
   expect(report).toHaveBeenCalledWith(4);
   expect(open).not.toHaveBeenCalled();
@@ -112,6 +115,7 @@ test("ordena cada etapa por seguimiento y deja al final las oportunidades sin fe
     {...item, id: 5, title: "Otra etapa", stage: 1, followUpAt: new Date(now - 172800000).toISOString()},
   ]);
   render(<OpportunitiesPage />);
+  await userEvent.click(screen.getByRole("button", {name: "Tarjetas"}));
   await screen.findByText("Sin fecha");
   expect(screen.getAllByRole("heading", {level: 3}).map(node => node.textContent)
     .filter(name => ["Sin fecha", "Después", "Vencida", "Pronto", "Otra etapa"].includes(name ?? "")))
