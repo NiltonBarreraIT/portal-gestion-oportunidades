@@ -17,7 +17,7 @@ import {
   visitApi,
   type Opportunity,
 } from "./api";
-import { buildVisitReportPdf } from "./visitReportPdf";
+import { prepareVisitReport } from "./visitReportExport";
 import AttachmentPreview from "./AttachmentPreview";
 import VisitReportPreview from "./VisitReportPreview";
 import { canPreviewAttachment } from "./attachmentPreviewSupport";
@@ -181,7 +181,7 @@ export default function OpportunityDetail({
   };
   const loadReport = async (visitId: number) => {
     const detail = await visitApi.getDetail(visitId);
-    return buildVisitReportPdf(detail, id => visitApi.downloadAttachment(visitId, id));
+    return prepareVisitReport(detail, id => visitApi.downloadAttachment(visitId, id));
   };
   const downloadReport = async () => {
     if (!item) return;

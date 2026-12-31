@@ -23,7 +23,8 @@ import VisitClosurePanel from "./VisitClosurePanel";
 import OpportunityDetail from "./OpportunityDetail";
 import AttachmentPreview from "./AttachmentPreview";
 import { canPreviewAttachment } from "./attachmentPreviewSupport";
-import { buildVisitReportPdf, downloadVisitReport } from "./visitReportPdf";
+import { downloadVisitReport } from "./visitReportPdf";
+import { prepareVisitReport } from "./visitReportExport";
 import { optimizeUploadImage } from "./imageOptimization";
 
 const dateTime = new Intl.DateTimeFormat("es-CL", {
@@ -734,7 +735,7 @@ export default function VisitDetailModal({
     setBusy("report-pdf");
     setError("");
     try {
-      downloadVisitReport(await buildVisitReportPdf(detail,(id)=>visitApi.downloadAttachment(visitId,id)), detail.id);
+      downloadVisitReport(await prepareVisitReport(detail,(id)=>visitApi.downloadAttachment(visitId,id)), detail.id);
     } catch {
       setError("No fue posible generar el informe PDF. Inténtalo nuevamente.");
     } finally {
